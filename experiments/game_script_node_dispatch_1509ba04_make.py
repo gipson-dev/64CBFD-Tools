@@ -1,0 +1,54 @@
+"""Run the mixed C/ASM owner's unchanged five-generation-command recipe via Make."""
+from pathlib import Path
+from tools.experiments import game_script_node_dispatch_1509ba04_packet as target_packet
+import hashlib,json,re,shlex,subprocess,sys
+R=target_packet.ROOT;O=target_packet.OUT;B=O/'baseline';C=R/'conker';TOOLROOT=target_packet.TOOLROOT
+from tools import pad_generated_object as generated
+from tools.experiments.game_actor_state_tick_integration import same_functions
+from tools.tests.game_owner_pool import normalized_pools
+from tools.experiments.game_script_node_dispatch_1509ba04_match import assemble
+
+def main():
+    target_packet.prepare()
+    assert json.loads((O/'pad-probe.json').read_bytes())['both_complete_padders_identical']
+    where=O/'actual-owner';target=where/'src/game_C8950.c.o';target.parent.mkdir(parents=True,exist_ok=True)
+    q=subprocess.run(['make','-f',str(B/'conker/Makefile'),'-n','-B','-o','Makefile',
+        'BUILD_DIR='+where.relative_to(C).as_posix(),target.relative_to(C).as_posix()],cwd=C,capture_output=True,text=True)
+    assert q.returncode==0,q.stderr
+    commands=[];recipes=[];raw=None
+    for line in q.stdout.replace('\\\n','').splitlines():
+        args=shlex.split(line)
+        if not args or args[0]=='rm':continue
+        args=[(O/'selected-source.c').relative_to(C).as_posix() if v=='src/game_C8950.c' else
+            (O/'proposed-guards.csv').relative_to(C).as_posix() if v=='retail_word_patches.us.csv' else
+            str(TOOLROOT/v[len('../tools/'):]) if v.startswith('../tools/') else v for v in args]
+        assert not any('$' in v or '\n' in v for v in args)
+        if args[0].endswith('/cc'):raw=C/args[args.index('-o')+1]
+        if '>' in args:
+            assert not commands and args[-2]=='>' and args.count('>')==1
+            recipes.append(shlex.join(args[:-2])+' > '+shlex.quote(args[-1]))
+        else:recipes.append(shlex.join(args))
+        commands.append(args)
+    assert len(commands)==5 and raw
+    makefile=O/'actual-recipe.mk'
+    makefile.write_bytes(('SHELL := /bin/sh\n.PHONY: all\nall:\n'+''.join('\t'+s+'\n' for s in recipes)).encode())
+    driver=['make','--no-print-directory','-f',str(makefile),'all']
+    q=subprocess.run(driver,cwd=C,capture_output=True,text=True)
+    (O/'actual-Make.log').write_bytes((q.stdout+q.stderr).encode());assert q.returncode==0,q.stderr
+    norm=re.sub(r'(?m)^(cfe: (?:Warning|Error) \d+:).*?, line \d+:',r'\1 <source-line>:',q.stderr)
+    assert norm==(O/'before-normalized-diagnostics.txt').read_text(),norm
+    assert same_functions(raw,O/'selected-owner.o')==17 and normalized_pools(raw)==normalized_pools(O/'selected-owner.o')
+    assert target.read_bytes()==(O/'pad-probe/proposed-generic.o').read_bytes()==(O/'pad-probe/proposed-generated.o').read_bytes()
+    text=generated.emit_padded_assembly(O/'before-make/src/game_C8950.c.o.compact',O/'retail-owner-reference.s',
+        function_objects={'func_1509BA04':O/'independent-original-target.o'},
+        word_patches_path=B/'conker/retail_word_patches.us.csv',filename='game_C8950')
+    reference=O/'independent-original-owner.o';assemble(text,reference)
+    assert reference.read_bytes()==target.read_bytes()
+    (O/'actual-Make-commands.json').write_bytes((json.dumps(dict(driver=driver,expanded_frozen_recipe=commands),indent=2)+'\n').encode())
+    q=dict(actual_GNU_Make_exit=0,actual_generation_commands=5,unchanged_retail_optimization_ABI_profile=True,
+        only_source_and_guard_inputs_retargeted=True,all17_raw_functions_and_pools_equal_selected=True,
+        actual_padded_equals_both_padders=True,independent_original_ASM_target_in_unchanged_whole_owner_equal=True,
+        new_compiler_warnings=0,preexisting_diagnostics_unchanged=True,
+        padded_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),source_installed=target_packet.installed(),matching_credit=0)
+    (O/'actual-make.json').write_bytes((json.dumps(q,indent=2)+'\n').encode());print(json.dumps(q),flush=True)
+if __name__=='__main__':main()
