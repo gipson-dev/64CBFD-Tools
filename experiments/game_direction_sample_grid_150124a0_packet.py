@@ -41,5 +41,5 @@ def prepare():
  for n,d in MANIFEST['task_files'].items():assert sha(TOOLROOT/n)==d,('Task source',n)
  for n,v in MANIFEST['proposals'].items():assert sha(OUT/v['path'])==v['sha256'],('Proposed file',n)
  for n,d in MANIFEST['private_artifacts'].items():assert sha(OUT/n)==d,('Pinned private artifact',n)
- assert sha(OUT/'qualified-owner.o')==MANIFEST['raw_owner_sha256']
+ assert sha(OUT/'final-owner.o')==MANIFEST['raw_owner_sha256']
  _CHECKED=True;return live

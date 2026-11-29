@@ -6,15 +6,15 @@
   ],
   "source": "conker/src/game_3F820.c",
   "object": "conker/build/src/game_3F820.c.o",
-  "selected_sha256": "3170626f94666108aeccea50b2938dba5f8fd95bfd768c86521f1d4f6abe4bca",
-  "raw_owner_sha256": "ee0d72725d59dbe323c9af30d5bfdd9946be80ea5eb4e78fe28932eaa254fbf7",
+  "selected_sha256": "f290607ec86a98da1ad240c1c8e832da1480ef775275cc981617d9f2946df72b",
+  "raw_owner_sha256": "26368e7b02a3ef754498cc228f116b2fa14c160a9c7604e0aeea1ef0f5f0eb36",
   "padded_sha256": "3753fa32039f2932d755139fe23ecefb356051d7f94414e3e6e589e062881195",
   "predicted_ELF_sha256": "4a277081caf5d1d48dbf48f09ee80eff6cc421c3286329130e06ace0e3fcf452",
   "image_changed_bytes": 516,
   "proposals": {
     "conker/src/game_3F820.c": {
-      "path": "qualified-source.c",
-      "sha256": "3170626f94666108aeccea50b2938dba5f8fd95bfd768c86521f1d4f6abe4bca"
+      "path": "final-source.c",
+      "sha256": "f290607ec86a98da1ad240c1c8e832da1480ef775275cc981617d9f2946df72b"
     },
     "conker/src/game/done/game_3C230.c": {
       "path": "qualified-parent.c",
@@ -4759,7 +4759,11 @@
     "before-parent-owner.o": "dcdaf07b13aa7a790bc4689ad0e43c8b28afa7422e7126396b527d5bbd76daff",
     "qualified-parent-owner.o": "0b05067dd5f5e8254627011487d34f75e9ce7bbf3611657adc90c0160690fa7c",
     "qualified-parent-padded.o": "08977f6b0d7ecf35eaa55ed0cc36493574f8fefcb9c9ffe6a188d290526a6c51",
-    "qualified-make/src/game_3F820.c.o": "3753fa32039f2932d755139fe23ecefb356051d7f94414e3e6e589e062881195"
+    "qualified-make/src/game_3F820.c.o": "3753fa32039f2932d755139fe23ecefb356051d7f94414e3e6e589e062881195",
+    "final-source.c": "f290607ec86a98da1ad240c1c8e832da1480ef775275cc981617d9f2946df72b",
+    "final-owner.o": "26368e7b02a3ef754498cc228f116b2fa14c160a9c7604e0aeea1ef0f5f0eb36",
+    "source-normalization.json": "eaa2e5f0191bf89a8514df62980b8d097233b115214d14c59bb3322d2a02cf82",
+    "final-native.json": "f08bd5be801d5862f9680fb324c9651a4a11ad4494783ec1e43bc7a3c8a7f1d2"
   },
   "private_artifacts": {
     "qualified.json": "ecb4069a8120e576a6300bdefe84ec6741cb636f0480387656c2e8c4b1a51ca8",
@@ -4775,7 +4779,7 @@
     "original-function.s": "15099077fd22f3bdd4ed2087690871e390461c779bb88a1f3dda52db4d7a7392",
     "original-slot.bin": "008802d985e706b830fcb4b32a7b862f5834f339aa2f44c649ad7c6fc2f52954",
     "caller-audit.json": "c288c804c4ae39cda3ae294c39d148d8ec2319b74a2671e5a8e791c8825bd174",
-    "preflight_native.py": "d6e37fe58044967d724f574c9cdc1ff3ade8099765a42a2ae20d015a6aa001a0",
+    "preflight_native.py": "1c7906306f45aa12f995d2b463a938d3fb0224cf752be65d1756fc198f9598c1",
     "proposed-word-patches.csv": "c1019a27489b8ba7f0e01146c643f70f2bed9f8afd62fbb4ef290a931e34fd84",
     "declarations.c": "5233074f044c110075fed7169be2156b6d51843d5b393c367b14edcbada7f688",
     "qualified-commands.json": "84d92ad46489ebdbbf69762d3c5afed636624a93e44b6a92a081a6abe1045f1b",
@@ -4786,17 +4790,21 @@
     "func_151491F4-original.bin": "e71d9683996383a1cc8ca790830b53ccbf88e208b7a84d16df68b34ccc280c79",
     "D_80096570-data.bin": "aed943d6b427a1543d362daad052e5c6f45973e5cf3122a61a6c70bfc7d5c2df",
     "D_8009F920-data.bin": "0acc9c6d5ee7f16baa23bbc76d7dc2b113294052bafef84714bbd884f005301f",
-    "D_8009A220-data.bin": "63d5e433f26fc064a7de67354337d256cd4b91ffcfa8cff53bcf92e1181adf46"
+    "D_8009A220-data.bin": "63d5e433f26fc064a7de67354337d256cd4b91ffcfa8cff53bcf92e1181adf46",
+    "final-source.c": "f290607ec86a98da1ad240c1c8e832da1480ef775275cc981617d9f2946df72b",
+    "final-owner.o": "26368e7b02a3ef754498cc228f116b2fa14c160a9c7604e0aeea1ef0f5f0eb36",
+    "source-normalization.json": "eaa2e5f0191bf89a8514df62980b8d097233b115214d14c59bb3322d2a02cf82",
+    "final-native.json": "f08bd5be801d5862f9680fb324c9651a4a11ad4494783ec1e43bc7a3c8a7f1d2"
   },
   "task_files": {
-    "experiments/game_direction_sample_grid_150124a0_packet.py": "ab045020e653fba2dd0f381cee17d40b6091d57c0e276b29b8a5abef5e36e96a",
+    "experiments/game_direction_sample_grid_150124a0_packet.py": "8eeff5a3aa0a21bcb7ca01491f9e97581eb78bbd5262f215b559483439941e55",
     "experiments/game_direction_sample_grid_150124a0_compile.py": "61dfbaa74737c3845f3ce464e6cb16c86f36b77660ec6cc4e6f54b1cdaac4b24",
     "experiments/game_direction_sample_grid_150124a0_owner.py": "d192cbfa6cb91f37e917b803fe1df0ca700e32b70004b6d9d93bdb06da34e022",
     "experiments/game_direction_sample_grid_150124a0_image.py": "0c7b01ce2bd0c30379221839bf1d220e87d0b2808269d207fa56cebbb5b0b063",
     "experiments/game_direction_sample_grid_150124a0_rebases.py": "5e771008515477ec3df34a521fa2ff7a16414d37c4b793d86391f2b99f8ca185",
     "tests/game_direction_sample_grid_150124a0_reference.py": "505bd9f2b7ae74427fa7c4097c0976bb348670a51b3e6219b2ca73943d91ef55",
     "tests/game_direction_sample_grid_150124a0_callers.py": "42b716cd07dc44077db328b51253c47a223730ad27dc3b8087ddc71aade44931",
-    "tests/game_direction_sample_grid_150124a0_native.py": "4046306d32755d0c0faa9ecee2bcc05a910413f670c69e1693045d8b07e4fbda",
+    "tests/game_direction_sample_grid_150124a0_native.py": "6d656e45d1bfc8fe3f553e949d67a1b660ec79c01ecd1acfb94018083a87fb01",
     "tests/game_direction_sample_grid_150124a0_installed.py": "860196020a85ec37d42f343e158cfaddb266cce25b2238ca180288f0d2a61f94",
     "tests/game_direction_sample_grid_150124a0_fp32.py": "45ff6e2e2a89a4d2c73058cbc7d54098fc213851dbfa84bb019eb9efacaf0130",
     "tests/fixtures/game_direction_sample_grid_150124a0_native_runtime.c": "472e42fe8079fca1ce47219541690345825b07bce636252f0f0be53f2f515c46",
@@ -4804,7 +4812,7 @@
     "tests/fixtures/game_direction_sample_grid_150124a0_native_harness.c": "2fe3397cb1d832c7898ef7bb686612c6aeb8cf22b8b982c48317b6bdb010028d",
     "tests/fixtures/game_direction_sample_grid_150124a0_f32_sse.c": "dda6c6486a5c6570db59345c2cf7a2adcac573c21719be33fdd8f6d1f9017564",
     "tests/test_game_direction_sample_grid_150124a0_match.py": "09d8a5d89d441d7e4fba727e4c90b9c26389398afc50779c24a12b1411faac24",
-    "tests/test_game_direction_sample_grid_150124a0_installed.py": "e19af4f35354135d2ed3d81cd08b45bd3dc0903194723dd2cbb65fdce6713cdf"
+    "tests/test_game_direction_sample_grid_150124a0_installed.py": "cfe007957c0cedb941b8932baa928fe183fbcc47f12ed4e7cb5c0b36b1a92295"
   },
   "matching_credit": 0
 }

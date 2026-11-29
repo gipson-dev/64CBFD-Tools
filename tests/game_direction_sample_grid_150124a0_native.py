@@ -12,7 +12,7 @@ def main():
  for f in ['native_runtime.c','native_runtime.h']:shutil.copyfile(prior/("game_direction_sample_grid_150124a0_"+f),n/f)
  types='#include <ultra64.h>\n#include "structs.h"\n'+(O/'declarations.c').read_text()+'\nextern u8 D_800DCC10[];\nextern f32 D_80096570;\ns32 func_150ADA20(void);\nf32 func_151423D8(u8);\nstruct260 *func_151491F4(s16,s8,s8,u8,u8,s32,u8,s32);\nvoid *memcpy(void *,const void *,unsigned);\n'
  (n/'types.h').write_text(types)
- s=(O/'qualified-source.c').read_text();a,z=function_span(s,'func_150124A0');body=s[a:z];prefix='#include "types.h"\n';target=n/'target.c';target.write_text(prefix+body+'\n')
+ s=(O/'final-source.c').read_text();a,z=function_span(s,'func_150124A0');body=s[a:z];prefix='#include "types.h"\n';target=n/'target.c';target.write_text(prefix+body+'\n')
  caller=n/'caller.c';caller.write_text('extern void func_150124A0(void);\nvoid call_target(void){func_150124A0();}\n')
  rows=[]
  cases=[g.Case(seed,outcome,status,mutation)for seed in range(4)for outcome in (0,1)for status in range(4)for mutation in (0,1)]
@@ -38,6 +38,6 @@ def main():
  profiles=[run(v,target,'-'+v)for v in ['O0','O2','O3']];controls=[]
  for label,old,new in [('signed-remainder','(u32)func_150ADA20() % 13','func_150ADA20() % 13'),('fresh-scale','row[index].x = hit[0] * scale;','row[index].x = hit[0] * D_80096570;'),('payload-value','payload[1] = 50;','payload[1] = 49;')]:
   assert old in body;p=n/(label+'.c');p.write_text(prefix+body.replace(old,new)+'\n');controls.append(run(label,p,expected=42))
- q=dict(cases_per_profile=len(cases),executions=len(cases)*3,SDK32=True,separate_caller_TU=True,strict_aliasing_LTO_trapping_UBSan=True,rounding_modes=4,native_finite_cases_only=True,record_stride=16,config_heading_offset=12,full_output_retained_words_and_factory_payload_checked=True,profiles=profiles,controls=controls,source_SHA256=sha(O/'qualified-source.c'),source_installed=False,matching_credit=0)
+ q=dict(cases_per_profile=len(cases),executions=len(cases)*3,SDK32=True,separate_caller_TU=True,strict_aliasing_LTO_trapping_UBSan=True,rounding_modes=4,native_finite_cases_only=True,record_stride=16,config_heading_offset=12,full_output_retained_words_and_factory_payload_checked=True,profiles=profiles,controls=controls,source_SHA256=sha(O/'final-source.c'),source_installed=False,matching_credit=0)
  (O/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k not in ['profiles','controls']}),flush=True);return q
 if __name__=='__main__':main()
