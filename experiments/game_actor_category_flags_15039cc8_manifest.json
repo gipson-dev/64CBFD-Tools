@@ -4666,10 +4666,15 @@
     "native_runtime.c": "472e42fe8079fca1ce47219541690345825b07bce636252f0f0be53f2f515c46",
     "data-audit.json": "d261501f0fa29ecbdc3c5d25f3a5acd7acba455a75d2676811c7aff2909b5d8e",
     "constructor-audit.json": "da77cbf85dc16fd3f940857af18c4657bf65d77b5a85b0dc5e65886f4c1a1d8d",
-    "host-applicability.json": "b790deb9d8c853ba53540aa5362caa905cf6570d90b6d8a3f66e84985c59e34a"
+    "host-applicability.json": "b790deb9d8c853ba53540aa5362caa905cf6570d90b6d8a3f66e84985c59e34a",
+    "dependent-debugger-audit.json": "12380edb04573e99f9b788a7559089306ca25eed189e1b91fdeaf265356fb370",
+    "audit_dependent_debugger.py": "d44254f57eb121e92c6b622b3df4fadc1dbab30992c2ef595b0959aded670015",
+    "debugger-before-derived.o": "f9bca5a8a7b8e42d5b633389a0b3be3e4d393d5310ecb5df93679c4a99d3c398",
+    "debugger-after-derived.o": "8a3f40aa2c0358f5356086ac3b4c63551439fac91b1cbb0a2d339029874c46a4",
+    "debugger-dependency-inputs/conker/asm/nonmatchings/debugger_258ED0/func_16003650.s": "2091697256141e09d0dcb6c904e020b213ae1c8c4fbdc8b8e927f14a9e2d8a81"
   },
   "task_files": {
-    "experiments/game_actor_category_flags_15039cc8_packet.py": "d841e6fbdf24eb4c0eaeefe6c8e2edb339ba713d0b0a077e4899a97584ad3560",
+    "experiments/game_actor_category_flags_15039cc8_packet.py": "19ff4b993561ce55fa6daa7d0ada7522928c47eca2f38b27f12c072acadd9f9f",
     "experiments/game_actor_category_flags_15039cc8_compile.py": "01b5f2bf330f7df9a52ab8b6254d8c519e800b42891bcea24407f0bb51d22c8a",
     "experiments/game_actor_category_flags_15039cc8_programs.py": "c906727f2a49afffee4e7a9c0f56ba0f85857b7650f66aa8b634cb70f951c0d7",
     "tests/game_actor_category_flags_15039cc8_reference.py": "610e1ae0208c7556cb1ca1a51234d8944fde19d7e169741e6ef454b36d947705",
@@ -4688,5 +4693,14 @@
     "tests/fixtures/game_actor_category_flags_15039cc8_runtime.c": "472e42fe8079fca1ce47219541690345825b07bce636252f0f0be53f2f515c46",
     "tests/test_game_actor_category_flags_15039cc8_match.py": "5bad325abc76014a2f6b8937d809ef70f5425c4d5d5df9c525b217665a9ae1fe"
   },
-  "matching_credit": 0
+  "matching_credit": 0,
+  "dependent_debugger": {
+    "path": "conker/build/src/debugger_258ED0.c.o",
+    "after_sha256": "fef56ce8814307c55200064c90f2778a8b115cd578e34e56329f348130ec4363",
+    "metadata_only": true,
+    "matching_credit": 0,
+    "before_and_after_derived_by_actual_Make": true,
+    "ECOFF_growth_bytes": 92,
+    "exact_nonallocated_compilation_epoch_fields_per_derivation": 44
+  }
 }
