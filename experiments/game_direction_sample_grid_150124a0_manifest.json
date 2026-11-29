@@ -4779,7 +4779,7 @@
     "original-function.s": "15099077fd22f3bdd4ed2087690871e390461c779bb88a1f3dda52db4d7a7392",
     "original-slot.bin": "008802d985e706b830fcb4b32a7b862f5834f339aa2f44c649ad7c6fc2f52954",
     "caller-audit.json": "c288c804c4ae39cda3ae294c39d148d8ec2319b74a2671e5a8e791c8825bd174",
-    "preflight_native.py": "1c7906306f45aa12f995d2b463a938d3fb0224cf752be65d1756fc198f9598c1",
+    "preflight_native.py": "3bb8982fa8f042d9d35a57aaa9658b470eb1260add55252a4cd4daa9c8d8c3fe",
     "proposed-word-patches.csv": "c1019a27489b8ba7f0e01146c643f70f2bed9f8afd62fbb4ef290a931e34fd84",
     "declarations.c": "5233074f044c110075fed7169be2156b6d51843d5b393c367b14edcbada7f688",
     "qualified-commands.json": "84d92ad46489ebdbbf69762d3c5afed636624a93e44b6a92a081a6abe1045f1b",
@@ -4794,10 +4794,11 @@
     "final-source.c": "f290607ec86a98da1ad240c1c8e832da1480ef775275cc981617d9f2946df72b",
     "final-owner.o": "26368e7b02a3ef754498cc228f116b2fa14c160a9c7604e0aeea1ef0f5f0eb36",
     "source-normalization.json": "eaa2e5f0191bf89a8514df62980b8d097233b115214d14c59bb3322d2a02cf82",
-    "final-native.json": "f08bd5be801d5862f9680fb324c9651a4a11ad4494783ec1e43bc7a3c8a7f1d2"
+    "final-native.json": "f08bd5be801d5862f9680fb324c9651a4a11ad4494783ec1e43bc7a3c8a7f1d2",
+    "graph-audit-for-final-source.json": "e6215d514171408af7df5d63127d590117b2d28a09f3075e543713725380418d"
   },
   "task_files": {
-    "experiments/game_direction_sample_grid_150124a0_packet.py": "8eeff5a3aa0a21bcb7ca01491f9e97581eb78bbd5262f215b559483439941e55",
+    "experiments/game_direction_sample_grid_150124a0_packet.py": "456e874eff5d81a6f93d0de2e3c3431f7364dc5661b58e5a9b7ab06f6392f8d0",
     "experiments/game_direction_sample_grid_150124a0_compile.py": "61dfbaa74737c3845f3ce464e6cb16c86f36b77660ec6cc4e6f54b1cdaac4b24",
     "experiments/game_direction_sample_grid_150124a0_owner.py": "d192cbfa6cb91f37e917b803fe1df0ca700e32b70004b6d9d93bdb06da34e022",
     "experiments/game_direction_sample_grid_150124a0_image.py": "0c7b01ce2bd0c30379221839bf1d220e87d0b2808269d207fa56cebbb5b0b063",
@@ -4814,5 +4815,8 @@
     "tests/test_game_direction_sample_grid_150124a0_match.py": "09d8a5d89d441d7e4fba727e4c90b9c26389398afc50779c24a12b1411faac24",
     "tests/test_game_direction_sample_grid_150124a0_installed.py": "cfe007957c0cedb941b8932baa928fe183fbcc47f12ed4e7cb5c0b36b1a92295"
   },
-  "matching_credit": 0
+  "matching_credit": 0,
+  "accepted_auxiliary_inputs": {
+    "graphify-out/graph.json": "ab658efe8c6d74a78d53795148e93961eb070dbf744154babe9b1e8681e250d4"
+  }
 }

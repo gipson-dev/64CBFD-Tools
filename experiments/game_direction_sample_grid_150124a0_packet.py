@@ -24,6 +24,10 @@ def prepare():
  global _CHECKED
  live=installed();allowed={n:v['sha256']for n,v in MANIFEST['proposals'].items()}
  allowed.update({MANIFEST['object']:MANIFEST['padded_sha256'],'conker/build/conker.us.elf':MANIFEST['predicted_ELF_sha256']})
+ if live and MANIFEST.get('accepted_auxiliary_inputs'):
+  proof=json.loads((OUT/'graph-audit-for-final-source.json').read_bytes());aux=MANIFEST['accepted_auxiliary_inputs']
+  assert aux=={'graphify-out/graph.json':proof['sha256']}and proof['lost_ids']==0 and proof['matching_credit']==1
+  allowed.update(aux)
  if not _CHECKED:
   receipt=os.environ.get('CBFD_INPUT_PREFLIGHT')
   if receipt:
