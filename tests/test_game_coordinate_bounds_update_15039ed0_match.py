@@ -1,0 +1,16 @@
+"""Complete pair: native ABI, CFG/aliases, callers/faults and strict full image."""
+import json,unittest
+from tools.experiments import game_coordinate_bounds_update_15039ed0_packet as packet, game_coordinate_bounds_update_15039ed0_match as match, game_coordinate_bounds_update_15039ed0_make as make, game_coordinate_bounds_update_15039ed0_image as image, game_coordinate_bounds_update_15039ed0_rebases as rebases
+from tools.tests import game_coordinate_bounds_update_15039ed0_reference as guest, game_coordinate_bounds_update_15039ed0_native as native, game_coordinate_bounds_update_15039ed0_abi as abi, game_coordinate_bounds_update_15039ed0_proof as proof, game_coordinate_bounds_update_15039ed0_callers as callers, game_coordinate_bounds_update_15039ed0_faults as faults
+class CoordinateBoundsTests(unittest.TestCase):
+ def test_01_native_pointer_and_stack_float_ABI(self):
+  native.main();abi.main();q=json.loads((packet.OUT/'native-pair-probe.json').read_bytes());self.assertEqual((q['cases_per_profile'],len(q['profiles']),len(q['effective_controls'])),(1499,3,10));self.assertEqual(q['complete_native_public_bytes_per_case'],6696);self.assertEqual(len(json.loads((packet.OUT/'native-pair-ABI.json').read_bytes())['effective_controls']),3)
+ def test_02_connected_guest_and_closed_symbolic_paths(self):
+  guest.main();proof.main();q=json.loads((packet.OUT/'guest-pair-probe.json').read_bytes());self.assertEqual((q['executions'],q['aliases']),(5424,9));p=json.loads((packet.OUT/'pair-symbolic-proof.json').read_bytes());self.assertEqual((p['total_terminal_pair_comparisons'],len(p['effective_controls'])),(552,6));self.assertTrue(p['functional_public_memory_includes_arbitrary_alias_histories'])
+ def test_03_original_caller_windows_and_fault_boundaries(self):
+  callers.main();faults.main();q=json.loads((packet.OUT/'pair-caller-windows.json').read_bytes());self.assertEqual(q['connected_executions'],4032);self.assertTrue(q['actual_nine_word_caller_layout_checked']);self.assertFalse(q['complete_parent_execution_claimed']);f=json.loads((packet.OUT/'pair-fault-probe.json').read_bytes());self.assertEqual((f['actual_access_fault_groups'],f['required_storage_fault_groups'],f['missing_storage_gate_success_groups']),(2182,6,3));self.assertTrue(f['actual_fault_counter_and_original_normalized_literal_complete_states_equal'])
+ def test_04_both_padders_actual_Make_and_independent_image(self):
+  match.main();make.main();image.main();q=json.loads((packet.OUT/'pair-padder-probe.json').read_bytes());self.assertEqual((q['total_guard_rows'],q['total_omissions'],q['insertions'],q['frame_guards']),(62,4,0,0));self.assertTrue(q['all17_raw_and_padded_neighbors_unchanged']);self.assertEqual(q['exported_labels_preserved'],49);p=json.loads((packet.OUT/'pair-private-image.json').read_bytes());self.assertEqual((p['changed_bytes'],p['target_code_changed_bytes'],p['whole_image_exclusions']),(648,644,0));self.assertTrue(p['independent_original_ASM_complete_reference_equal'])
+ def test_05_actual_entry_and_data_seams_fail_closed(self):
+  rebases.main();q=json.loads((packet.OUT/'pair-rebase-probe.json').read_bytes());self.assertEqual((q['actual_GNU_links'],len(q['effective_unexpected_relocation_controls'])),(32,4));self.assertTrue(q['existing_relocations_retained_in_controls'])
+if __name__=='__main__':unittest.main()
