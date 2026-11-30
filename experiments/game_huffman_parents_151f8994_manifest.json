@@ -36,6 +36,10 @@
     "conker/progress.csv": {
       "path": "proposed-progress.csv",
       "sha256": "0097860c9b9338c38ba631490dc3c9009879bca01abbdd723a5c8f76afbcca77"
+    },
+    "conker/progress.game.csv": {
+      "path": "proposed-progress-game.csv",
+      "sha256": "a0deeebbbd05ee95d20899c2f09355d3d9426a44a066ad90e03d9ae080b7062a"
     }
   },
   "inputs": {
@@ -5136,7 +5140,7 @@
     "generic-padded.o": "e35bc77d93c9fca91c716b6204cc10e2e0c33dd93045b6aab12027048a663a43"
   },
   "private_artifacts": {
-    "preflight_native.py": "a77720e035db975d11290659625135cc4856ff50cfea3d29748495a13da3aadb",
+    "preflight_native.py": "cb956687049df38f48398c8d53aded8a0521519b6f2a33ccd0154071b7d73d45",
     "source-before.c": "cf4dee3a2a4585efa61716015a58fc6145bd477a1ffbc6719fea55f7258e361e",
     "source-private.c": "30f1319620ecc3f3c708e22d67c41ec32fa0b6e42e542c37e2086159bbe879a4",
     "source-proposal.c": "f2be8fa1b403ef816948c4b78bdebb7e0a518187b3fe453c3dc2ddfd394bb2d0",
@@ -5150,7 +5154,8 @@
     "selected-actual-Make/make-shadow/src/game/generated_225D20.c.o.compact": "31f6c32d708b1f1d03828d2f335d26b57a2644a72f934180e0937e6a6a30b3aa",
     "selected-actual-Make/make-shadow/src/game/generated_225D20.c.o": "e35bc77d93c9fca91c716b6204cc10e2e0c33dd93045b6aab12027048a663a43",
     "generated-padded.o": "e35bc77d93c9fca91c716b6204cc10e2e0c33dd93045b6aab12027048a663a43",
-    "generic-padded.o": "e35bc77d93c9fca91c716b6204cc10e2e0c33dd93045b6aab12027048a663a43"
+    "generic-padded.o": "e35bc77d93c9fca91c716b6204cc10e2e0c33dd93045b6aab12027048a663a43",
+    "proposed-progress-game.csv": "a0deeebbbd05ee95d20899c2f09355d3d9426a44a066ad90e03d9ae080b7062a"
   },
   "task_files": {
     "experiments/game_huffman_parents_151f8994_packet.py": "653e2ee1cef040aa58ec404fdd80d001825994c46224a91c2683cc6f9fb9d95c",
