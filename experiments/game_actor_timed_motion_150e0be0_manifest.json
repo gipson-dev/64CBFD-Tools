@@ -5088,7 +5088,7 @@
     "original-function.s": "342d010dd0c6017a0be1c36db0b69db090f1f27c69c6a19bc0483c4052e7188c",
     "original-function.bin": "53603d4d84275146c29cdc703d2bea6a991f52d27488254abc0152c16b311bcf",
     "original-slot.bin": "92cf98063153ea1f3479fe50b1cc1102213a85a971e7499a91dd176e694748d3",
-    "preflight_native.py": "fa914085f047885dfb004f9ac1f0bb60fae9312b8fd1096c75275972d9998e1e"
+    "preflight_native.py": "425329222c7472e38bf95daf53ed51e7da27b3adac854d2100fc8309410a12bb"
   },
   "task_files": {
     "experiments/game_actor_timed_motion_150e0be0_packet.py": "7b8f4f4be832ea76cce44b1c0c6a3206a675adca3811de1400d02b68dc356bab",
