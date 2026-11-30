@@ -6,14 +6,14 @@
   ],
   "source": "conker/src/game/generated_DAFA0.c",
   "object": "conker/build/src/game/generated_DAFA0.c.o",
-  "selected_sha256": "2194777384cb28a9133ecdd71b1f8d36dfdb27e3ba774d1a1f2e3c985d963d02",
+  "selected_sha256": "3fbb129b8e53e125e5c92b4ba318b946b7939a6def01f3b70f1926b74b6dbc6f",
   "raw_owner_sha256": "bee4b3f29652eecdc250da7718ade6b9b4178799a3f87ec48fb155ff50db4c77",
   "padded_sha256": "7f2819ab9b1659fffec0bccc808db55ce1226e3a1f376d543616245403a6bb86",
   "predicted_ELF_sha256": "4781319cc6172c048df66b9e14d741b506a4e0b58c9f9a44cee8ea5dd0ff0fd4",
   "proposals": {
     "conker/src/game/generated_DAFA0.c": {
-      "path": "qualified-source.c",
-      "sha256": "2194777384cb28a9133ecdd71b1f8d36dfdb27e3ba774d1a1f2e3c985d963d02",
+      "path": "qualified-source-final.c",
+      "sha256": "3fbb129b8e53e125e5c92b4ba318b946b7939a6def01f3b70f1926b74b6dbc6f",
       "before_sha256": "1751ba8afe5bd905afcec3611749b57972e1a7c99eb0adb7f18abf07133d8737"
     }
   },
@@ -5035,7 +5035,9 @@
     "original-caller.bin": "d1318d0435c1dcaea591592535f854ee307718de2af1fb3a19e59b6e0342cc2d",
     "original-parent.bin": "f7efaaa8fed3b5eaebef351123e2ce0fb24e7159a4840c9e2971c32eba5ce8c2",
     "original-table.bin": "1aaff00b8e4a64977e96f1cbb7492b5f9fe4fe6c447e3c29b5b4f7162a2b5896",
-    "preflight_native.py": "fa8dfe1532d1a829e1f7c985dc71b124f50559d79804789a7eaaf476612124a8"
+    "preflight_native.py": "fa8dfe1532d1a829e1f7c985dc71b124f50559d79804789a7eaaf476612124a8",
+    "qualified-source-final.c": "3fbb129b8e53e125e5c92b4ba318b946b7939a6def01f3b70f1926b74b6dbc6f",
+    "source-eof-fix.json": "dd9156c60e304208affbfc674a62abb4afe86920ea9af7040a71643dc26cae1a"
   },
   "task_files": {
     "experiments/game_actor_quad_vertices_150ae36c_packet.py": "65ddc309b0a5fd4d2c98cc7ebbf7485e481b059544952ea53571377774ebc272",
@@ -5055,5 +5057,15 @@
     "tests/test_game_actor_quad_vertices_150ae36c_match.py": "5f7ee733155e271c32d2652437b76facbe10e52e9c3712b17f3528d740fb3ce6",
     "tests/test_game_actor_quad_vertices_150ae36c_installed.py": "d5cbd7c6f7da32cb3508df6d84e26748fb7f2b3c8d98dbfe32b065460d4c2f2f"
   },
-  "matching_credit": 0
+  "matching_credit": 0,
+  "source_eof_fix": {
+    "original_path": "qualified-source.c",
+    "original_sha256": "2194777384cb28a9133ecdd71b1f8d36dfdb27e3ba774d1a1f2e3c985d963d02",
+    "final_path": "qualified-source-final.c",
+    "final_sha256": "3fbb129b8e53e125e5c92b4ba318b946b7939a6def01f3b70f1926b74b6dbc6f",
+    "removed_exactly_one_final_blank_line": true,
+    "all_prior_bytes_and_function_body_identical": true,
+    "old_qualified_snapshot_unchanged": true,
+    "production_rebuild_and_installed_checks_pending": true
+  }
 }
