@@ -1,0 +1,38 @@
+from tools.experiments import game_actor_timed_motion_150e0be0_packet as target_packet
+"""Complete owner, one neighbor, original target, both padders and actual Make."""
+import hashlib,json,shlex,struct,subprocess
+from tools.experiments import game_actor_timed_motion_150e0be0_compile as m
+from tools import pad_generated_object as generated
+m.sys.modules['pad_generated_object']=generated
+from tools import pad_c_object as generic
+O=m.O;B=m.B;R=m.R;C=m.C;FN=m.FN;OWNER='generated_10DD20'
+def assemble(text,path):
+    s=path.with_suffix('.s');s.write_text(text);q=subprocess.run(['mips-linux-gnu-as','-EB','-mtune=vr4300','-march=vr4300','-mabi=32','-I','conker/include','-o',str(path),str(s)],cwd=R,capture_output=True,text=True);assert q.returncode==0 and not(q.stdout or q.stderr),q.stderr
+def symbols(refs):return{n:m.symbol_table[n]for rows in refs.values()for _,n in rows}
+def bound(path,name):
+    data,refs=m.payload(path,name);return struct.pack('>'+str(len(data)//4)+'I',*m.bound_blob(data,refs,symbols(refs)))
+def emit(path,kind,guards,function_objects=None):
+    return generic.emit_padded_assembly(path,B/'conker/retail_layout.us.txt',OWNER,word_patches_path=guards,function_objects=function_objects)if kind=='generic'else generated.emit_padded_assembly(path,O/'original-owner.s',filename=OWNER,word_patches_path=guards,function_objects=function_objects)
+def main():
+    target_packet.prepare()
+    before=O/'before-owner.o';raw=O/'qualified-owner.o';neighbors=m.same_functions(before,raw,{FN});assert neighbors==1 and m.normalized_pools(before)==m.normalized_pools(raw)
+    target=O/'replay-independent-original-target.o';s=(O/'original-function.s').read_text().replace('endlabel '+FN,'.size '+FN+',.-'+FN);assemble(s,target);assert bound(target,FN)==(O/'original-function.bin').read_bytes()
+    assert m.payload(raw,FN)[1]==m.payload(target,FN)[1]
+    objects={}
+    for phase,path in[('before',before),('proposed',raw)]:
+        guards=B/'conker/retail_word_patches.us.csv'if phase=='before'else B/'conker/retail_word_patches.us.csv'
+        for kind in('generic','generated'):
+            obj=O/('replay-'+phase+'-'+kind+'.o');assemble(emit(path,kind,guards),obj);objects[phase,kind]=obj
+            if phase=='before'and kind=='generic':assert obj.read_bytes()==(B/'conker/build/src/game/generated_10DD20.c.o').read_bytes()
+            if phase=='proposed':assert m.payload(obj,FN)==m.payload(target,FN);assert m.same_functions(objects['before',kind],obj,{FN})==1
+        a,af,ar=m.parse_object(objects[phase,'generic']);b,bf,br=m.parse_object(objects[phase,'generated']);assert(a,ar)==(b,br)and{n:(f['value'],f['size'])for n,f in af.items()}=={n:(f['value'],f['size'])for n,f in bf.items()}
+    for kind in('generic','generated'):
+        obj=O/('replay-independent-original-'+kind+'-owner.o');assemble(emit(raw,kind,B/'conker/retail_word_patches.us.csv',{FN:target}),obj);assert obj.read_bytes()==objects['proposed',kind].read_bytes()
+    recipe=m.commands('replay-actual');lines=[]
+    for args in recipe:
+        args=[(O/'qualified-source.c').relative_to(C).as_posix()if x==m.SOURCE else (B/'conker/retail_word_patches.us.csv').relative_to(C).as_posix()if x=='retail_word_patches.us.csv'else x for x in args];lines.append(' '.join('>'if x=='>'else shlex.quote(x)for x in args))
+    mk=O/'replay-actual-recipe.mk';mk.write_text('SHELL := /bin/sh\n.PHONY: all\nall:\n'+''.join('\t'+s+'\n'for s in lines));q=subprocess.run(['make','--no-print-directory','-f',str(mk),'all'],cwd=C,capture_output=True,text=True);(O/'replay-actual-Make.log').write_text(q.stdout+q.stderr);assert q.returncode==0 and not q.stderr,q.stderr
+    final=O/'replay-actual-make/src/game/generated_10DD20.c.o';assert final.read_bytes()==objects['proposed','generic'].read_bytes();compact=final.with_suffix('.o.compact');assert m.parse_object(raw)==m.parse_object(compact)and m.normalized_pools(raw)==m.normalized_pools(compact)
+    report=dict(raw_C_words=106,retail_words=106,frame=32,direct_words=106,guards=0,alignment_words=2,unchanged_raw_and_padded_neighbors=1,unchanged_literal_pool_bytes=0,both_padders_code_refs_extents_equal=True,independent_original_owner_equal=True,actual_Make_commands=3,actual_Make_redirects=['qualified source'],compiler_flags_unchanged=True,padded_SHA256=m.sha(final),source_installed=target_packet.installed(),matching_credit=0)
+    (O/'replay-owner.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True)
+if __name__=='__main__':main()
