@@ -6,14 +6,14 @@
   ],
   "source": "conker/src/game_3F1F0.c",
   "object": "conker/build/src/game_3F1F0.c.o",
-  "selected_sha256": "b9556fbe8c4edfb11184ce26e7663db7d6ba0f08b36e685d4216eeae136d42be",
+  "selected_sha256": "8a75fa92d6f18570f182c90df7fa5f6217e3fc257fcf83c97e70d2dc3d212dec",
   "raw_owner_sha256": "b4d68caec1692e08c8b76d20b04598f8859ffe58e1624b3fb4c0dfeafb407752",
   "padded_sha256": "87d31d96809a3ef22dcc7358c2d8bb62dcf41d6be038c1e9c8534e2a1177cccf",
   "predicted_ELF_sha256": "5bcff5e491206060826ebf550810c10610b6b38e5289762259cd643765773c40",
   "proposals": {
     "conker/src/game_3F1F0.c": {
-      "path": "selected-source.c",
-      "sha256": "b9556fbe8c4edfb11184ce26e7663db7d6ba0f08b36e685d4216eeae136d42be",
+      "path": "selected-production-source.c",
+      "sha256": "8a75fa92d6f18570f182c90df7fa5f6217e3fc257fcf83c97e70d2dc3d212dec",
       "before_sha256": "d175d1a43c398cd25063a6f49a915b834f2d8c23b5976078d36b879ef933b9b8"
     },
     "conker/retail_word_patches.us.csv": {
@@ -5409,7 +5409,9 @@
     "snapshot-strict-predicted-image.elf": "5bcff5e491206060826ebf550810c10610b6b38e5289762259cd643765773c40",
     "strict_image.py": "556e81a28eb3c0e9f5403a5e666e6b60b14bdab95c0de6849c76c1bcea4870d9",
     "wrong-expected-guards.csv": "9832049d26494b8f628c304c4d14e3979584fd227e779a6b5ebb79c1444e39de",
-    "preflight_native.py": "a4aa1194e0b9cd7216ed70d213f6a0c5be21dad250b6e2a52760cf5a17fe5f4b"
+    "preflight_native.py": "a4aa1194e0b9cd7216ed70d213f6a0c5be21dad250b6e2a52760cf5a17fe5f4b",
+    "selected-production-source.c": "8a75fa92d6f18570f182c90df7fa5f6217e3fc257fcf83c97e70d2dc3d212dec",
+    "source-ending-normalization.json": "d5012a6e87099dc82e1d0fa1dadc62e5a02d5fbbc81d9b4409705714f8d78b11"
   },
   "task_files": {
     "experiments/game_tagged_resource_constructor_15011d60_compile.py": "552edd22a82384a398a8779b975f1335a1178ef374b12f50e9c9977b7104022f",
