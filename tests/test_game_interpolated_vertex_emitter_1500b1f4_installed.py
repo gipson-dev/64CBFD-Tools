@@ -1,0 +1,1 @@
+from tools.tests.test_game_interpolated_vertex_emitter_1500b1f4_match import InterpolatedVertexEmitter
