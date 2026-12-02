@@ -1,0 +1,38 @@
+"""Reject changed record-renderer owner code or literals before discarding its pool."""
+import argparse,hashlib,json
+from pathlib import Path
+if __package__:
+ from .check_rate_driven_emitter_150e9e34_pool import _sections
+ from .pad_generated_object import parse_object
+else:
+ from check_rate_driven_emitter_150e9e34_pool import _sections
+ from pad_generated_object import parse_object
+NAME='func_151582C8'
+MANIFEST='game_record_display_list_renderer_151582c8_manifest.json'
+LITERALS=bytes.fromhex('40C90FDB3A83126F3C23D70A45CE2000451620003DCCCCCD3E19999A3E19999A3DA3D70A3DCCCCCD3E19999A00000000')
+def verify(path,manifest=None):
+ path=Path(path);data=path.read_bytes();ss,chunk=_sections(data)
+ pools=[(i,s)for i,n,s in ss if n=='.rodata']
+ if len(pools)!=1:raise ValueError('Expected exactly one literal pool')
+ index,pool=pools[0]
+ if pool[1:3]!=(1,2)or pool[5]!=48 or chunk(pool[4],pool[5])!=LITERALS:raise ValueError('Literal bits, order, flags or extent changed')
+ if any(s[1]in(4,9)and s[7]==index and s[5]for _,_,s in ss):raise ValueError('Literal pool owns relocations')
+ if any(s[2]&2 and s[5]and n not in('.text','.rodata','.reginfo')for _,n,s in ss):raise ValueError('Unexpected allocated owner data')
+ m=json.loads(Path(manifest or Path(__file__).parent/'experiments'/MANIFEST).read_bytes())
+ text,functions,refs=parse_object(path)
+ if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
+ if hashlib.sha256(text).hexdigest()!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
+ for name,want in m['raw_owner_functions'].items():
+  f=functions[name];start,size=f['value'],f['size']
+  if(start,size)!=(want['value'],want['size'])or hashlib.sha256(text[start:start+size]).hexdigest()!=want['sha256']:raise ValueError('Owner extent or body changed: '+name)
+ actual={str(at):[list(v)for v in rows]for at,rows in refs.items()}
+ if actual!=m['raw_text_relocations']:raise ValueError('Owner relocations or addends changed')
+ pool_refs={str(at):[list(v)for v in rows]for at,rows in refs.items()if any(n=='.rodata'for _,n in rows)}
+ if pool_refs!=m['raw_literal_relocations']or len(pool_refs)!=22:raise ValueError('Literal reference ownership changed')
+ return dict(function=NAME,verified=True,complete_owner_functions=len(functions),body_words=177,literal_bytes=44,discarded_alignment_bytes=4,literal_relocation_sites=22,retail_symbols=['D_800A63C4','D_800A63C8','D_800A63CC','D_800A63D0','D_800A63D4','D_800A63D8','D_800A63DC','D_800A63E0','D_800A6414','D_800A6418','D_800A641C'])
+def main():
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('object',type=Path);p.add_argument('--manifest',type=Path);a=p.parse_args()
+ try:q=verify(a.object,a.manifest)
+ except(ValueError,OSError)as e:p.exit(1,'Record renderer literal gate rejected: '+str(e)+'\n')
+ print(json.dumps(q));return q
+if __name__=='__main__':main()
