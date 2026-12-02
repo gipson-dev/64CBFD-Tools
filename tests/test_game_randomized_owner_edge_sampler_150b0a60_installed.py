@@ -4,7 +4,7 @@ from tools.tests import game_randomized_owner_edge_sampler_150b0a60_guest as gue
 from tools.experiments.game_actor_classifier_candidates import sections
 class InstalledRandomizedOwnerEdgeSamplerTests(unittest.TestCase):
  def test_01_production_slot_and_original_caller(self):
-  p.prepare();self.assertTrue(p.installed());base,code=sections(p.ROOT/'conker/build/conker.us.elf')['.game'];slot=code[0x15060D54-base:0x15060F28-base]
+  p.prepare();self.assertTrue(p.installed());base,code=sections(p.ROOT/'conker/build/conker.us.elf')['.game'];slot=code[0x150B0A60-base:0x150B0C34-base]
   self.assertEqual(slot,(p.OUT/'original-func_150B0A60.bin').read_bytes());self.assertEqual(len(slot),468)
   b,refs=m.payload(p.ROOT/p.MANIFEST['object'],m.FN);syms={n:f[1]for _,n,f,_ in m.symbol_rows((m.B/'conker/build/conker.us.elf').read_bytes())if n}
   self.assertEqual(struct.pack('>117I',*m.bound_blob(b,refs,syms)),slot)
