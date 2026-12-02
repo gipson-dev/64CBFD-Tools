@@ -1,0 +1,1 @@
+from tools.tests.test_game_weighted_channel_state8_1500bab8_match import WeightedChannelState8
