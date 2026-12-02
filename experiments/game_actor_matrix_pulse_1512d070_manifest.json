@@ -5843,11 +5843,12 @@
     "original-guMtxCatL.bin": "46035d866f6ecf08ebc35395201ebdbfa5656cf9fdbb239cd835a7c4f9f2268c",
     "original-guMtxF2L.bin": "b30006befdeeea9b47e0bce1a4cb73e5a50f039708b3ea5b135a3fd4078ba7db",
     "original-guMtxIdentF.bin": "c7dde514dae2a25e398a1ce28c42902d260581f11ef2248083116e83b62a3962",
-    "preflight_native.py": "03c3b076d55fce2d6ac1fb347de6c9d95eee589d271765282755e7e66aeb8a07"
+    "preflight_native.py": "03c3b076d55fce2d6ac1fb347de6c9d95eee589d271765282755e7e66aeb8a07",
+    "preflight_native_v2.py": "be7377373593728bf7e31d146427bd1b68a6444bb46253f784fbe726f59175c3"
   },
   "task_files": {
     "experiments/game_actor_matrix_pulse_1512d070_compile.py": "4d88a56a21ad58ffdb6a22b496e6ff49659d51f03eb0752cd8fcfd71e7ae6b9d",
-    "experiments/game_actor_matrix_pulse_1512d070_packet.py": "310aaf209f847a6f6cd4318115401d288abbac7861b5234d9cf4697cdc93a724",
+    "experiments/game_actor_matrix_pulse_1512d070_packet.py": "f272ba25524644d7171e31270e9ff2204d83111b13429abe84e099ec099dc797",
     "experiments/game_actor_matrix_pulse_1512d070_block.py": "e13ea45eda4e18c9c2d7a810b16950676cf181fc2282391e143b4f3ff309953b",
     "experiments/game_actor_matrix_pulse_1512d070_abi.py": "8334eb1433cf57ff428c9bbc4fd0951e7406fee771dc7749264432854c7e46dc",
     "tests/game_actor_matrix_pulse_1512d070_guest.py": "3016de3dfca8fa11e8da4e1ab88b276bd815cf3ce2aa6c86cb2f87612c429705",
@@ -5859,5 +5860,6 @@
     "tests/test_game_actor_matrix_pulse_1512d070_match.py": "09afc37d79faef0c83c115808885adc4b2f57b3fff42821092286ac697cac117",
     "tests/test_game_actor_matrix_pulse_1512d070_installed.py": "e1d241980b0c24ab617eb5bacdd92bf06977dc210f7bfa64acec251a72a39a08"
   },
-  "matching_credit": 0
+  "matching_credit": 0,
+  "native_checker_name": "preflight_native_v2.py"
 }

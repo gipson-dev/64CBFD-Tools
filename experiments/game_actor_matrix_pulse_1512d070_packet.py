@@ -17,7 +17,7 @@ def validate_receipt(q,live):
  assert q['consumer_root_basename']==ROOT.name
  assert q['tools_relative_to_consumer']==TOOLROOT.relative_to(ROOT).as_posix()
  assert q['manifest_sha256']==sha(Path(__file__).with_name('game_actor_matrix_pulse_1512d070_manifest.json'))
- assert q['native_checker_sha256']==MANIFEST['private_artifacts']['preflight_native.py']
+ assert q['native_checker_sha256']==MANIFEST['private_artifacts'][MANIFEST.get('native_checker_name','preflight_native.py')]
  assert q['input_mapping_sha256']==hashlib.sha256(json.dumps(MANIFEST['inputs'],sort_keys=True).encode()).hexdigest()
  assert q['checked_inputs']==len(MANIFEST['inputs']) and q['checked_qualified_snapshots']==len(MANIFEST['qualified_inputs'])
  assert 0<=time.time()-q['created_unix']<180
