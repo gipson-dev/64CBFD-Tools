@@ -1,0 +1,1 @@
+from tools.tests.test_game_object_setup_mode_15083384_match import ObjectSetupMode
