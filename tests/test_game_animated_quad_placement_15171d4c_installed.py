@@ -1,0 +1,1 @@
+from tools.tests.test_game_animated_quad_placement_15171d4c_match import AnimatedQuadPlacement
