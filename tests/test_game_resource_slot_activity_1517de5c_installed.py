@@ -1,0 +1,1 @@
+from tools.tests.test_game_resource_slot_activity_1517de5c_match import ResourceSlotActivity
