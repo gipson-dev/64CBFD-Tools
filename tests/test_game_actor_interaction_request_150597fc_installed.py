@@ -1,0 +1,1 @@
+from tools.tests.test_game_actor_interaction_request_150597fc_match import ActorInteractionRequest
