@@ -1,0 +1,1 @@
+from tools.tests.test_game_vertical_motion_1505a770_match import VerticalMotion
