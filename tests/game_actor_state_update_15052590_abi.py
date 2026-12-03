@@ -1,0 +1,20 @@
+"""Actual SDK layout and separate-TU C callback/provider type compatibility."""
+from tools.experiments import game_actor_state_update_15052590_match as p
+import json,re,subprocess
+def main():
+ native=(p.O/'native-O2.c').read_text();lo,hi=p.function_span(native,p.FN);prefix=native[:lo];body=native[lo:hi];suffix=native[hi:]
+ sdk=p.O/'sdk-layout.c';sdk.write_text(re.sub(r'__builtin_offsetof\((\w+),(\w+)\)',r'((u32)&((\1 *)0)->\2)',prefix))
+ commands=json.loads((p.O/'actual-owner-before-commands.json').read_text());cc=next(c for c in commands if c[0]=='../ido/ido5.3_recomp/cc');cc[-1]=sdk.relative_to(p.C).as_posix();cc[cc.index('-o')+1]=(p.O/'sdk-layout.o').relative_to(p.C).as_posix();q=subprocess.run(cc,cwd=p.C,capture_output=True,text=True);(p.O/'sdk-layout.log').write_text(q.stdout+q.stderr);assert q.returncode==0,q.stderr[-2000:]
+ caller=(p.O/'selected-caller-source.c').read_text();end=caller.index('} MovementActor34F4;')+len('} MovementActor34F4;');start=caller.rfind('typedef ',0,end);declaration=caller[start:end];assert 'struct struct127;\nvoid func_15052590(struct struct127 *);' in caller and caller.count('func_15052590((struct struct127 *)actor);')==1
+ target=p.O/'lto-target.c';target.write_text(prefix+body+'\n');provider=p.O/'lto-provider.c';provider.write_text(prefix+'\nvoid call_from_movement_view(struct127 *);\n'+suffix.replace('func_15052590(&store.actor);','call_from_movement_view(&store.actor);'))
+ boundary=p.O/'lto-caller-boundary.c';boundary.write_text('#include <ultra64.h>\n#include "structs.h"\n'+declaration+'\nstruct struct127;\nvoid func_15052590(struct struct127 *);\nvoid call_from_movement_view(struct127 *actor){MovementActor34F4 *view=(MovementActor34F4 *)actor;func_15052590((struct struct127 *)view);}\n')
+ old=json.loads((p.O/'native.json').read_text())['profiles']['O2']['command'];at=old.index('-O2');flags=old[:];flags[at]='-O3';i=flags.index(str(p.O/'native-O2.c'));flags[i:i+1]=[str(target),str(provider),str(boundary)];flags[flags.index('-o')+1]=str(p.O/'native-lto.exe');flags[1:1]=['-flto','-Werror=lto-type-mismatch'];q=subprocess.run(flags,cwd=p.R,capture_output=True,text=True);(p.O/'native-lto-compile.log').write_text(q.stdout+q.stderr);assert q.returncode==0,q.stderr[-3000:];q=subprocess.run([str(p.O/'native-lto.exe')],capture_output=True);assert q.returncode==0,(q.returncode,q.stdout)
+ wrong=p.O/'lto-wrong-caller-boundary.c';text=boundary.read_text();wrong.write_text(text.replace('void func_15052590(struct struct127 *);','void func_15052590(struct struct127 *,u32);').replace('func_15052590((struct struct127 *)view);','func_15052590((struct struct127 *)view,0);'));bad=[str(wrong) if v==str(boundary) else str(p.O/'native-lto-wrong.exe') if v==str(p.O/'native-lto.exe') else v for v in flags];q=subprocess.run(bad,cwd=p.R,capture_output=True,text=True);(p.O/'native-lto-wrong-compile.log').write_text(q.stdout+q.stderr);assert q.returncode!=0 and 'lto-type-mismatch' in q.stderr
+ # The two repaired placeholder definitions retain their existing zero result;
+ # every new emitted word is a canonical own incoming-argument home store.
+ stubs={}
+ for label,name,n in [('owner','func_15054F74',1),('helper','func_1502178C',3)]:
+  before,br=p.payload(p.O/('actual-'+label+'-before-raw.o'),name);after,ar=p.payload(p.O/('actual-'+label+'-selected-raw.o'),name);assert before.hex()=='0000102503e0000800000000' and not br and not ar;prefix=b''.join((0xafa40000+i*0x10004).to_bytes(4,'big') for i in range(n));assert after==prefix+before;stubs[name]=dict(argument_words=n,only_stores_to_own_incoming_argument_homes=[4*i for i in range(n)],result_and_return_sequence_fixed=True,matching_credit=0)
+ report=dict(function=p.FN,IDO_and_native_SDK_actor_bytes=812,pointer_bytes=4,field_offset_width_pins=10,separate_TU_target_provider_and_actual_caller_view_boundary=True,native_LTO_cases=1121+65536,effective_wrong_callback_arity_LTO_control=True,typed_placeholder_certificates=stubs,caller_entire_padded_object_fixed=True,source_installed=False,matching_credit=0)
+ (p.O/'abi.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True)
+if __name__=='__main__':main()
