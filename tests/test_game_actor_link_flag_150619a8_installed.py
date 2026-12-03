@@ -1,0 +1,1 @@
+from tools.tests.test_game_actor_link_flag_150619a8_match import ActorLinkFlags
