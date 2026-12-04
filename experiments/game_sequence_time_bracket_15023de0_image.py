@@ -1,0 +1,93 @@
+"""Private zero-exclusion ELF prediction; actual Make/production remain open."""
+import json, struct
+from collections import Counter, defaultdict, deque
+from tools.experiments import game_sequence_time_bracket_15023de0_match as p
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+from tools.experiments.game_composite_preset_150b5a3c_image import headers, token
+from tools.check_game_data_layout import audit_layout
+
+def link(obj, label):
+    key = 'build/src/game/generated_50D80.c.o'
+    script = (p.B / 'conker/build/conker.ld').read_text()
+    assert script.count(key) == 1
+    script = script.replace(key, obj.relative_to(p.C).as_posix())
+    path, elf = p.O / (label + '.ld'), p.O / (label + '.elf')
+    assert not path.exists() and not elf.exists()
+    path.write_bytes(script.encode())
+    args = ['mips-linux-gnu-ld', '-T', path.relative_to(p.C).as_posix(),
+            *['-T' + name for name in ('undefined_syms.us.txt', 'undefined_funcs.us.txt',
+                                      'undefined_syms_auto.txt', 'undefined_funcs_auto.txt')],
+            '--no-check-sections', '--no-warn-mismatch', '-o', elf.relative_to(p.C).as_posix()]
+    q = p.subprocess.run(args, cwd=p.C, capture_output=True, text=True)
+    (p.O / (label + '-link.log')).write_bytes((q.stdout + q.stderr).encode())
+    assert q.returncode == 0, q.stderr[-2000:]
+    return elf
+
+def main():
+    baseline = link(p.B / 'conker/build/src/game/generated_50D80.c.o', 'independent-baseline')
+    before = (p.B / 'conker/build/conker.us.elf').read_bytes()
+    assert baseline.read_bytes() == before
+    reference = link(p.O / 'original-substitution-generated.o', 'independent-reference')
+    candidate = link(p.O / 'selected-generated.o', 'candidate-link')
+    expected = bytearray(before)
+    truth = (p.O / 'original-target.bin').read_bytes()
+    at = elf_slot_offset(before, 0x15023DE0, 848)
+    changed_code = sum(a != b for a, b in zip(before[at:at + 848], truth))
+    expected[at:at + 848] = truth
+    hits = [(pos, row) for pos, name, row, _ in symbol_rows(expected) if name == p.FN]
+    assert len(hits) == 1
+    pos, row = hits[0]
+    assert row[1:3] == (0x15023DE0, 12)
+    struct.pack_into('>I', expected, pos + 8, 848)
+    ref = reference.read_bytes()
+    old_headers, new_headers = headers(expected), headers(ref)
+    assert old_headers == new_headers and expected[:52] == ref[:52] and len(expected) == len(ref)
+    old, new = symbol_rows(expected), symbol_rows(ref)
+    assert Counter(token(name, row) for _, name, row, _ in old) == Counter(token(name, row) for _, name, row, _ in new)
+    records = defaultdict(deque)
+    for _, name, row, _ in old:
+        records[token(name, row)].append(row)
+    pool = bytearray(old_headers['.strtab'][5])
+    covered = bytearray(len(pool))
+    covered[0] = 1
+    for pos, name, row, _ in new:
+        prior = records[token(name, row)].popleft()
+        struct.pack_into('>IIIBBH', expected, pos, row[0], *prior[1:])
+        start, encoded = row[0], name.encode() + b'\0'
+        assert start + len(encoded) <= len(pool)
+        for i, value in enumerate(encoded):
+            assert not covered[start + i] or pool[start + i] == value
+            pool[start + i], covered[start + i] = value, 1
+    assert not any(records.values()) and all(covered)
+    start = old_headers['.strtab'][4]
+    expected[start:start + len(pool)] = pool
+    assert expected == ref == candidate.read_bytes()
+    (p.O / 'predicted.elf').write_bytes(expected)
+    by_name, fixed = defaultdict(list), 0
+    for _, name, row, _ in symbol_rows(expected):
+        by_name[name].append(row)
+    for _, name, row, _ in symbol_rows(before):
+        if name == p.FN or row[3] & 15 != 2 or not row[2] or row[5] == 0:
+            continue
+        hit = by_name[name]
+        assert len(hit) == 1 and hit[0][1:3] == row[1:3]
+        va, size = row[1:3]
+        a, b = elf_slot_offset(before, va, size), elf_slot_offset(expected, va, size)
+        assert before[a:a + size] == expected[b:b + size]
+        fixed += 1
+    protected = audit_layout(candidate, p.C)
+    assert protected['exact'] and protected['different_bytes'] == 0
+    report = dict(function=p.FN, baseline_link_reproduced=True,
+                  independent_before_C_original_ASM_reference=True, strict_predicted_ELF_equal=True,
+                  changed_bytes=sum(a != b for a, b in zip(before, expected)), changed_code_bytes=changed_code,
+                  target_extent_before=12, target_extent_after=848,
+                  metadata_permutations=sum(a[1] != b[1] for a, b in zip(old, new)),
+                  other_named_functions_fixed=fixed, protected_data=protected,
+                  predicted_ELF_sha256=p.sha(p.O / 'predicted.elf'), exclusions=0,
+                  raw_target_byte_exact=False, guards_added=73, insertions=0, omissions=1,
+                  source_installed=False, matching_credit=0, actual_Make_and_production_pending=True)
+    (p.O / 'image-screen.json').write_bytes((json.dumps(report, indent=2) + '\n').encode())
+    print(json.dumps(report), flush=True)
+
+if __name__ == '__main__':
+    main()
