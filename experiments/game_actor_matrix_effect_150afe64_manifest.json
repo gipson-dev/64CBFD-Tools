@@ -1,0 +1,76 @@
+{
+  "function": "func_150AFE64",
+  "source": "conker/src/game/generated_DC6B0.c",
+  "owner": "generated_DC6B0",
+  "build": "conker/build/game-actor-matrix-effect-150afe64-n227-private",
+  "baseline_commits": {
+    "consumer": "9f118425439929bfc7b76d5a82f2a71382908fb6",
+    "tools": "6c6f06ee0977f371e9259a97f5b5f2eabe5db606"
+  },
+  "before_source_sha256": "ec35c74f35bca4d903ebeb70941d32ef837c7becd6880de86ad6e082cb5db8d9",
+  "selected_source_sha256": "8faed8bbd37c9e9cae6c7c289f94ef9d4ca1c91f74b3901d5fb4da6167a0f538",
+  "padded_owner_sha256": "accd1f8ec7e3c13bf46de54bf6690b38a70fcae9025bfdf9ae7bedd1eb8cad09",
+  "assembly": "conker/asm/DC6B0.s",
+  "assembly_sha256": "9ee777cf5cc3eae491c12279eca2a9119c97f790329d2d4094cdd4c4ce0ac1c9",
+  "original_body_sha256": "10c448d905930c31db60958dbb5017af4839e84859d7051360e79e8293ed2b4c",
+  "predicted_ELF_sha256": "348e94d4f9e73b256bbd948940ce1133f6609dd6456cd86c7dcea8684dbbbbce",
+  "live_inputs": {
+    "conker/Makefile": [
+      "836b93bbc35aadbcae8ff1d6e9152f171e53e2f3bd0381cb104af914c5e0c88b"
+    ],
+    "conker/asm/DC6B0.s": [
+      "9ee777cf5cc3eae491c12279eca2a9119c97f790329d2d4094cdd4c4ce0ac1c9"
+    ],
+    "conker/conker.us.bin": [
+      "f2ce85ad021adccf773bc62f847b4818bca5227bfdd5d14433231f8c663fd382"
+    ],
+    "conker/include/functions.h": [
+      "966663d905b6a3770252678eaa7a18ec0e3b6507acd59bfd9ac2681a801b8075"
+    ],
+    "conker/include/structs.h": [
+      "d7cddf779f1b9b7a92451d71a884704357c201f66b599a5691f958fd6b1d5219"
+    ],
+    "conker/include/variables.h": [
+      "a22d9971e9b0b4d86e8fe66e33c57db2f28e644ad7fbe1a63edee89595822cb5"
+    ],
+    "conker/retail_layout.us.txt": [
+      "574e3a5436842d8d1d4f31f10b73a329fe395fa964ebb80f569e55f87be0f54e"
+    ],
+    "conker/retail_word_patches.us.csv": [
+      "0186a780739209a60f3ac2bec78515be03733b45e01903879cbb2890566e4754"
+    ],
+    "conker/src/game/generated_DC6B0.c": [
+      "ec35c74f35bca4d903ebeb70941d32ef837c7becd6880de86ad6e082cb5db8d9",
+      "8faed8bbd37c9e9cae6c7c289f94ef9d4ca1c91f74b3901d5fb4da6167a0f538"
+    ],
+    "ido/ido5.3_recomp/cc": [
+      "ca4b4385eb89c5098b665ffe256f59aa1bfd73ccd8f104fcb3eee0314dcd236a"
+    ],
+    "conker/src/game/translation_units/10EF60_wrappers.c": [
+      "824fac483fa42d5e35ed9451837bfce215df55406ef2dc246b6c1f5621756fc6"
+    ]
+  },
+  "fixture_files": {
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_f32_sse.c": "dda6c6486a5c6570db59345c2cf7a2adcac573c21719be33fdd8f6d1f9017564",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_harness.c": "6755b6375fedecfe14b1f626af61e0e3de096398238031458e8a8e8544cab631",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_runtime.c": "472e42fe8079fca1ce47219541690345825b07bce636252f0f0be53f2f515c46",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_runtime.h": "74ed45c93dc237dc10567423f255523e44e0f6409cd85d72b8ebfae1e7d51637"
+  },
+  "words": 118,
+  "frame": 168,
+  "raw_exact": true,
+  "new_guards": 0,
+  "insertions": 0,
+  "omissions": 0,
+  "required_local_frozen_bank": true,
+  "task_files": {
+    "experiments/game_actor_matrix_effect_150afe64_match.py": "16f4c05fcd71a72e70c28850e7d70da4988e81ea4fbac659be2b3f291b0ee7df",
+    "tests/game_actor_matrix_effect_150afe64_objects.py": "eae443194d6c0c947f9df53a954d73dcdffacafb9940ad3d7b47c9349dc7987e",
+    "tests/game_actor_matrix_effect_150afe64_execution.py": "68156e0ac7bbc9bb4dbe78728f3f76dadc0a8b0d11d68f6f0c591e15cb4c983f",
+    "tests/game_actor_matrix_effect_150afe64_native.py": "67ef44f4b53e55eca1d9baa61d9faeb3dac9f6778637a02bbe027ab443d9c198",
+    "tests/game_actor_matrix_effect_150afe64_callers.py": "6504c1c55984b0e70311fc49fc2c376de9e09c539ca9c7f9a67ae92841d494a3",
+    "tests/game_actor_matrix_effect_150afe64_faults.py": "ae8220398487e3404e375383a705bc3d754aa9b57c5069d3db03bff172dea97d",
+    "tests/game_actor_matrix_effect_150afe64_rebases.py": "3cd6836e10ab744155934f4903191a2194841b11f8c4eb83f5b2b46b843546f4",
+    "tests/test_game_actor_matrix_effect_150afe64.py": "10d383c37da242dbea8a9b042207881e553d47958db015d6460d9255823dcc77"
+  }
+}
