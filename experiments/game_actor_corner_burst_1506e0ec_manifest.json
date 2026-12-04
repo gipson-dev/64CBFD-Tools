@@ -1,0 +1,76 @@
+{
+  "function": "func_1506E0EC",
+  "source": "conker/src/game_981E0.c",
+  "owner": "game_981E0",
+  "build": "conker/build/game-actor-corner-burst-1506e0ec-n226-private",
+  "baseline_commits": {
+    "consumer": "abd1960daa7d4723383ec7d86e5dc30b3f8082b6",
+    "tools": "d910db2b6e1d84165eeb97a1b55af35d935bd9f7"
+  },
+  "before_source_sha256": "6c9454a2832af1403dac740e554e705b4dcd0fffd8e3819110a3a3cf898dd473",
+  "selected_source_sha256": "352ab45c77dc3f18e6bba3d97397b1b8d5111a1af787a59f9f4cfe5fb8b0352a",
+  "padded_owner_sha256": "c6b9eb516979f04fd870230cc1af3b1153735d8d628c5d4d3ac1841d89ffd4b2",
+  "selected_guards_sha256": "0186a780739209a60f3ac2bec78515be03733b45e01903879cbb2890566e4754",
+  "assembly": "conker/asm/nonmatchings/game_981E0/func_1506E0EC.s",
+  "assembly_sha256": "ae3c89f8f1ebf0764a4bd54d63fb454fe06414a7974229f7869c80f81dcd0016",
+  "original_body_sha256": "dd040ae1d28cb5f6250c36848f0dcdbc641ea118ef16889f055a22f7eb45b736",
+  "predicted_ELF_sha256": "5a78bf5d618a881f06be942155273ea5c7b0ab470e84478a4f349091b4b3a21b",
+  "live_inputs": {
+    "conker/Makefile": [
+      "836b93bbc35aadbcae8ff1d6e9152f171e53e2f3bd0381cb104af914c5e0c88b"
+    ],
+    "conker/conker.us.bin": [
+      "f2ce85ad021adccf773bc62f847b4818bca5227bfdd5d14433231f8c663fd382"
+    ],
+    "conker/include/functions.h": [
+      "966663d905b6a3770252678eaa7a18ec0e3b6507acd59bfd9ac2681a801b8075"
+    ],
+    "conker/include/structs.h": [
+      "d7cddf779f1b9b7a92451d71a884704357c201f66b599a5691f958fd6b1d5219"
+    ],
+    "conker/include/variables.h": [
+      "a22d9971e9b0b4d86e8fe66e33c57db2f28e644ad7fbe1a63edee89595822cb5"
+    ],
+    "conker/retail_layout.us.txt": [
+      "574e3a5436842d8d1d4f31f10b73a329fe395fa964ebb80f569e55f87be0f54e"
+    ],
+    "conker/retail_word_patches.us.csv": [
+      "ba37bb8773bba5905faaa24671ca86339b18ae18f17ed90dff36ae5281ee6950",
+      "0186a780739209a60f3ac2bec78515be03733b45e01903879cbb2890566e4754"
+    ],
+    "conker/src/game_981E0.c": [
+      "6c9454a2832af1403dac740e554e705b4dcd0fffd8e3819110a3a3cf898dd473",
+      "352ab45c77dc3f18e6bba3d97397b1b8d5111a1af787a59f9f4cfe5fb8b0352a"
+    ],
+    "ido/ido5.3_recomp/cc": [
+      "ca4b4385eb89c5098b665ffe256f59aa1bfd73ccd8f104fcb3eee0314dcd236a"
+    ]
+  },
+  "fixture_files": {
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_f32_sse.c": "dda6c6486a5c6570db59345c2cf7a2adcac573c21719be33fdd8f6d1f9017564",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_harness.c": "6755b6375fedecfe14b1f626af61e0e3de096398238031458e8a8e8544cab631",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_runtime.c": "472e42fe8079fca1ce47219541690345825b07bce636252f0f0be53f2f515c46",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_runtime.h": "74ed45c93dc237dc10567423f255523e44e0f6409cd85d72b8ebfae1e7d51637"
+  },
+  "words": 120,
+  "raw_words": 121,
+  "frame": 224,
+  "raw_exact": false,
+  "guard_rows": 73,
+  "insertions": 1,
+  "omissions": 2,
+  "required_local_frozen_bank": true,
+  "task_files": {
+    "experiments/game_actor_corner_burst_1506e0ec_match.py": "3b2c33b5bf5332b3655a4eb42e16f1399d0e2d4c614998c71a5502fc76a5db62",
+    "tests/game_actor_corner_burst_1506e0ec_proof.py": "8f435ef69a412c07b5eccc75c4fd35d298c280029820723a05e0fd4f2e88c8a5",
+    "tests/game_actor_corner_burst_1506e0ec_programs.py": "b0531687b96f2b05d3f07297526fe6d04476de4846fd7dd1a2e9c99b072defe4",
+    "tests/game_actor_corner_burst_1506e0ec_proof_controls.py": "745b43510bcedf74c91262ffcfb569f4111dc0821a9048b8d592c3400751bb45",
+    "tests/game_actor_corner_burst_1506e0ec_execution.py": "26a5be8578f4dcf7fa907009df7e2445213caa9c01cf95303869b41a498657a0",
+    "tests/game_actor_corner_burst_1506e0ec_native.py": "8d825f9de671241aa7255ced7fa35c4b7f0627ffc7049c3b5dbeec1e14d5147e",
+    "tests/game_actor_corner_burst_1506e0ec_callers.py": "85ca7b2f3198a2fe05bea4f4bfc4348387439aba8bc54636eae687192d446de7",
+    "tests/game_actor_corner_burst_1506e0ec_faults.py": "cafeb09ac2e29992d00da016f2724776c5adb37cff814959d1a3da2c111ca595",
+    "tests/game_actor_corner_burst_1506e0ec_objects.py": "df1ce110d41a0bfddc631b708b5ea41db9b310e84a489e83d193dbd73674d807",
+    "tests/game_actor_corner_burst_1506e0ec_rebases.py": "cc8dcf18a8384f004d57007fa3cc581dbbaa3b3f94bdbb7ffee2d3baa4517fd7",
+    "tests/test_game_actor_corner_burst_1506e0ec.py": "8e03320ed2b4758916aa9becc78b1fc0485e8a1cba765a9def34107c88907374"
+  }
+}
