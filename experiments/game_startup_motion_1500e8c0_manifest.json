@@ -1,0 +1,55 @@
+{
+  "function": "func_1500E8C0",
+  "source": "conker/src/game_3BA70.c",
+  "owner": "game_3BA70",
+  "build": "conker/build/game-startup-motion-preset-1500e8c0-n225-private",
+  "baseline_commits": {
+    "consumer": "8a7b685bb9af6b808f05eda33b900f95b383f006",
+    "tools": "c70066d04e1b092dfc919689b95645348b3d74e5"
+  },
+  "before_source_sha256": "859784ae836ab8a0018d3e5aa6fbd48d7fc9f8ca364170bb265db7343c835e25",
+  "selected_source_sha256": "37cf80852c0c1e0f66bdb32b569c34b7bafc7d86d6862f34746b8fb0a12b41d4",
+  "padded_owner_sha256": "cea427b62cec35ea7e6690917d7c3fbb2b39d278eb3aaf4060fb0cd8868264c2",
+  "selected_guards_sha256": "ba37bb8773bba5905faaa24671ca86339b18ae18f17ed90dff36ae5281ee6950",
+  "assembly": "conker/asm/nonmatchings/game_3BA70/func_1500E8C0.s",
+  "assembly_sha256": "5b4c7bff3e3a3e1914b4d5164cd6e50baed5d10479076c460e17a5ff67b97ffa",
+  "original_body_sha256": "1d13cb5698de03dc3526b53fb4aebda7f1e7f9e444b4f6b7fb88b35c08e04694",
+  "predicted_ELF_sha256": "54e27b607c943f4c9768e368143eca057e04e9b053d6f88c85d31aa570e10519",
+  "live_inputs": {
+    "conker/Makefile": [
+      "836b93bbc35aadbcae8ff1d6e9152f171e53e2f3bd0381cb104af914c5e0c88b"
+    ],
+    "conker/conker.us.bin": [
+      "f2ce85ad021adccf773bc62f847b4818bca5227bfdd5d14433231f8c663fd382"
+    ],
+    "conker/include/variables.h": [
+      "4b9ef0de76881d4f932fb491c9fe6d1d696a226e755474806ca43ee8bba4eb43",
+      "a22d9971e9b0b4d86e8fe66e33c57db2f28e644ad7fbe1a63edee89595822cb5"
+    ],
+    "conker/retail_layout.us.txt": [
+      "574e3a5436842d8d1d4f31f10b73a329fe395fa964ebb80f569e55f87be0f54e"
+    ],
+    "conker/retail_word_patches.us.csv": [
+      "360df606c1c95747526b02641063e5ee44348f9668ccb87148c23584c9fa6413",
+      "ba37bb8773bba5905faaa24671ca86339b18ae18f17ed90dff36ae5281ee6950"
+    ],
+    "conker/src/game_3BA70.c": [
+      "859784ae836ab8a0018d3e5aa6fbd48d7fc9f8ca364170bb265db7343c835e25",
+      "37cf80852c0c1e0f66bdb32b569c34b7bafc7d86d6862f34746b8fb0a12b41d4"
+    ]
+  },
+  "words": 120,
+  "frame": 144,
+  "raw_exact": false,
+  "closed_schedule_guards": 48,
+  "required_local_frozen_bank": true,
+  "task_files": {
+    "experiments/game_startup_motion_1500e8c0_match.py": "f082ff9f2aff01f23334c7752c7fce1ef2d2001ff13d24f4fed41bc6e6005b6f",
+    "tests/game_startup_motion_1500e8c0_objects.py": "bc6c7baba21594dd85993cffcfedf29365beee32e07e9c53f30bce013cca6808",
+    "tests/game_startup_motion_1500e8c0_reference.py": "f044587eb278ab894582d6fe2b712e4a711a75a221fcb15a765e76f6c69e4667",
+    "tests/game_startup_motion_1500e8c0_guest.py": "7a6f8e9cd926745d2b7bf7f5bb5c784581afbf3550660a8d06fff096ce154d23",
+    "tests/game_startup_motion_1500e8c0_native.py": "9f8acc34316062ae15b95a401b5d8858f719df05facd35303cd377566a0531a1",
+    "tests/game_startup_motion_1500e8c0_qualification.py": "1b11e7b9625a263844b3db6f3783bc04736f047d5c87ab4ec5c4f8f2d0c47ee3",
+    "tests/test_game_startup_motion_1500e8c0.py": "b7dc54a9680e525431128144bccaba89177c3118abed40ef236db26ad6d79a93"
+  }
+}
