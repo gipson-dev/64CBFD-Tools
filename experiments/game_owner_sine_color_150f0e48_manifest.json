@@ -1,0 +1,35 @@
+{
+  "function": "func_150F0E48",
+  "source": "conker/src/game/generated_11C2B0.c",
+  "owner": "generated_11C2B0",
+  "build": "conker/build/game-owner-sine-color-updater-150f0e48-n223-private",
+  "baseline_commits": {
+    "consumer": "75a7504e0c5bc9141cc00ab7f5d55b8fa5789bb9",
+    "tools": "4e246690e0e898734c2757f3033f6bd43d018b2d"
+  },
+  "before_source_sha256": "bc6ee3a5571c32a7eaaf93244f52f1439c75bed8cfcc0a734380e6b65c96973b",
+  "selected_source_sha256": "4b96a33104c638487e3971129c3d1ae4ae5cc044d0c103cb78057f6b040df64a",
+  "raw_owner_sha256": "1f3a3db0d78871ac2aa9bab82198815f1a7f18b597a943914c36d75297bfac9f",
+  "padded_owner_sha256": "787b30fefa6ff6b79f6b639d7e56cd0f06dbf681d80f39ba16bf3f78e2dcfe7e",
+  "original_assembly_sha256": "22e7ddb92cd566c21f89eefa61b26edf04cffa8d97c24187cddb6224e12a72a8",
+  "original_body_sha256": "39c65393266c3d03109fa2c7905d1874505a45ca778559719e8e686a1d409a60",
+  "Makefile_sha256": "836b93bbc35aadbcae8ff1d6e9152f171e53e2f3bd0381cb104af914c5e0c88b",
+  "guard_ledger_sha256": "360df606c1c95747526b02641063e5ee44348f9668ccb87148c23584c9fa6413",
+  "rom_sha256": "f2ce85ad021adccf773bc62f847b4818bca5227bfdd5d14433231f8c663fd382",
+  "predicted_ELF_sha256": "8181430e91b7b541d27d1fc39287aec5343852dc41ce5cc8c7cf4e45a2ea8000",
+  "raw_exact": true,
+  "words": 118,
+  "frame": 32,
+  "new_guards": 0,
+  "task_files": {
+    "experiments/game_owner_sine_color_150f0e48_match.py": "cbb8bde0eec728ac7f4a5e2bcc5d506f172aea7ad728263f26b0b346329337bb",
+    "tests/game_owner_sine_color_150f0e48_reference.py": "ccf2cab66eff007b53bb6da170995ea82843ded792cb23135a4b7457d8255a56",
+    "tests/game_owner_sine_color_150f0e48_objects.py": "5e8343f1d966988594dfbca1310931a4ec16ab1567f66f4bcf408537442be6f1",
+    "tests/game_owner_sine_color_150f0e48_guest.py": "f090e8ed54ccdc21efeedbe2682e5b45cf9204c8f7e121cd086ff5910bff57f2",
+    "tests/game_owner_sine_color_150f0e48_native.py": "7ae399df5c66650c063a7d284d220d5e21e8a6d9208c120aaf7678055a29d3bf",
+    "tests/game_owner_sine_color_150f0e48_caller.py": "4313c57f83608c31b9b7712aeba29a11c1d95f42d5428625ebc1da35661c2dae",
+    "tests/test_game_owner_sine_color_150f0e48.py": "25cb38560f1a3cb0c945e9e132d2f95bce594cde5c679177b247b36d80c5f6ad"
+  },
+  "required_local_frozen_bank": true,
+  "source_installed": false
+}
