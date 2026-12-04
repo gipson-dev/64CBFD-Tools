@@ -1,0 +1,20 @@
+"""Native-preflight-gated guarded framebuffer tile renderer and replay inputs."""
+from pathlib import Path
+import hashlib,json,os,shutil,struct,subprocess,sys
+R=Path(os.environ['CBFD_CONSUMER_ROOT']).resolve();C=R/'conker';TOOLROOT=Path(__file__).resolve().parents[1]
+PACKET=R/'conker/build/game-framebuffer-tile-blit-151d5e90-n216-private';B=PACKET/'baseline';FN='func_151D5E90';SRC='conker/src/game/generated_203340.c';FLAGS=('-O2','-g3')
+sha=lambda path:hashlib.sha256(path.read_bytes()).hexdigest()
+MANIFEST=json.loads((TOOLROOT/'experiments/game_framebuffer_tile_blit_151d5e90_manifest.json').read_bytes())
+receipt=Path(os.environ['CBFD_INPUT_PREFLIGHT']);proof=json.loads(receipt.read_bytes())
+assert sha(receipt)==os.environ['CBFD_INPUT_PREFLIGHT_SHA256'] and proof['nonce']==os.environ['CBFD_INPUT_PREFLIGHT_NONCE']
+assert proof['all_inputs_valid'] and proof['manifest_sha256']==sha(TOOLROOT/'experiments/game_framebuffer_tile_blit_151d5e90_manifest.json')
+assert proof['function']==FN and proof['checked_inputs']==len(MANIFEST['inputs'])
+O=Path(os.environ['CBFD_REPLAY_OUTPUT']).resolve();assert PACKET in O.parents and O.name.startswith('replay-') and not O.exists();O.mkdir()
+for name,digest in MANIFEST['qualified_inputs'].items():
+ source=PACKET/'qualified-inputs'/name;assert sha(source)==digest;dst=O/name;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,dst)
+from tools.experiments.game_active_record_lookup_match import compile_owner
+from tools.experiments.game_remaining_donor_candidates import function_span as scalar_span
+from tools.experiments.game_paired_ground_constructor_match import payload
+from tools.tests.game_owner_pool import normalized_pools
+from tools.pad_generated_object import parse_object
+def function_span(text,name):return scalar_span(text.replace('Gfx *'+name,'u8   '+name),name)
