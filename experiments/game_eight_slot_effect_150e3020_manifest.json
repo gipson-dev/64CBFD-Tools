@@ -1,0 +1,35 @@
+{
+  "function": "func_150E3020",
+  "source": "conker/src/game/generated_1104D0.c",
+  "owner": "generated_1104D0",
+  "build": "conker/build/game-eight-slot-effect-constructor-150e3020-n224-private",
+  "baseline_commits": {
+    "consumer": "7247c81cc8e7648b9ba284f1990d25243e57931b",
+    "tools": "fc0483b06b20ac77315018bfe3227f07f7fe7bf3"
+  },
+  "before_source_sha256": "f3a39dc1aea62a7a0b43060036be4e96ac652dc951a02947aa8e4e90a807a212",
+  "selected_source_sha256": "621e53df317bb52f9b2a6973b37c8321ea539d72e845a82ebc8e1f2cc4e07ddf",
+  "raw_owner_sha256": "baa35b4ad3a0f5940d8f4529b2b90fa7d66611edf4101a1824ff384028e449d6",
+  "padded_owner_sha256": "480c0196b3a5641a361a8e8838bd5e438fae2a5707db388e75cd5ca8e090af62",
+  "original_assembly_sha256": "fec79188b83bf9836c78474fe823e66522f58bd13ffed57e52677006c68dad02",
+  "original_body_sha256": "4ad2683b70af2be88399507c0d13ea182dcf72111860123069cf21a05b2fcbd0",
+  "Makefile_sha256": "836b93bbc35aadbcae8ff1d6e9152f171e53e2f3bd0381cb104af914c5e0c88b",
+  "guard_ledger_sha256": "360df606c1c95747526b02641063e5ee44348f9668ccb87148c23584c9fa6413",
+  "rom_sha256": "f2ce85ad021adccf773bc62f847b4818bca5227bfdd5d14433231f8c663fd382",
+  "predicted_ELF_sha256": "e0cd77e6c0e42cc8064e62f9af82ed3c1b8769f9c3f4e300beaf03eeed9dd73a",
+  "raw_exact": true,
+  "words": 122,
+  "frame": 32,
+  "new_guards": 0,
+  "task_files": {
+    "experiments/game_eight_slot_effect_150e3020_match.py": "d417c6e51fe77fe26d93fa6135890ae274a8781b1f72f12b26be1c6e5652fdfd",
+    "tests/game_eight_slot_effect_150e3020_reference.py": "1594d76967697c046c6125d1e2a2f4f0fdb8247e02127a83a0a28cab899cb1ca",
+    "tests/game_eight_slot_effect_150e3020_objects.py": "a2cace433235f3a1b7dd23f157f744f9a54796fe7d04453ac2c72240892c1408",
+    "tests/game_eight_slot_effect_150e3020_guest.py": "b6b4c95b4802e3379434fe7ebd47c309539c157b052c956129659393be0720c4",
+    "tests/game_eight_slot_effect_150e3020_native.py": "08f6a10b671b70bc9c929143b25af0945250db9113148f9b0b82905576e0d721",
+    "tests/game_eight_slot_effect_150e3020_caller.py": "19988a3fdaf90b18f91f4880cb6a372b5f45860fec9acf691174884c77430f0a",
+    "tests/test_game_eight_slot_effect_150e3020.py": "b54c7571609a7bf27702afce5c73853b595fce1528b56f3406d55cddd12486d7"
+  },
+  "required_local_frozen_bank": true,
+  "source_installed": false
+}
