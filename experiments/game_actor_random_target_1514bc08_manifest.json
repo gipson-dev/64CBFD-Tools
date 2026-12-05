@@ -1,0 +1,82 @@
+{
+  "function": "func_1514BC08",
+  "source": "conker/src/game/generated_176A00.c",
+  "owner": "generated_176A00",
+  "build": "conker/build/game-actor-random-target-1514bc08-n234-private",
+  "baseline_commits": {
+    "consumer": "0116ce5813cc50d6376592bbe393521668093704",
+    "tools": "6ec6367a271d2dacdecb5dc7b509c69884df5264"
+  },
+  "before_source_sha256": "ec9f27c0e70a7533314590776a11fa6d308c30f61b53ff641fb58f421337bbbc",
+  "selected_source_sha256": "38a9a0d73e8139449d775f4ac11b1ccaaececfd2ad1163085ba49c61542af21f",
+  "padded_owner_sha256": "ddcdb6d8329c1e84aff5b14c7d8b866d4d07ce3fd2c74a9502198f2c27c4d61e",
+  "selected_guards_sha256": "ab541aeaac668f6021f60c74d7c93930389c0ee6ded4efe9bafc74f5068b0ce8",
+  "assembly": "conker/asm/176A00.s",
+  "assembly_sha256": "c7ca8f05c2e3c46e71c27846d45d99db9a5f27c0865635185da3352c8e7d728f",
+  "original_body_sha256": "9a478ce46147344b3b6802e369c4d0a7c9ab7b1f76b528f8b1d9807e03beef3b",
+  "predicted_ELF_sha256": "c8e9a4e6e2bc1c862f4ae5ea6d8008011cf81d6dbf46a4dacc8412e46192c142",
+  "live_inputs": {
+    "conker/Makefile": [
+      "836b93bbc35aadbcae8ff1d6e9152f171e53e2f3bd0381cb104af914c5e0c88b"
+    ],
+    "conker/asm/176A00.s": [
+      "c7ca8f05c2e3c46e71c27846d45d99db9a5f27c0865635185da3352c8e7d728f"
+    ],
+    "conker/conker.us.bin": [
+      "f2ce85ad021adccf773bc62f847b4818bca5227bfdd5d14433231f8c663fd382"
+    ],
+    "conker/include/functions.h": [
+      "966663d905b6a3770252678eaa7a18ec0e3b6507acd59bfd9ac2681a801b8075"
+    ],
+    "conker/include/structs.h": [
+      "d7cddf779f1b9b7a92451d71a884704357c201f66b599a5691f958fd6b1d5219"
+    ],
+    "conker/include/variables.h": [
+      "a22d9971e9b0b4d86e8fe66e33c57db2f28e644ad7fbe1a63edee89595822cb5"
+    ],
+    "conker/retail_layout.us.txt": [
+      "574e3a5436842d8d1d4f31f10b73a329fe395fa964ebb80f569e55f87be0f54e"
+    ],
+    "conker/retail_word_patches.us.csv": [
+      "cedfb52144ba291a8cb661775e775cbff006c35c9d45e043ac2cc1108bf266cb",
+      "ab541aeaac668f6021f60c74d7c93930389c0ee6ded4efe9bafc74f5068b0ce8"
+    ],
+    "conker/src/game/generated_176A00.c": [
+      "ec9f27c0e70a7533314590776a11fa6d308c30f61b53ff641fb58f421337bbbc",
+      "38a9a0d73e8139449d775f4ac11b1ccaaececfd2ad1163085ba49c61542af21f"
+    ],
+    "ido/ido5.3_recomp/cc": [
+      "ca4b4385eb89c5098b665ffe256f59aa1bfd73ccd8f104fcb3eee0314dcd236a"
+    ]
+  },
+  "fixture_files": {
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_f32_sse.c": "dda6c6486a5c6570db59345c2cf7a2adcac573c21719be33fdd8f6d1f9017564",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_harness.c": "6755b6375fedecfe14b1f626af61e0e3de096398238031458e8a8e8544cab631",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_runtime.c": "472e42fe8079fca1ce47219541690345825b07bce636252f0f0be53f2f515c46",
+    "tests/fixtures/game_actor_corner_quad_1506e2cc_runtime.h": "74ed45c93dc237dc10567423f255523e44e0f6409cd85d72b8ebfae1e7d51637"
+  },
+  "words": 126,
+  "raw_words": 126,
+  "frame": 32,
+  "raw_exact": false,
+  "new_guards": 4,
+  "retired_guards": 0,
+  "insertions": 0,
+  "omissions": 0,
+  "unsequenced_direct_body": "s32 func_1514BC08(u8 *actor, u8 *state) {\n    *(f32 *)(state + 0x1C) -= D_800BE9A4;\n    if (*(f32 *)(state + 0x1C) < 0.0f) {\n        *(f32 *)(state + 0x1C) = func_150ADA68() * 4.0f;\n        *(f32 *)(state + 0x10) = *(f32 *)(state + 0) + *(f32 *)(state + 8) * func_150ADA68();\n    }\n    *(f32 *)(actor + 0x2C) += (*(f32 *)(state + 0x10) - *(f32 *)(actor + 0x2C)) * D_800A5888;\n    *(f32 *)(state + 0x20) -= D_800BE9A4;\n    if (*(f32 *)(state + 0x20) < 0.0f) {\n        *(f32 *)(state + 0x20) = func_150ADA68() * 9.0f;\n        if (func_150ADA20() & 1) {\n            *(f32 *)(state + 0x14) = *(f32 *)(state + 4) + *(f32 *)(state + 0xC) * func_150ADA68();\n        } else {\n            *(f32 *)(state + 0x14) = *(f32 *)(state + 4) + *(f32 *)(state + 0x18) * func_150ADA68();\n        }\n    }\n    *(f32 *)(actor + 0x30) += (*(f32 *)(state + 0x14) - *(f32 *)(actor + 0x30)) * D_800A588C;\n    *(f32 *)(state + 0x30) -= D_800BE9A4;\n    if (*(f32 *)(state + 0x30) < 0.0f) {\n        *(f32 *)(state + 0x30) = func_150ADA68() * 7.0f;\n        *(f32 *)(state + 0x2C) = *(f32 *)(state + 0x24) + *(f32 *)(state + 0x28) * func_150ADA68();\n    }\n    *(f32 *)(state + 0x34) += (*(f32 *)(state + 0x2C) - *(f32 *)(state + 0x34)) * D_800A5890;\n    *(s32 *)(actor + 0x24) = (s32)*(f32 *)(state + 0x34);\n    return 1;\n}",
+  "unsequenced_direct_form_not_adopted": true,
+  "ABI_only_placeholders": [],
+  "required_local_frozen_bank": true,
+  "task_files": {
+    "experiments/game_actor_random_target_1514bc08_match.py": "eeee8cd22f8651e4c9bc950e826d355ebed3d05525a9aa52c054714278773db5",
+    "tests/game_actor_random_target_1514bc08_programs.py": "c5612a5243c5fbc6624758ea5873a5cbdcd329bed2281229cd67385edb64d0c2",
+    "tests/game_actor_random_target_1514bc08_execution.py": "4bf20f7a7d5edfc581d853ad1a75dfb484356281ad1aaaa6833adc861f486753",
+    "tests/game_actor_random_target_1514bc08_native.py": "c2c1d9334f74db5f5d48a69ea203ac7f69d740bfeb9632b02d9e6e8078eb4709",
+    "tests/game_actor_random_target_1514bc08_callers.py": "783f867b249cc5e87c3143da93d1cfbfd1da82701b91667f7454584118108f7c",
+    "tests/game_actor_random_target_1514bc08_helpers.py": "0a97f816a8fcb82797d5301cc281b117da8766c19d259c06a86ce5998d540bf2",
+    "tests/game_actor_random_target_1514bc08_faults.py": "2d93abe75f802b3208c2999bb6902261efb5517d8c4a4f2042388d0219d12523",
+    "tests/game_actor_random_target_1514bc08_objects.py": "1e63ec7d119fa51b9ace4f71ade41b9f114af67fa3d8c609ecdc57a0b0fc9734",
+    "tests/game_actor_random_target_1514bc08_rebases.py": "6c637b5da84deab8a5aee09364fff15b01aecec8b9be22bf9e7f3eb6bdeef665",
+    "tests/test_game_actor_random_target_1514bc08.py": "d4ec94a4295715e970b0a42169bea4e6301cf13334551d7b26e8259543ec5134"
+  }
+}
