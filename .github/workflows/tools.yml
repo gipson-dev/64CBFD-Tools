@@ -29,3 +29,4 @@ jobs:
           python3 -m unittest discover -s tests -p test_match_progress.py -v
           python3 -m unittest discover -s tests -p test_pad_c_object_word_patches.py -v
           python3 -m unittest discover -s tests -p test_pad_generated_pc16.py -v
+          python3 -m unittest discover -s tests -p test_pad_generated_internal_labels.py -v

@@ -52,6 +52,7 @@ python3 check_project_tools.py
 python3 -m unittest discover -s tests -p test_match_progress.py -v
 python3 -m unittest discover -s tests -p test_pad_c_object_word_patches.py -v
 python3 -m unittest discover -s tests -p test_pad_generated_pc16.py -v
+python3 -m unittest discover -s tests -p test_pad_generated_internal_labels.py -v
 ```
 
 These checks work from this standalone checkout and do not require a game ROM.
@@ -68,6 +69,25 @@ make tools-check
 python3 -m unittest tools.tests.test_game_node_effect_registration_match -v
 python3 -m tools.experiments.game_node_effect_registration_candidates
 ```
+
+## Internal function labels
+
+`pad_generated_object.py` accepts an optional, repeatable
+`--internal-label NAME=OWNER+OFFSET` declaration. Use it when the preserved
+assembly gives an interior loop entry a `glabel`, while the complete routine
+has one C body. For example, the visibility decoder's original interior entry
+is `func_150A67D0=func_150A6760+0x70`.
+
+The declaration must match the original label address and lie inside the
+owner's unique `glabel`/`endlabel` boundary. The interior entry cannot have
+its own `endlabel` or a separate compiled C body. The padder retains its
+global function symbol with zero extent at the declared retail offset, even
+when padding, guarded insertions or guarded omissions precede it. Stale
+offsets and conflicting bodies fail before output is written.
+
+The default layout behavior remains byte-identical. This option describes
+ownership and symbol placement; the routine still needs independent source,
+caller, execution and whole-image qualification before matching credit.
 
 ## Dependencies
 

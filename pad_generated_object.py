@@ -8,6 +8,8 @@ relocatable ELF object, keeps each function's compiled instruction bytes and
 relocations, and emits assembly that places those bytes at the function's
 original offset from the preserved raw-assembly slice. The gaps are zero-filled
 MIPS nops. Exported jump-table labels are restored at their retail offsets too.
+Explicit NAME=OWNER+OFFSET metadata can retain an interior glabel inside its
+owner without requiring a separate compiled function body for that label.
 
 The result is still C-derived code: inter-function layout is restored, and an
 optional guarded table can replace, insert, or omit scheduling words and their
@@ -134,7 +136,70 @@ def parse_object(path):
     return text_data, functions, relocations
 
 
-def parse_retail_slice(path):
+def parse_internal_label_specs(values):
+    """Read explicit NAME=OWNER+OFFSET declarations; never infer ownership."""
+    result = {}
+    symbol = r"[A-Za-z_.$][A-Za-z0-9_.$]*"
+    pattern = re.compile(rf"({symbol})=({symbol})\+(0[xX][0-9A-Fa-f]+|[0-9]+)")
+    for value in values:
+        match = pattern.fullmatch(value)
+        if not match:
+            raise ValueError("--internal-label must be NAME=OWNER+OFFSET")
+        name, owner, offset = match.groups()
+        offset = int(offset, 16 if offset.lower().startswith("0x") else 10)
+        if name == owner or offset <= 0 or offset % 4:
+            raise ValueError(f"invalid internal label declaration: {value}")
+        if name in result:
+            raise ValueError(f"duplicate internal label declaration: {name}")
+        result[name] = (owner, offset)
+    return result
+
+
+def fold_internal_labels(path, functions, jump_labels, internal_labels):
+    """Check original glabel/endlabel evidence before folding an interior entry.
+
+    The declared offset is measured in retail bytes, not compact-object bytes.
+    The original global symbol remains exported as a zero-sized function label.
+    """
+    if not internal_labels:
+        return functions, jump_labels
+    text = Path(path).read_text()
+    functions = dict(functions)
+    jump_labels = {address: list(names) for address, names in jump_labels.items()}
+    for name, declaration in internal_labels.items():
+        if (not isinstance(name, str) or not isinstance(declaration, (tuple, list))
+                or len(declaration) != 2):
+            raise ValueError(f"invalid internal label declaration: {name}")
+        owner, offset = declaration
+        if (not isinstance(owner, str) or not isinstance(offset, int)
+                or isinstance(offset, bool) or offset <= 0 or offset % 4
+                or name == owner or owner in internal_labels):
+            raise ValueError(f"invalid internal label owner/offset: {name}")
+        if name not in functions or owner not in functions:
+            raise ValueError(f"unknown retail internal label or owner: {name}={owner}")
+        if functions[name] != functions[owner] + offset:
+            raise ValueError(f"stale retail internal label offset: {name}")
+        if re.search(r"^\s*endlabel\s+" + re.escape(name) + r"\s*$", text, re.M):
+            raise ValueError(f"internal label has a separate original boundary: {name}")
+        starts = list(re.finditer(r"^\s*glabel\s+" + re.escape(owner) + r"\s*$", text, re.M))
+        ends = list(re.finditer(r"^\s*endlabel\s+" + re.escape(owner) + r"\s*$", text, re.M))
+        if len(starts) != 1 or len(ends) != 1 or starts[0].end() >= ends[0].start():
+            raise ValueError(f"missing unique original function boundary: {owner}")
+        body = text[starts[0].end():ends[0].start()]
+        labels = list(re.finditer(r"^\s*glabel\s+" + re.escape(name) + r"\s*$", body, re.M))
+        addresses = [int(m[1], 16) for m in re.finditer(
+            r"/\*\s*[0-9A-Fa-f]+\s+([0-9A-Fa-f]{8})\s+[0-9A-Fa-f]{8}\s*\*/", body)]
+        if (len(labels) != 1 or not addresses or min(addresses) != functions[owner]
+                or not functions[owner] < functions[name] <= max(addresses)):
+            raise ValueError(f"label is outside the original owner body: {name}")
+        if any(name in names for names in jump_labels.values()):
+            raise ValueError(f"duplicate original internal label export: {name}")
+        jump_labels.setdefault(functions[name], []).append(name)
+        del functions[name]
+    return functions, jump_labels
+
+
+def parse_retail_slice(path, internal_labels=None):
     instruction = re.compile(
         r"/\*\s*([0-9A-Fa-f]+)\s+([0-9A-Fa-f]{8})\s+"
         r"[0-9A-Fa-f]{8}\s*\*/"
@@ -166,6 +231,8 @@ def parse_retail_slice(path):
         raise ValueError(f"labels without instructions in {path}: {pending}")
     if not addresses or not functions:
         raise ValueError(f"no text functions found in {path}")
+    functions, jump_labels = fold_internal_labels(
+        path, functions, jump_labels, internal_labels)
     return min(addresses), max(addresses) + 4, functions, jump_labels
 
 
@@ -261,9 +328,15 @@ def emit_padded_assembly(
     word_patches_path=None,
     filename=None,
     rodata_symbol=None,
+    internal_labels=None,
 ):
     text, compiled, relocations = parse_object(object_path)
-    retail_start, retail_end, retail, jump_labels = parse_retail_slice(retail_path)
+    if internal_labels and set(compiled) & set(internal_labels):
+        raise ValueError(
+            "internal labels must not have separate compiled function bodies: "
+            + ", ".join(sorted(set(compiled) & set(internal_labels))))
+    retail_start, retail_end, retail, jump_labels = parse_retail_slice(
+        retail_path, internal_labels=internal_labels)
     word_patches = load_word_patches(word_patches_path, filename)
     applied_patches = set()
     function_sources = {
@@ -318,7 +391,11 @@ def emit_padded_assembly(
             if name in emitted_labels:
                 continue
             output.append(f".globl {name}")
+            if internal_labels and name in internal_labels:
+                output.append(f".type {name}, @function")
             output.append(f"{name}:")
+            if internal_labels and name in internal_labels:
+                output.append(f".size {name}, 0")
             emitted_labels.add(name)
 
     def pad_to(target):
@@ -460,7 +537,16 @@ def main():
         "--rodata-symbol",
         help="retail symbol corresponding to offset zero of compact .rodata",
     )
+    parser.add_argument(
+        "--internal-label", action="append", default=[],
+        metavar="NAME=OWNER+OFFSET",
+        help="retain an original interior glabel without a separate C function",
+    )
     args = parser.parse_args()
+    try:
+        internal_labels = parse_internal_label_specs(args.internal_label)
+    except ValueError as error:
+        parser.error(str(error))
     function_objects = {}
     for value in args.function_object:
         if "=" not in value:
@@ -477,6 +563,7 @@ def main():
             word_patches_path=args.word_patches,
             filename=args.filename,
             rodata_symbol=args.rodata_symbol,
+            internal_labels=internal_labels,
         ),
         newline="\n",
     )
