@@ -4964,7 +4964,7 @@
     "experiments/game_vertex_uv_initializer_1511d9e4_manifest.json": "0e8478aa1af22fe2048a3939c0c6337ce6648ce84ffb122e1c2e3d9c6977fc90"
   },
   "task_files": {
-    "experiments/game_vertex_uv_oscillator_1511d7bc_match.py": "5a42db2b011fcb375ded8209639f835df23a7b338fd4db6c30a1062703983a76",
+    "experiments/game_vertex_uv_oscillator_1511d7bc_match.py": "e8520d56da2577ded70918929ffbc75f858d99cd17e8cbe56234c8714f345d21",
     "tests/game_vertex_uv_oscillator_1511d7bc_static.py": "359344881389bf02da5e42c0643d650fbef61a452396eff577ec26f4998ad41d",
     "tests/game_vertex_uv_oscillator_1511d7bc_demands.py": "0f6b9a76559df4762a9afcc7074c2e89b32549333c90e108482a1da3b1004ae4",
     "tests/game_vertex_uv_oscillator_1511d7bc_symbolic.py": "095c9f323ccb474dd0eed40d6a0835332a1bade9b67707233ad18239582ec13e",
