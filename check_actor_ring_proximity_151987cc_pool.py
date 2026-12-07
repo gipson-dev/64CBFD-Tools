@@ -46,7 +46,7 @@ def _sections(data):
     return result, chunk
 
 
-def verify(path):
+def verify(path, owner_manifest=None):
     """Reject stale pool values, addends, code, ABI stub, or extra owner data."""
     path = Path(path)
     data = path.read_bytes()
@@ -66,7 +66,9 @@ def verify(path):
            for _, name, s in sections):
         raise ValueError("Unexpected allocated owner data")
 
-    manifest = json.loads((Path(__file__).parent / "experiments" / MANIFEST).read_bytes())
+    manifest_path = (Path(owner_manifest) if owner_manifest is not None
+                     else Path(__file__).parent / "experiments" / MANIFEST)
+    manifest = json.loads(manifest_path.read_bytes())
     text, functions, relocations = parse_object(path)
     expected_functions = manifest["raw_owner_functions"]
     if set(functions) != set(expected_functions):
@@ -96,9 +98,9 @@ def verify(path):
                 complete_owner_pinned=True)
 
 
-def bind_assembly(path):
+def bind_assembly(path, owner_manifest=None):
     """Transfer only the two verified zero-addend literal relocations."""
-    verify(path)
+    verify(path, owner_manifest)
     text, functions, original_refs = parse_object(path)
     refs = {at: list(rows) for at, rows in original_refs.items()}
     base = functions[NAME]["value"]
@@ -129,11 +131,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("object", type=Path)
     parser.add_argument("--bind-assembly", type=Path)
+    parser.add_argument("--owner-manifest", type=Path,
+                        help="Explicit complete-owner profile after owner requalification")
     args = parser.parse_args()
     try:
-        result = verify(args.object)
+        result = verify(args.object, args.owner_manifest)
         if args.bind_assembly:
-            args.bind_assembly.write_text(bind_assembly(args.object))
+            args.bind_assembly.write_text(bind_assembly(args.object, args.owner_manifest))
     except (ValueError, OSError) as error:
         parser.exit(1, "Proximity literal binding rejected: " + str(error) + "\n")
     print(json.dumps(result))
