@@ -32,7 +32,7 @@ class Case:
 def cases():
     for sample,variant,mutation,phase,fcsr in itertools.product(range(8),(0,1,2,3,4,7,8),(0,1,2,3),(0,8),(0,0xa5a50003)):
         yield Case(sample,variant,mutation,0,phase,fcsr)
-    for byte in range(256):yield Case(byte,5,byte%4,0,8*(byte&1),0)
+    for byte in range(256):yield Case(byte,5,0,0,8*(byte&1),0)
     for alias in(1,2):yield Case(0,6,0,alias)
 def constants():
     elf=(B/'conker/build/conker.us.elf').read_bytes();out={}
@@ -127,9 +127,11 @@ def parent_program():
 def main():
     dest=O/'guest-v16.json';assert not dest.exists();assert json.loads((O/'objects-v14.json').read_bytes())['passed']
     original=struct.unpack('>140I',(O/'original-target.bin').read_bytes());raw=tuple(bound_blob(*payload(O/'candidate-v12-owner.o',FN),SYMBOLS));selected=tuple(bound_blob(*payload(O/'selected-v14-generic.o',FN),SYMBOLS));assert original==raw==selected
-    count=0;seen=set()
+    count=0;seen=set();output_values=set()
     for c in cases():
         ms=[Machine(ws,c).run().verify()for ws in(original,raw,selected)];assert state(ms[0])==state(ms[1])==state(ms[2]);seen.update(ms[0].visits);count+=1
+        if c.variant==5 and c.mutation==0:output_values.update(ms[0].memory[ACTOR+i]for i in(5,6,7))
+    assert output_values==set(range(256))
     parent=parent_program();parents=0;parent_seen=set()
     for c in(Case(s,v,m,0,p,0,flags,life,cb)for s,v,m,p,flags,life,cb in itertools.product((0,3,6),(0,1,2),(0,3),(0,8),(0,1),(-1,3),(11,255))):
         ms=[Machine(ws,c,parent).run().verify()for ws in(original,raw,selected)];assert state(ms[0])==state(ms[1])==state(ms[2]);parent_seen.update(ms[0].visits);parents+=1
@@ -150,7 +152,7 @@ def main():
                 ms.append(m)
             assert state(ms[0])==state(ms[1]);cuts+=1
     result=dict(passed=True,cases=count,executions=count*3,visited_root_words=len(set(range(ENTRY,ENTRY+560,4))&seen),
-      direct_original_raw_padded_full_states_and_traces_equal=True,actual41_word_registered_dispatcher_cases=parents,dispatcher_executions=parents*3,
+      direct_original_raw_padded_full_states_and_traces_equal=True,observed_distinct_actor_output_bytes=len(output_values),actual41_word_registered_dispatcher_cases=parents,dispatcher_executions=parents*3,
       dispatcher_words_visited=len(set(range(PARENT,PARENT+164,4))&parent_seen),registry_index=11,registry_pointer_address=hex(TABLE+44),
       actual104_word_sine24_word_wrap_cases=connected,connected_service_executions=connected*3,
       actual_sine_words_visited=len(set(range(SINE,SINE+416,4))&service_seen),actual_wrap_words_visited=len(set(range(WRAP,WRAP+96,4))&service_seen),

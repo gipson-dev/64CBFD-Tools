@@ -4,12 +4,12 @@
   "task_files": {
     "experiments/game_actor_phase_bytes_15162510_match.py": "faffa8ccf5b79016f59afce4dd29aba9aaa1e83f28420ecb54eef84e4e1b1ea4",
     "tests/game_actor_phase_bytes_15162510_match_objects.py": "f7a70e9257fcb869ce0193be46d462b224fa66e5d8a9727ad690f7ece0bb948e",
-    "tests/game_actor_phase_bytes_15162510_match_guest.py": "d4fdc85af91c452f7a70b564d85b19a33cecdc4f59c49559a4552d3d3aa5120c",
-    "tests/game_actor_phase_bytes_15162510_match_native.py": "f414af8792e7893645c7c3c893cc39eacd2796aec99bc25622bef2634931ff74",
+    "tests/game_actor_phase_bytes_15162510_match_guest.py": "2a6861e99008700bd334ce5df0fdb10a39ba300f94cb2b102c29474fbfc9cb71",
+    "tests/game_actor_phase_bytes_15162510_match_native.py": "00f202a4fd15c57f114c65b779993446cefe5604bf0f803acb3934e55bf74dff",
     "tests/game_actor_phase_bytes_15162510_match_interfaces.py": "fa1689e47fa93f532ef547fc95eabe6fb2d00ed6ad5ff2403fbbda3b70d4bbb3",
     "tests/game_actor_phase_bytes_15162510_match_inventory.py": "2b05e0eceefd551a2d4f491255def6b099456f630f3338f75870af3c5e0dbceb",
     "tests/game_actor_phase_bytes_15162510_match_images.py": "c07bdd4414d3a402d28acaad8dccceee538152ba3bb52b373f28438d2f0dddf2",
-    "tests/game_actor_phase_bytes_15162510_match_fingerprints_native.py": "685a31814e865bc13f46432e0ce66bc795565a431f8ee8b5c391e2ea775021a3",
+    "tests/game_actor_phase_bytes_15162510_match_fingerprints_native.py": "357cb4a55e656fff7e6d6d2c523909b21ef03952b2f9b616da29ddf59ea043a9",
     "tests/test_game_actor_phase_bytes_15162510_match.py": "180154cab7e9cf32a2c8e704cd6a1863be4be10af445eb9f913b00ba4b2d4994"
   },
   "frozen_inputs": {
@@ -56534,14 +56534,22 @@
     "inventory-v5.json": "5e3677d90a31d40f561507978cb3b11de77106c4e04b0a19a0c0005d1e08f0ac",
     "final-source-v12.json": "83c006893fcba36f8a032a0cdef114172eb2e140e62767d2b918662bb6ceabf3",
     "objects-v14.json": "55ed7cd765be2c69e6736354326bd0f9fbbdd4193669083d84acae61299ea3cd",
-    "guest-v16.json": "13d1b915799687139fa656174e79ab71cb5cfbb822928934a14470eccbf8ff73",
-    "native-v21.json": "d4e4ee52c160dc294ca3de8d383b4c32b8caeaf8077309b4d005035649826eb0",
     "interfaces-v20.json": "3969bfe7e6891daea124e451dc71fccc565ca6d7bacc1b66e9347c3f6424d785",
     "images-v22.json": "5d9242e20bfbde2732e0f1f20d6c6c0f5b32bbf0d1ebc62530286723156a6b34",
-    "native-debug-v23.json": "3aace668b1fa01dc58d61795400ed1a165e86bc1e28ee759cc92bc3f7008e8ef"
+    "native-debug-v23.json": "3aace668b1fa01dc58d61795400ed1a165e86bc1e28ee759cc92bc3f7008e8ef",
+    "guest-v40.json": "8de3355a51dd06a5b12b2fa49d3319bbbd30efeae36a8934da772ef3d586b98f",
+    "native-v41.json": "5481cee3bce632d521332495957986b02c2f611d7a7b1a26ea88bde7e98758da"
   },
   "referenced_private_diagnostics": {
     "native-debug-v18.log": "3993bd9bd88a8207d628f592d398180b9114c0b6dcaf654871505787ddfaec78"
   },
-  "other_bodies_unchanged_uncredited": true
+  "other_bodies_unchanged_uncredited": true,
+  "coverage_revision": {
+    "version": 40,
+    "guest_actual_actor_output_set_asserted_256": true,
+    "native_actual_actor_output_set_asserted_256": true,
+    "prior_case_input_bases_were_not_proof_of_output_coverage": true,
+    "source_and_full_image_unchanged": true,
+    "additional_matching_credit": 0
+  }
 }

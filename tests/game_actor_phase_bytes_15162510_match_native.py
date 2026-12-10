@@ -32,6 +32,7 @@ GOLDEN_HEADER
 f32 D_800BE9A4;s32 D_800BE9E4=1;
 s32(*D_8008B0F0[32])(void)={[11]=(s32(*)(void))(void(*)(void))func_15162510};
 static const struct Case*c;static struct226 actor,other;static u8*record;static u32 eventIndex,error;
+static u8 coveredOutputs[256];
 static f32 from(u32 i){union{u32 i;f32 f;}v;v.i=i;return v.f;}
 static u32 word(f32 f){union{u32 i;f32 f;}v;v.f=f;return v.i;}
 static struct235*payload(void){return(struct235*)(record+24);}
@@ -58,8 +59,10 @@ static int run(void){u32 i,j;record=allocate();if((u32)record>=0xFFFFF000u)retur
   if(h->unk14!=(c->target==0?&actor:c->target==1?&other:c->target==2?(struct226*)(record+19):(struct226*)(record+43)))return 15;
   for(j=0;j<8;j++)if(word(*fields[j])!=c->final[j])return 16;
   expected=(u32*)c->actor;for(j=0;j<48;j++)if(((u8*)&actor)[j]!=expected[j]||((u8*)&other)[j]!=c->other[j])return 17;
+  if(c->variant==5&&c->mutation==0&&!c->alias)for(j=5;j<8;j++)coveredOutputs[((u8*)&actor)[j]]=1;
   for(j=56;j<144;j++)if(record[j]!=(u8)((j+16)*13+90))return 18;
  }
+ for(i=0;i<256;i++)if(!coveredOutputs[i])return 19;
  return 0;
 }
 __attribute__((force_align_arg_pointer))void _start(void){u32 status=run();__asm__ volatile("int $0x80"::"a"(1),"b"(status):"memory");__builtin_unreachable();}
@@ -98,7 +101,7 @@ def main():
       SDK32_three_separate_translation_units=True,actual_C_dispatcher_and_correct_registered_callback_API=True,
       parent_fixture_only_removes_unused_nonemitting_pad_declaration=True,
       allocated_untagged_record_storage_real_header_member_and_payload_objects=True,
-      all256_output_values_finite_defined_cast_domain_and_live_callback_effects=True,native_distinct_output_bytes=256,
+      all256_output_values_finite_defined_cast_domain_and_live_callback_effects=True,native_distinct_output_bytes=256,actual_C_output_coverage_assertion_passed=True,
       strict_aliasing_LTO_trap_UBSan_and_float_cast_overflow=True,no_signal_timeout_or_invalid_access_control_credit=True,
       guest_only_nonfinite_out_of_range_cases_not_present_in_native_rows=True,
       guest_only_unaligned_byte_alias_cases_excluded_from_native_struct226_objects=True,

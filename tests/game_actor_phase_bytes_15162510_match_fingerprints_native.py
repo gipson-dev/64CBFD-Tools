@@ -18,7 +18,7 @@ def check(item):
 rows=[(B,n,[d])for n,d in M['frozen_inputs'].items()]
 rows +=[(R,n,a)for n,a in M['live_inputs'].items()]
 rows +=[(T,n,[d])for n,d in M['task_files'].items()]
-seal=json.loads((A/'task-seal-v24.json').read_bytes())
+seal=json.loads((A/'task-seal-v42.json').read_bytes())
 rows +=[(T,n,[d])for n,d in seal.items()]
 with ThreadPoolExecutor(max_workers=8)as pool:
     for _ in pool.map(check,rows):pass
