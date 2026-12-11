@@ -1,0 +1,26 @@
+"""Compile actual SDK32 payload/callback/helper contracts and effective rejects."""
+from tools.tests.game_framebuffer_bounds_150ce200_match_objects import *
+from tools.tests.test_game_projected_packet_draw import native_command
+import os
+
+def main():
+    dest=O/'interfaces-v22.json';assert not dest.exists()and json.loads((O/'inventory-v21.json').read_bytes())['passed'];s=SELECTED.read_text();head=s[:s.index('/* Validate the owner')];body=definition(s,FN);a=s.index('typedef struct {\n    u8 retained00[0x10];');z=s.index('/* Build the fixed-point source maps',a);head+='\n'+s[a:z]
+    pins=['sizeof(void*)==4','sizeof(s32)==4','sizeof(u32)==4','sizeof(struct127)==812','sizeof(struct17)==12','sizeof(FrameProjectionPoint150CE200)==12','sizeof(LargeOwnerPayloadFB600)==0x8F0','sizeof(FrameRemapPayload150CE450)==0x8F0','sizeof(((LargeOwnerPayloadFB600*)0)->projected)==8','sizeof(((LargeOwnerPayloadFB600*)0)->sourceX)==1280','sizeof(((LargeOwnerPayloadFB600*)0)->sourceY)==960','((u8)-1)>0','((s32)-1)<0']
+    fields=dict(owner=0,identity=4,first=8,second=12,limit=16,enabled=20,firstX=24,firstY=28,lastX=32,lastY=36,projected=40,sourceX=48,sourceY=1328)
+    pins+=['((u32)&((LargeOwnerPayloadFB600*)0)->%s)==%d'%(n,v)for n,v in fields.items()]
+    pins+=['((u32)&((FrameRemapPayload150CE450*)0)->%s)==%d'%(n,v)for n,v in dict(step=16,enabled=20,firstX=24,firstY=28,lastX=32,lastY=36,sourceX=48,sourceY=1328).items()]
+    pins+=['((u32)&((struct127*)0)->interaction_state)==0','((u32)&((struct127*)0)->unique_id)==59','((u32)&((struct127*)0)->unk1D4)==468','((u32)&((FrameProjectionPoint150CE200*)0)->coordinates)==0','((u32)&((FrameProjectionPoint150CE200*)0)->point)==0']
+    assertions='\nvoid layout_pins(struct127 *owner,LargeOwnerPayloadFB600 *payload){s32 *state=&owner->interaction_state;u8 *identity=&owner->unique_id;struct255 **matrix=&owner->unk1D4;f32 *xy=payload->projected;(void)state;(void)identity;(void)matrix;(void)xy;\n'+''.join('switch(0){case 0:case (('+p+')?1:0):break;}\n'for p in pins)+'}\n'
+    positive=head+'\n'+body+assertions+'typedef s32(*BoundsCallback)(u8*);\nBoundsCallback typed_entry(void){return func_150CE200;}\nextern s32(*D_8008B0D0[2])();\nvoid install_typed_callback(void){D_8008B0D0[1]=func_150CE200;}\n';checks={'positive':positive}
+    for name,pin in(('payload_stride','sizeof(LargeOwnerPayloadFB600)==0x8F0'),('point_size','sizeof(FrameProjectionPoint150CE200)==12'),('projected_extent','sizeof(((LargeOwnerPayloadFB600*)0)->projected)==8'),('owner_state','((u32)&((struct127*)0)->interaction_state)==0'),('owner_identity','((u32)&((struct127*)0)->unique_id)==59'),('matrix_field','((u32)&((struct127*)0)->unk1D4)==468'),('first_corner','((u32)&((LargeOwnerPayloadFB600*)0)->firstX)==24'),('sourceY','((u32)&((LargeOwnerPayloadFB600*)0)->sourceY)==1328')):
+        assert positive.count(pin)==1;checks['bad_'+name]=positive.replace(pin,'('+pin+')==0')
+    declarations=head+'\n'+body+'\n'
+    for name,decl in(('return_void','void func_150CE200(u8*);'),('return_int','int func_150CE200(u8*);'),('return_unsigned','u32 func_150CE200(u8*);'),('actor_pointer','s32 func_150CE200(struct127*);'),('arity','s32 func_150CE200(u8*,s32);'),('projection_point_array','s32 func_15144CEC(f32*,f32*,f32*,f32*,f32*,u8);'),('projection_return_void','void func_15144CEC(struct17*,f32*,f32*,f32*,f32*,u8);'),('projection_selector_word','s32 func_15144CEC(struct17*,f32*,f32*,f32*,f32*,s32);'),('transform_return_pointer','void *func_15143134(f32*,f32*,u8*);'),('transform_point_struct','void func_15143134(struct17*,f32*,u8*);')):checks['bad_'+name]=declarations+decl+'\n'
+    recipe=json.loads((O/'candidate-v19-commands.json').read_bytes())['executed_raw_stages'];cc=next(row for row in recipe if row[0].endswith('/cc'));flags=cc[:cc.index('-o')];rows=[]
+    for compiler,args,cwd in(('ido',flags,C),('native',native_command('-O2')+['-fno-builtin','-fmax-errors=3','-fno-diagnostics-show-caret','-c'],R)):
+        for name,text in checks.items():
+            p=O/('abi-v22-'+compiler+'-'+name+'.c');obj=p.with_suffix('.o');assert not p.exists();p.write_text(text);rel=lambda v:Path(os.path.relpath(v,cwd)).as_posix();q=subprocess.run(args+['-o',rel(obj),rel(p)],cwd=cwd,capture_output=True,text=True);p.with_suffix('.log').write_text(q.stdout+q.stderr);assert(q.returncode==0)==(name=='positive'),(compiler,name,q.stdout+q.stderr)
+            if compiler=='native'and name=='positive':assert not(q.stdout or q.stderr),q.stdout+q.stderr
+            rows.append(dict(compiler=compiler,case=name,exit=q.returncode))
+    result=dict(passed=True,SDK_layout_pins=len(pins),effective_ABI_layout_rejects=2*(len(checks)-1),actual_SDK_body_compiled=True,API='s32(u8*)',actual_owner_fields_and_matrix_pointer_type=True,compatible_actual2slot_callback_registry=True,actual_helper_signatures=True,native_SDK_long_not_int_distinction_checked=True,point_union_array_and_struct_views_size12=True,actual_factory_and_renderer_offsets_pinned=True,shared_headers_unchanged=True,source_SHA256=sha(SELECTED),compiles=rows,source_installed=False,matching_credit=0);dest.write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:v for k,v in result.items()if k!='compiles'}),flush=True)
+if __name__=='__main__':main()

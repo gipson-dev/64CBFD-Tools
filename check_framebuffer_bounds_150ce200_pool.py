@@ -1,0 +1,38 @@
+"""Reject changed bounds-owner code or literals before retaining the retail pool."""
+import argparse,hashlib,json
+from pathlib import Path
+if __package__:
+    from .check_rate_driven_emitter_150e9e34_pool import _sections
+    from .pad_generated_object import parse_object
+else:
+    from check_rate_driven_emitter_150e9e34_pool import _sections
+    from pad_generated_object import parse_object
+NAME='func_150CE200'
+MANIFEST='game_framebuffer_bounds_150ce200_pool_manifest.json'
+LITERAL=bytes.fromhex('43918000000000000000000000000000')
+
+def verify(path,manifest=None):
+    path=Path(path);data=path.read_bytes();ss,chunk=_sections(data);pools=[(i,s)for i,n,s in ss if n=='.rodata']
+    if len(pools)!=1:raise ValueError('Expected exactly one bounds literal pool')
+    index,pool=pools[0]
+    if pool[1:3]!=(1,2)or pool[5]!=16 or chunk(pool[4],pool[5])!=LITERAL:raise ValueError('291.0f literal bits, flags, extent or alignment changed')
+    if any(s[1]in(4,9)and s[7]==index and s[5]for _,_,s in ss):raise ValueError('Bounds literal pool owns relocations')
+    if any(s[2]&2 and s[5]and n not in('.text','.rodata','.reginfo')for _,n,s in ss):raise ValueError('Unexpected allocated bounds-owner data')
+    m=json.loads(Path(manifest or Path(__file__).parent/'experiments'/MANIFEST).read_bytes());text,functions,refs=parse_object(path)
+    if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Bounds-owner function set changed')
+    if hashlib.sha256(text).hexdigest()!=m['raw_text_sha256']:raise ValueError('Complete bounds-owner text changed')
+    for name,want in m['raw_owner_functions'].items():
+        f=functions[name];start,size=f['value'],f['size']
+        if(start,size)!=(want['value'],want['size'])or hashlib.sha256(text[start:start+size]).hexdigest()!=want['sha256']:raise ValueError('Bounds-owner extent or body changed: '+name)
+    actual={str(at):[list(v)for v in rows]for at,rows in refs.items()}
+    if actual!=m['raw_text_relocations']:raise ValueError('Bounds-owner relocations or addends changed')
+    pool_refs={str(at):[list(v)for v in rows]for at,rows in refs.items()if any(n=='.rodata'for _,n in rows)}
+    if pool_refs!=m['raw_literal_relocations']or len(pool_refs)!=2:raise ValueError('Bounds literal reference ownership changed')
+    return dict(function=NAME,verified=True,complete_owner_functions=len(functions),body_words=148,literal_bytes=4,discarded_zero_alignment_bytes=12,literal_relocation_sites=2,retail_symbols=['D_800A0800'])
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('object',type=Path);p.add_argument('--manifest',type=Path);a=p.parse_args()
+    try:q=verify(a.object,a.manifest)
+    except(ValueError,OSError)as e:p.exit(1,'Bounds literal gate rejected: '+str(e)+'\n')
+    print(json.dumps(q));return q
+if __name__=='__main__':main()
