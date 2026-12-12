@@ -1,0 +1,68 @@
+"""Both complete owner padders, retail substitution and independent GNU links."""
+from tools.experiments.game_path_lengths_15020388_match import *
+from tools.experiments.game_local_vector_transform_15117da4_match import assembly
+from tools.experiments.alternative_source_draft_word_screen import emit_function
+from tools.tests.game_owner_pool import sections
+from tools import pad_generated_object as pg,pad_c_object as pc
+import io
+RAW=O/'selected-full-v30-owner.o';AUX=O/'selected-full-v30-unrolled-owner.o';BASE=O/'baseline-v3-owner.o';BASE_AUX=O/'baseline-v3-unrolled-owner.o';ORIGINAL=O/'original-reference-v30.o';GUARDS=O/'selected-guards-v30.csv';ASM=B/'conker/asm/49D30.s'
+def assemble(text,label):
+    source=O/(label+'.s');obj=O/(label+'.o');assert not source.exists()and not obj.exists();source.write_text(text)
+    cmd=list(json.loads((O/'baseline-v3-commands.json').read_bytes())['expanded_frozen_recipe'][-1]);cmd[cmd.index('-o')+1]=relative(obj);cmd[-1]=relative(source)
+    q=subprocess.run(cmd,cwd=C,capture_output=True,text=True);source.with_suffix('.log').write_text(q.stdout+q.stderr);assert q.returncode==0 and not(q.stdout or q.stderr),(label,q.stdout+q.stderr)
+    return obj
+def emit(obj,guards,generic=True,overrides=None):
+    selected={HELPER:AUX if obj==RAW else BASE_AUX,**(overrides or{})}
+    if obj==RAW:assert sections(obj)['.rodata'][1]==bytes.fromhex('3c23d70a3c23d70a3c23d70a00000000')
+    if generic:return pc.emit_padded_assembly(obj,B/'conker/retail_layout.us.txt',OWNER,word_patches_path=guards,function_objects=selected)
+    return pg.emit_padded_assembly(obj,ASM,filename=OWNER,word_patches_path=guards,function_objects=selected)
+def csv_variant(rows,label):
+    p=O/(label+'.csv');assert not p.exists();columns=next(csv.reader((B/'conker/retail_word_patches.us.csv').read_text().splitlines()));s=io.StringIO(newline='');csv.DictWriter(s,fieldnames=columns,lineterminator='\n').writerows(rows);p.write_bytes((B/'conker/retail_word_patches.us.csv').read_bytes()+s.getvalue().encode());return p
+def main():
+    dest=O/'objects-v31.json';assert not dest.exists()and json.loads((O/'normalization-v30.json').read_bytes())['passed']
+    truth,trefs=payload(ORIGINAL,FN);raw,rrefs=payload(RAW,FN);assert len(truth)==len(raw)==1264
+    assert len(parse_object(BASE)[1])==len(parse_object(RAW)[1])==57
+    derived=assemble(assembly(truth,trefs,FN),'derived-target-v31');assert payload(derived,FN)==(truth,trefs)
+    gold=B/('conker/build/'+SOURCE+'.o');outputs={}
+    for label,generic in(('generic',True),('generated',False)):
+        before=assemble(emit(BASE,B/'conker/retail_word_patches.us.csv',generic),'baseline-v31-'+label)
+        selected=assemble(emit(RAW,GUARDS,generic),'selected-v31-'+label)
+        reference=assemble(emit(BASE,B/'conker/retail_word_patches.us.csv',generic,{FN:ORIGINAL}),'reference-v31-'+label)
+        assert before.read_bytes()==gold.read_bytes(),(label,'baseline')
+        assert selected.read_bytes()==reference.read_bytes(),(label,'independent owner substitution')
+        assert payload(selected,FN)==(truth,trefs)and normalized_pools(selected)==normalized_pools(gold)
+        assert same_functions(selected,gold,(FN,))==56 and payload(selected,HELPER)==payload(gold,HELPER)
+        assert struct.pack('>316I',*bound_blob(*payload(selected,FN),SYMBOLS))==(O/'original-target.bin').read_bytes()
+        outputs[label]=dict(SHA256=sha(selected),whole_owner_equals_original_substitution=True,neighbors=56)
+    assert(O/'selected-v31-generic.o').read_bytes()==(O/'selected-v31-generated.o').read_bytes()
+    keys=sorted({n for vs in trefs.values()for _,n in vs});links=0
+    for j,low in enumerate((0,0x7FFC,0x8000,0xFFFC)):
+        anchors={n:(0x15200000 if n.startswith('func_')else 0x80400000)+i*0x10000+low for i,n in enumerate(keys)};linked={}
+        for label,obj in(('original',ORIGINAL),('derived',derived),('generic',O/'selected-v31-generic.o'),('generated',O/'selected-v31-generated.o')):
+            txt,fns,refs=parse_object(obj);code,missing=emit_function(txt,fns[FN],refs,FN,anchors);assert not missing
+            ob=assemble(code,'rebase-v31-%d-%s'%(j,label));ld=ob.with_suffix('.ld');elf=ob.with_suffix('.elf');ld.write_text('SECTIONS { . = 0x15020388; .text : { *(.text) } /DISCARD/ : { *(.reginfo) *(.MIPS.abiflags) *(.pdr) *(.mdebug*) } }\n'+'\n'.join('%s = 0x%X;'%(n,v)for n,v in anchors.items()))
+            q=subprocess.run(['mips-linux-gnu-ld','-T',str(ld),'-o',str(elf),str(ob)],capture_output=True,text=True);assert q.returncode==0,q.stderr
+            linked[label]=sections(elf)['.text'][1][:1264];assert linked[label]==struct.pack('>316I',*bound_blob(*payload(obj,FN),anchors));links+=1
+        assert len(set(linked.values()))==1
+    columns=next(csv.reader((B/'conker/retail_word_patches.us.csv').read_text().splitlines()));additions=list(csv.DictReader((O/'guard-additions-v30.csv').read_text().splitlines(),fieldnames=columns));assert len(additions)==164
+    rejects=0
+    for i in range(len(additions)):
+        rows=[dict(r)for r in additions];rows[i]['expected']='0x%08X'%(int(rows[i]['expected'],0)^1);bad=csv_variant(rows,'bad-expected-v31-%03d'%i)
+        for generic in(True,False):
+            try:emit(RAW,bad,generic)
+            except ValueError as error:assert'expected'in str(error).lower()or'mismatch'in str(error).lower();rejects+=1
+            else:raise AssertionError(('stale guard',i,generic))
+    relocation_i=next(i for i,r in enumerate(additions)if'.rodata'in r['expected_relocations']);rows=[dict(r)for r in additions];rows[relocation_i]['expected_relocations']='R_MIPS_LO16:D_800969E0';bad=csv_variant(rows,'bad-binding-v31')
+    for generic in(True,False):
+        try:emit(RAW,bad,generic)
+        except ValueError as error:assert'relocation'in str(error).lower();rejects+=1
+        else:raise AssertionError('stale binding')
+    controls=0
+    rows=[dict(r)for r in additions];rows[0]['replacement']='0x%08X'%(int(rows[0]['replacement'],0)^1);bad=csv_variant(rows,'bad-replacement-v31');wrong=assemble(emit(RAW,bad),'bad-replacement-v31');assert payload(wrong,FN)!=(truth,trefs);controls+=1
+    for generic in(True,False):
+        try:emit(BASE,GUARDS,generic)
+        except ValueError:controls+=1
+        else:raise AssertionError('selected guards accepted stub')
+    row=dict(passed=True,raw_words=316,retail_words=316,frame=352,whole_owner_functions=57,unchanged_neighbors=56,prior_owner_guards=802,new_guards=164,insertions=0,omissions=0,retirements=0,slot_growth=0,padded_pools_fixed=True,new_raw_literal_payload_exact_and_not_appended_to_image=True,root_from_existing_main_profile_only_FFE8_from_existing_auxiliary=True,both_padders_and_independent_whole_owner_reference_equal=True,external_bindings=len(keys),relocation_records=sum(map(len,trefs.values())),GNU_rebased_links=links,stale_expected_and_binding_rejections=rejects,effective_replacement_and_stub_controls=controls,outputs=outputs,source_installed=False,new_matching_credit=0)
+    dest.write_text(json.dumps(row,indent=2)+'\n');print(json.dumps(row),flush=True)
+if __name__=='__main__':main()
