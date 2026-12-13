@@ -1,0 +1,1370 @@
+{
+  "function": "func_1514AB5C",
+  "body_words": 144,
+  "frame": 208,
+  "pool_bytes": 32,
+  "pool_sha256": "8f8353fd05c7765c4a0fe985be681c5d2b9cdc3eddc8281d764ab33644ea2389",
+  "original_literal_bytes": 28,
+  "alignment_bytes_not_bound": 4,
+  "retail_anchor": "D_800A57B0",
+  "raw_identities": {
+    "func_15149550": {
+      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
+      "size": 12,
+      "relocations": {}
+    },
+    "func_15149838": {
+      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
+      "size": 12,
+      "relocations": {}
+    },
+    "func_15149A94": {
+      "body_sha256": "0a70ef895bf700bfce9a1dfc42ccf1878433fe2b86d60e5a46f6b214e41ab6fa",
+      "size": 352,
+      "relocations": {
+        "48": [
+          [
+            "R_MIPS_HI16",
+            "D_800A578C"
+          ]
+        ],
+        "68": [
+          [
+            "R_MIPS_LO16",
+            "D_800A578C"
+          ]
+        ],
+        "152": [
+          [
+            "R_MIPS_HI16",
+            "D_800A5790"
+          ]
+        ],
+        "172": [
+          [
+            "R_MIPS_LO16",
+            "D_800A5790"
+          ]
+        ],
+        "248": [
+          [
+            "R_MIPS_26",
+            "func_1513F680"
+          ]
+        ],
+        "296": [
+          [
+            "R_MIPS_26",
+            "func_1513F680"
+          ]
+        ]
+      }
+    },
+    "func_15149BF4": {
+      "body_sha256": "035239563829978bd71d6f260e062841506d078a1d0c22061d7c40fe8c5c24f4",
+      "size": 100,
+      "relocations": {}
+    },
+    "func_15149C58": {
+      "body_sha256": "f1d85245314c4eaee5e7980b2cbbdaa4cfe95227c56d5888843933412c1a24ca",
+      "size": 192,
+      "relocations": {
+        "0": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "4": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ]
+      }
+    },
+    "func_15149D18": {
+      "body_sha256": "9458cbaac83806ceeb3fda7e6f65d7702e5ca5df2a1a04802e9fa502ba51e270",
+      "size": 428,
+      "relocations": {
+        "40": [
+          [
+            "R_MIPS_26",
+            "func_151D5D60"
+          ]
+        ],
+        "96": [
+          [
+            "R_MIPS_26",
+            "memcpy"
+          ]
+        ],
+        "120": [
+          [
+            "R_MIPS_26",
+            "memcpy"
+          ]
+        ],
+        "132": [
+          [
+            "R_MIPS_HI16",
+            "D_800DD1D8"
+          ]
+        ],
+        "160": [
+          [
+            "R_MIPS_LO16",
+            "D_800DD1D8"
+          ]
+        ],
+        "168": [
+          [
+            "R_MIPS_HI16",
+            "D_800DD1E8"
+          ]
+        ],
+        "180": [
+          [
+            "R_MIPS_LO16",
+            "D_800DD1E8"
+          ]
+        ]
+      }
+    },
+    "func_15149EC4": {
+      "body_sha256": "f2969440d7eafdb519d6529b4c42ff67ed291d73f771dc91bcfd28ae193adfd0",
+      "size": 268,
+      "relocations": {
+        "40": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "76": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "100": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "148": [
+          [
+            "R_MIPS_26",
+            "func_151429E0"
+          ]
+        ],
+        "168": [
+          [
+            "R_MIPS_26",
+            "func_151429E0"
+          ]
+        ],
+        "180": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "204": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "240": [
+          [
+            "R_MIPS_26",
+            "func_1518CA80"
+          ]
+        ]
+      }
+    },
+    "func_15149FD0": {
+      "body_sha256": "d3bd5f19502cdf885fb6e504693a196b6a758db5b25e257d305d95f3663fc48f",
+      "size": 460,
+      "relocations": {
+        "40": [
+          [
+            "R_MIPS_26",
+            "func_151D5D60"
+          ]
+        ],
+        "96": [
+          [
+            "R_MIPS_26",
+            "memcpy"
+          ]
+        ],
+        "120": [
+          [
+            "R_MIPS_26",
+            "memcpy"
+          ]
+        ],
+        "132": [
+          [
+            "R_MIPS_HI16",
+            "D_800DD1D8"
+          ]
+        ],
+        "164": [
+          [
+            "R_MIPS_LO16",
+            "D_800DD1D8"
+          ]
+        ],
+        "168": [
+          [
+            "R_MIPS_HI16",
+            "D_800DD1E8"
+          ]
+        ],
+        "180": [
+          [
+            "R_MIPS_LO16",
+            "D_800DD1E8"
+          ]
+        ]
+      }
+    },
+    "func_1514A19C": {
+      "body_sha256": "28da75aa84291755f0457c51b3487e9e1f5bbe9477bbee8f8a60ccb65dbba435",
+      "size": 484,
+      "relocations": {
+        "20": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9E4"
+          ]
+        ],
+        "24": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9E4"
+          ]
+        ],
+        "52": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "76": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "96": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "132": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "176": [
+          [
+            "R_MIPS_HI16",
+            "D_800A5794"
+          ]
+        ],
+        "180": [
+          [
+            "R_MIPS_LO16",
+            "D_800A5794"
+          ]
+        ],
+        "188": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9E4"
+          ]
+        ],
+        "208": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9E4"
+          ]
+        ],
+        "232": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "256": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "296": [
+          [
+            "R_MIPS_HI16",
+            "D_800A5798"
+          ]
+        ],
+        "300": [
+          [
+            "R_MIPS_LO16",
+            "D_800A5798"
+          ]
+        ],
+        "308": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9E4"
+          ]
+        ],
+        "328": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9E4"
+          ]
+        ],
+        "352": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "376": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "416": [
+          [
+            "R_MIPS_HI16",
+            "D_800A579C"
+          ]
+        ],
+        "424": [
+          [
+            "R_MIPS_LO16",
+            "D_800A579C"
+          ]
+        ]
+      }
+    },
+    "func_1514A380": {
+      "body_sha256": "397c1ea3abec6f6e1a002256d88663f4d31eaadda8ba4a03599c7eca366b39f8",
+      "size": 280,
+      "relocations": {
+        "44": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57A0"
+          ]
+        ],
+        "48": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57A0"
+          ]
+        ],
+        "56": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57A4"
+          ]
+        ],
+        "72": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57A4"
+          ]
+        ],
+        "152": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57A8"
+          ]
+        ],
+        "156": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57A8"
+          ]
+        ],
+        "164": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57AC"
+          ]
+        ],
+        "180": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57AC"
+          ]
+        ],
+        "252": [
+          [
+            "R_MIPS_26",
+            "func_1513F680"
+          ]
+        ]
+      }
+    },
+    "func_1514A498": {
+      "body_sha256": "ddbb3f9e001f306d7d182a255776ef8d32b344bfe31565af13f8a44dec84836d",
+      "size": 84,
+      "relocations": {}
+    },
+    "func_1514A4EC": {
+      "body_sha256": "e5569361b68ccd028e87d2094ec8aaf2d2f4cbc3365d94b773e997ba8ec58a12",
+      "size": 168,
+      "relocations": {
+        "0": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "4": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ]
+      }
+    },
+    "func_1514A594": {
+      "body_sha256": "927093f0ba456cfad81ef1edffd861e8ed79f70842661b4fb8962fe61e36ace5",
+      "size": 268,
+      "relocations": {
+        "0": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "4": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ]
+      }
+    },
+    "func_1514A6A0": {
+      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
+      "size": 12,
+      "relocations": {}
+    },
+    "func_1514AB5C": {
+      "body_sha256": "18761d6e96385ee9547d61df16d44461cdb7309ffb85d0afa3f7a24d560b59cd",
+      "size": 576,
+      "relocations": {
+        "76": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "80": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "84": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "96": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "216": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "240": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ],
+        "252": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ],
+        "260": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "276": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "288": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "304": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "320": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "324": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "340": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "360": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "372": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "376": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "384": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "388": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "396": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "428": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "492": [
+          [
+            "R_MIPS_26",
+            "func_15149550"
+          ]
+        ]
+      }
+    },
+    "func_1514AD9C": {
+      "body_sha256": "233c268991ca16794f3161458ca49fab36fd85ba15f1c9ac7e1b738cea41f46c",
+      "size": 472,
+      "relocations": {
+        "80": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57CC"
+          ]
+        ],
+        "84": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57CC"
+          ]
+        ],
+        "88": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57D0"
+          ]
+        ],
+        "92": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57D0"
+          ]
+        ],
+        "148": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "156": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57D4"
+          ]
+        ],
+        "160": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57D4"
+          ]
+        ],
+        "164": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57D8"
+          ]
+        ],
+        "168": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57D8"
+          ]
+        ],
+        "176": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57DC"
+          ]
+        ],
+        "180": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57DC"
+          ]
+        ],
+        "192": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "200": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57E0"
+          ]
+        ],
+        "208": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57E0"
+          ]
+        ],
+        "212": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57E4"
+          ]
+        ],
+        "216": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57E4"
+          ]
+        ],
+        "224": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57E8"
+          ]
+        ],
+        "228": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57E8"
+          ]
+        ],
+        "236": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57EC"
+          ]
+        ],
+        "240": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57EC"
+          ]
+        ],
+        "252": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57F0"
+          ]
+        ],
+        "256": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57F0"
+          ]
+        ],
+        "264": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57F4"
+          ]
+        ],
+        "268": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57F4"
+          ]
+        ],
+        "276": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57F8"
+          ]
+        ],
+        "280": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57F8"
+          ]
+        ],
+        "284": [
+          [
+            "R_MIPS_HI16",
+            "D_800A57FC"
+          ]
+        ],
+        "292": [
+          [
+            "R_MIPS_LO16",
+            "D_800A57FC"
+          ]
+        ],
+        "324": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "348": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "356": [
+          [
+            "R_MIPS_HI16",
+            "D_800A5800"
+          ]
+        ],
+        "360": [
+          [
+            "R_MIPS_LO16",
+            "D_800A5800"
+          ]
+        ],
+        "376": [
+          [
+            "R_MIPS_HI16",
+            "D_800A5804"
+          ]
+        ],
+        "380": [
+          [
+            "R_MIPS_LO16",
+            "D_800A5804"
+          ]
+        ],
+        "392": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "448": [
+          [
+            "R_MIPS_26",
+            "func_15149550"
+          ]
+        ]
+      }
+    },
+    "func_1514AF74": {
+      "body_sha256": "8112df3b7e4f877bf49a0a730270b565b7248c21834ec8db2c2ea5f85e095d65",
+      "size": 192,
+      "relocations": {
+        "0": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "4": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ]
+      }
+    },
+    "func_1514B034": {
+      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
+      "size": 12,
+      "relocations": {}
+    },
+    "func_1514B364": {
+      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
+      "size": 12,
+      "relocations": {}
+    },
+    "func_1514B844": {
+      "body_sha256": "94d6dc0a80463dd2cbb5566859ce31b07599038ff83ff1bb48cc1a770c9582f4",
+      "size": 56,
+      "relocations": {}
+    },
+    "func_1514B87C": {
+      "body_sha256": "3b101453ddbe8160699577e23a0912edd4f6d113ca124895270395a2e5583c4e",
+      "size": 52,
+      "relocations": {
+        "0": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "4": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ]
+      }
+    },
+    "func_1514B8B0": {
+      "body_sha256": "c0eca9cbbb971cfbfe40c7e6a179200075419c4bcff7840d9a62f8c22367951b",
+      "size": 52,
+      "relocations": {}
+    },
+    "func_1514B8E4": {
+      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
+      "size": 12,
+      "relocations": {}
+    },
+    "func_1514BC08": {
+      "body_sha256": "f9328f7e962ca1a7ff5753003df506d7fec61f313c7bf89cf0ab6f2cfe0645c4",
+      "size": 504,
+      "relocations": {
+        "24": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "28": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ],
+        "68": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "92": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "128": [
+          [
+            "R_MIPS_HI16",
+            "D_800A5888"
+          ]
+        ],
+        "132": [
+          [
+            "R_MIPS_LO16",
+            "D_800A5888"
+          ]
+        ],
+        "140": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "164": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ],
+        "196": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "220": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "240": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "272": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "308": [
+          [
+            "R_MIPS_HI16",
+            "D_800A588C"
+          ]
+        ],
+        "312": [
+          [
+            "R_MIPS_LO16",
+            "D_800A588C"
+          ]
+        ],
+        "320": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "344": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ],
+        "376": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "400": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "436": [
+          [
+            "R_MIPS_HI16",
+            "D_800A5890"
+          ]
+        ],
+        "440": [
+          [
+            "R_MIPS_LO16",
+            "D_800A5890"
+          ]
+        ]
+      }
+    },
+    "func_1514BE00": {
+      "body_sha256": "0daf1647e0588dd00ccaf6f8188e2c6ee58cf0e61d90665391a838cc09456d7c",
+      "size": 32,
+      "relocations": {
+        "8": [
+          [
+            "R_MIPS_26",
+            "func_1514BC08"
+          ]
+        ]
+      }
+    },
+    "func_1514BE20": {
+      "body_sha256": "78cc4ffea0b29d770fe4ef352dbc5d32a1ace7e32a87bd02f4269ba36fd0546a",
+      "size": 288,
+      "relocations": {
+        "152": [
+          [
+            "R_MIPS_26",
+            "func_15145128"
+          ]
+        ]
+      }
+    },
+    "func_1514BF50": {
+      "body_sha256": "e3eb7dc83d5e00ce15cc8b2186aa2c0e831fe98111f20de29227edd56c3856b9",
+      "size": 44,
+      "relocations": {}
+    },
+    "func_1514BF7C": {
+      "body_sha256": "0daf1647e0588dd00ccaf6f8188e2c6ee58cf0e61d90665391a838cc09456d7c",
+      "size": 32,
+      "relocations": {
+        "8": [
+          [
+            "R_MIPS_26",
+            "func_1514BC08"
+          ]
+        ]
+      }
+    },
+    "func_1514BF9C": {
+      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
+      "size": 12,
+      "relocations": {}
+    },
+    "func_1514C258": {
+      "body_sha256": "7d09b64765a00bc26ba52647f80013d46cee2b3ef71e419534673cf6392178df",
+      "size": 48,
+      "relocations": {
+        "12": [
+          [
+            "R_MIPS_26",
+            "func_1514BF9C"
+          ]
+        ],
+        "20": [
+          [
+            "R_MIPS_26",
+            "func_1514BE20"
+          ]
+        ]
+      }
+    },
+    "func_1514C288": {
+      "body_sha256": "7d09b64765a00bc26ba52647f80013d46cee2b3ef71e419534673cf6392178df",
+      "size": 48,
+      "relocations": {
+        "12": [
+          [
+            "R_MIPS_26",
+            "func_1514BF9C"
+          ]
+        ],
+        "20": [
+          [
+            "R_MIPS_26",
+            "func_1514BF50"
+          ]
+        ]
+      }
+    },
+    "func_1514C2B8": {
+      "body_sha256": "38eda0c2d797037981bdb1611062ef880dc3f8420fb8f609bbadfbebb65f26f8",
+      "size": 56,
+      "relocations": {}
+    },
+    "func_1514C2F0": {
+      "body_sha256": "8dcda00f086e2e897fbe9491225e5d4afb3f9c09ba4533becdf158e25934c5bc",
+      "size": 384,
+      "relocations": {
+        "108": [
+          [
+            "R_MIPS_HI16",
+            "D_8008AA00"
+          ]
+        ],
+        "112": [
+          [
+            "R_MIPS_LO16",
+            "D_8008AA00"
+          ]
+        ],
+        "152": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ],
+        "164": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ]
+      }
+    },
+    "func_1514C470": {
+      "body_sha256": "4388d6ca99b788e076cbbb15e06d52a605f43266fbd6f11feff4add3efc9b242",
+      "size": 520,
+      "relocations": {
+        "84": [
+          [
+            "R_MIPS_HI16",
+            "D_8008AA00"
+          ]
+        ],
+        "92": [
+          [
+            "R_MIPS_LO16",
+            "D_8008AA00"
+          ]
+        ]
+      }
+    },
+    "func_1514C858": {
+      "body_sha256": "ba13da051f80d4298435ae8f4e85580c0f6820c08d575bfc057f0b2332eac4e6",
+      "size": 540,
+      "relocations": {
+        "96": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ],
+        "108": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ],
+        "216": [
+          [
+            "R_MIPS_HI16",
+            "D_8008AA00"
+          ]
+        ],
+        "224": [
+          [
+            "R_MIPS_LO16",
+            "D_8008AA00"
+          ]
+        ],
+        "260": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "304": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ],
+        "316": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ]
+      }
+    },
+    "func_1514C678": {
+      "body_sha256": "2033fe561e918e4a99c8846772a974de775b3c7715f07b765c1eba825eed30b0",
+      "size": 480,
+      "relocations": {
+        "176": [
+          [
+            "R_MIPS_HI16",
+            "D_8008AA00"
+          ]
+        ],
+        "180": [
+          [
+            "R_MIPS_LO16",
+            "D_8008AA00"
+          ]
+        ],
+        "216": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "260": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ],
+        "272": [
+          [
+            "R_MIPS_26",
+            "func_151423D8"
+          ]
+        ]
+      }
+    }
+  },
+  "raw_body_sha256": "18761d6e96385ee9547d61df16d44461cdb7309ffb85d0afa3f7a24d560b59cd",
+  "raw_relocations": {
+    "76": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "80": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "84": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "96": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "216": [
+      [
+        "R_MIPS_26",
+        "func_150ADA20"
+      ]
+    ],
+    "240": [
+      [
+        "R_MIPS_26",
+        "func_151423D8"
+      ]
+    ],
+    "252": [
+      [
+        "R_MIPS_26",
+        "func_151423D8"
+      ]
+    ],
+    "260": [
+      [
+        "R_MIPS_26",
+        "func_150ADA68"
+      ]
+    ],
+    "276": [
+      [
+        "R_MIPS_26",
+        "func_150ADA68"
+      ]
+    ],
+    "288": [
+      [
+        "R_MIPS_26",
+        "func_150ADA68"
+      ]
+    ],
+    "304": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "320": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "324": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "340": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "360": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "372": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "376": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "384": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "388": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "396": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "428": [
+      [
+        "R_MIPS_26",
+        "func_150ADA20"
+      ]
+    ],
+    "492": [
+      [
+        "R_MIPS_26",
+        "func_15149550"
+      ]
+    ]
+  }
+}
