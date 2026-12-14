@@ -14,9 +14,100 @@
       "relocations": {}
     },
     "func_15149838": {
-      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
-      "size": 12,
-      "relocations": {}
+      "body_sha256": "1dc4ae808b8666613c4aee03d453c2df560c541d9f921d930ecbcf2abdb78885",
+      "size": 604,
+      "relocations": {
+        "20": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9E4"
+          ]
+        ],
+        "24": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9E4"
+          ]
+        ],
+        "52": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "92": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "140": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9E4"
+          ]
+        ],
+        "164": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9E4"
+          ]
+        ],
+        "188": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "224": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "244": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "280": [
+          [
+            "R_MIPS_26",
+            "func_150ADA68"
+          ]
+        ],
+        "324": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9E4"
+          ]
+        ],
+        "348": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9E4"
+          ]
+        ],
+        "372": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "408": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "548": [
+          [
+            "R_MIPS_26",
+            "func_1513F680"
+          ]
+        ]
+      }
     },
     "func_15149A94": {
       "body_sha256": "0a70ef895bf700bfce9a1dfc42ccf1878433fe2b86d60e5a46f6b214e41ab6fa",
