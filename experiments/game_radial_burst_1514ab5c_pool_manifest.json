@@ -1145,9 +1145,46 @@
       }
     },
     "func_1514BF9C": {
-      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
-      "size": 12,
-      "relocations": {}
+      "body_sha256": "20d7c8c0707a9784c815de8ca8fdb219cf831d6b82e872153388856c7e6cb5f4",
+      "size": 700,
+      "relocations": {
+        "12": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9E4"
+          ]
+        ],
+        "36": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9E4"
+          ]
+        ],
+        "480": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A4"
+          ]
+        ],
+        "484": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A4"
+          ]
+        ],
+        "520": [
+          [
+            "R_MIPS_HI16",
+            "D_800BE9A8"
+          ]
+        ],
+        "536": [
+          [
+            "R_MIPS_LO16",
+            "D_800BE9A8"
+          ]
+        ]
+      }
     },
     "func_1514C258": {
       "body_sha256": "7d09b64765a00bc26ba52647f80013d46cee2b3ef71e419534673cf6392178df",

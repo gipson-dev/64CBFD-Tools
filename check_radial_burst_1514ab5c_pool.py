@@ -22,7 +22,7 @@ def verify(path,manifest_path=None):
     if identities!=manifest['raw_identities']:raise ValueError('Complete radial burst owner body or bindings changed; requalify before binding')
     fn=fns[NAME]
     if any(n=='.rodata'for at,rr in rs.items()if not fn['value']<=at<fn['value']+fn['size']for _,n in rr):raise ValueError('Another function uses the literal pool')
-    return dict(verified=True,function=NAME,body_words=144,literal_bytes=28,checked_pool_bytes=32,unchanged_owner_functions=36,pool_sha256=manifest['pool_sha256'])
+    return dict(verified=True,function=NAME,body_words=144,literal_bytes=28,checked_pool_bytes=32,unchanged_owner_functions=len(identities),neighbor_functions=len(identities)-1,pool_sha256=manifest['pool_sha256'])
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('object',type=Path);a=p.parse_args()
     try:report=verify(a.object)
