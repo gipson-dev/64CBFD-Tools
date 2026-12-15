@@ -1,5 +1,6 @@
 """Complete renderer control flow against retail; external callbacks are bounded models."""
 
+import csv
 import hashlib
 import itertools
 import json
@@ -250,7 +251,9 @@ class GameViewportRendererTests(unittest.TestCase):
         if shutil.which('mips-linux-gnu-objdump') is None:
             raise unittest.SkipTest('MIPS tools unavailable')
         source = (cls.root / 'conker/src/game/generated_138520.c').read_text()
-        cls.body = re.search(r'Gfx \*func_1510B9D0\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
+        start = source.index('#if defined(__sgi)', source.index('/* IDO emits sllv'))
+        end = source.index('#undef VIEW_SLOT_BIT_1510B9D0', start)
+        cls.body = source[start:end]
         cls.declarations = source.split('/* Non-matching placeholders', 1)[0]
         cls.production, _, cls.addresses = match_progress.load_elf_functions(
             str(cls.root / 'conker/build/conker.us.elf'), 'mips-linux-gnu-objdump')
@@ -296,7 +299,7 @@ u8 D_80089470[64], D_800BE9C0, *D_800DC2A0[2]={matrices[0],matrices[1]};
 u8 D_800C35EA,D_800C3662,D_800BEBA0,D_800BEAAA,D_800DBE62;
 u16 D_800D18A0; s32 D_800BE9F0,D_800DCD7C;
 u8 D_800D9B90[64],D_800D9BD0[64],D_800D9C10[256];
-s32 D_800D9E10[4]; u8 D_800D9E20,D_800D9E21,D_800D9E28[8];
+s32 D_800D9E10[4]; u8 D_800D9E20,D_800D9E21,D_800D9E28[44] __attribute__((aligned(4)));
 u8 D_800D9B68[4][3],D_800D9B78[4][3];
 Gfx *D_800B0E00,*D_800B0E04,*D_800B0E08;
 static Gfx commands[128];
@@ -311,12 +314,15 @@ Gfx *func_150DFBD0(Gfx *p) { return packet(p,0x150DFBD0); }
 Gfx *func_150CF5E8(Gfx *p) { return packet(p,0x150CF5E8); }
 Gfx *func_150D765C(Gfx *p) { return packet(p,0x150D765C); }
 void func_1510F800(s32 value) { if(value) error=1; event(0x1510F800); }
-Gfx *func_1515D914(Gfx *p,s32 slot,s32 x,s32 y,s32 z,s32 zero,s32 value,
-                  s32 byte,u8 *light,u8 *other,s32 one,s32 zero2,s32 mode,u8 *tail) {
-    if(slot!=selected||x!=1||y!=-2||z!=3||zero||value!=0x12340000+selected
+Gfx *func_1515D914(Gfx *p,s32 slot,s32 x,s32 y,s32 z,s32 zero,u8 *value,
+                  s32 byte,u8 *light,u8 *other,s32 one,u8 *zero2,s32 mode,u8 **tail) {
+    if(slot!=selected||x!=1||y!=-2||z!=3||zero||value!=(u8 *)(0x12340000+selected)
        ||byte!=254||light!=D_800D9BD0+selected*16+D_800BE9C0*8||other!=&D_800D9E21
-       ||one!=1||zero2||mode!=0x25||tail!=D_800D9E28) error=1;
+       ||one!=1||zero2||mode!=0x25||tail!=(u8 **)D_800D9E28) error=1;
     return packet(p,0x1515D914);
+}
+Gfx *func_150A50C0(Gfx *dl,Gfx *p,u8 *matrix,s32 a,s32 b,u32 mask) {
+    error=1; return p; /* unreachable on retail */
 }
 Gfx *func_150A5378(Gfx *dl,Gfx *p,u8 *matrix,s32 a,s32 b,u32 mask) {
     if(dl!=D_800B0E00||matrix!=D_800D9C10+selected*64||a||b||mask!=(1U<<selected)) error=1;
@@ -547,34 +553,39 @@ for(effect=0;effect<2;effect++) for(suppressed=0;suppressed<2;suppressed++) {
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout + result.stderr, '')
         script = self.path / 'independent.ld'
-        script.write_text('SECTIONS { .text 0x1510B9D0 : SUBALIGN(4) { *(.text) } }\n')
+        script.write_text('SECTIONS { .text 0x1510B9D0 : SUBALIGN(4) { *(.text) } .rodata 0x800A2C2C : SUBALIGN(4) { *(.rodata) } }\n')
         args = ['mips-linux-gnu-ld', '-m', 'elf32btsmip', '-T', str(script),
                 '-T', 'undefined_syms.us.txt', '-T', 'undefined_syms_auto.txt',
                 '-e', 'func_1510B9D0', '-o', str(elf), str(obj)]
-        args += ['--defsym=func_%08X=0x%08X' % (address, address) for address in SPECS]
+        args += ['--defsym=func_%08X=0x%08X' % (address, address) for address in (*SPECS, 0x150A50C0)]
         result = subprocess.run(args, cwd=self.root / 'conker', capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         functions, _, addresses = match_progress.load_elf_functions(str(elf), 'mips-linux-gnu-objdump')
         words = functions['func_1510B9D0']
         self.assertEqual(addresses['func_1510B9D0'], ENTRY)
-        self.assertEqual(words[:347], self.production['func_1510B9D0'][:347])
-        self.assertFalse(any(words[347:]))
+        self.assertEqual(words, self.retail)
+        self.assertEqual(words, self.production['func_1510B9D0'])
+        # Independently relocate IDO's table and verify all cases and default targets.
+        table = self.path / 'switch.bin'
+        subprocess.run(['mips-linux-gnu-objcopy', '-O', 'binary', '-j', '.rodata',
+                        str(elf), str(table)], check=True)
+        self.assertEqual(struct.unpack_from('>35I', table.read_bytes()), self.table)
 
     def test_source_and_slot_contract(self):
         words = self.production['func_1510B9D0']
         self.assertEqual(len(words), 356)
         self.assertEqual(self.addresses['func_1510B9D0'], ENTRY)
         self.assertIn('Gfx *func_1510B9D0(Gfx *arg0, s16 arg1)', self.body)
-        self.assertIn('u8 *actor = D_800DBFF0 + offset', self.body)
-        self.assertNotIn(',func_1510B9D0,', (self.root / 'conker/retail_word_patches.us.csv').read_text())
-        self.assertEqual(max(i for i, word in enumerate(words) if word == 0x03E00008) + 2, 347)
-        self.assertFalse(any(words[347:]))
-        self.assertEqual(words[0], 0x27BDFF48)
-        self.assertEqual(sum(a != b for a, b in zip(words, self.retail)), 343)
-        self.assertEqual(hashlib.sha256(struct.pack('>356I', *words)).hexdigest(),
-                         '8ee7028e5868defa0388d7b4ec082af1bb41d711f9a0a6433b86c7a0afc7d01f')
-        self.assertFalse(any(word >> 26 == 0 and word & 63 == 8 and word >> 21 & 31 != 31
-                             for word in words))
+        self.assertEqual(words, self.retail)
+        self.assertEqual(words[0], 0x27BDFF68)
+        self.assertEqual(words[181], 0x0D457645)
+        self.assertEqual(words[354:], [0x03E00008, 0])
+        with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as f:
+            rows = [r for r in csv.reader(f) if r[1] == 'func_1510B9D0']
+        self.assertEqual([(int(r[2], 0), r[3] == r[4], r[5], r[6]) for r in rows], [
+            (360, True, 'R_MIPS_HI16:.rodata', 'R_MIPS_HI16:jtbl_800A2C2C'),
+            (368, True, 'R_MIPS_LO16:.rodata', 'R_MIPS_LO16:jtbl_800A2C2C'),
+        ])
         self.assertIn('Gfx *func_1510B9D0(Gfx *arg0, s16 arg1);',
                       (self.root / 'conker/include/functions.h').read_text())
         self.assertIn('commands = func_1510B9D0(commands, view);',
@@ -589,8 +600,10 @@ for(effect=0;effect<2;effect++) for(suppressed=0;suppressed<2;suppressed++) {
         self.compare(case())
 
     def test_z_reachable_words_exclude_proven_dead_paths_and_padding(self):
-        all_c = set(range(ENTRY, ENTRY + 347 * 4, 4))
-        self.assertEqual(all_c - self.coverage, {0x1510BB48, 0x1510BB64, 0x1510BB80, 0x1510BB9C})
+        # The second test reads the same register on the first branch's zero path.
+        self.assertEqual(self.retail[196], 0x1060005D)
+        self.assertEqual(self.retail[290], 0x1060000F)
+        self.assertEqual(self.coverage, self.retail_coverage)
         all_retail = set(range(ENTRY, ENTRY + 356 * 4, 4))
         self.assertEqual(all_retail - self.retail_coverage, set(range(0x1510BE60, 0x1510BE98, 4)))
 

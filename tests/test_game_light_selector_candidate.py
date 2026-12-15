@@ -244,7 +244,7 @@ class GameLightSelectorCandidateTests(unittest.TestCase):
                            if ENTRY + index * 4 not in addresses]}
                        for profile, addresses in cls.coverage.items()},
                    'adopted': False,
-                   'qualification': 'finite light products and pinned stack seed; no-unroll fits but connected caller-frame witness diverges'}
+                   'qualification': 'finite light products, connected caller frame and shifted-frame rejection control'}
         (cls.output / 'qualification.json').write_text(json.dumps(receipt, indent=2) + '\n')
         print('light selector candidate:', cls.measurements, 'pairs:', cls.pairs)
 
@@ -349,7 +349,7 @@ class GameLightSelectorCandidateTests(unittest.TestCase):
         self.assertEqual(mutant.peek(COUNT, 1), 3)
         self.assertNotEqual(mutant.r[2], expected.r[2])
 
-    def test_connected_caller_frame_witness_blocks_directional_adoption(self):
+    def test_connected_caller_frame_and_shifted_seed_control(self):
         class Child(LightSelectorOracle):
             def __init__(self, words, memory, args):
                 self.ranges = [(queue.STACK - 0x500, queue.STACK + 0x80),
@@ -388,7 +388,20 @@ class GameLightSelectorCandidateTests(unittest.TestCase):
 
         caller = self.production['func_1510B9D0']
         self.assertEqual(((-self.renderer_retail[0]) & 65535, (-caller[0]) & 65535),
-                         (0x98, 0xB8))
+                         (0x98, 0x98))
+        # Recreate the former 32-byte displacement, preserving argument homes.
+        shifted = list(caller)
+        for index, word in enumerate(caller):
+            if word >> 21 & 31 == 29 and word & 0xffff in (0x9C, 0x9E):
+                shifted[index] += 32
+        shifted[0] -= 32
+        self.assertEqual(shifted[353], 0x27BD0098)
+        shifted[353] += 32
+
+        def visible(fixture):
+            return {a: v for a, v in fixture.memory.items()
+                    if not queue.STACK - 0x500 <= a < queue.STACK + 0x80}
+
         for first_type, reverse in itertools.product((0, 1), (False, True)):
             memory, _ = case([{'type': first_type, 'channels': 1}, {'type': 1, 'channels': 1}])
             memory.update(renderer.case())
@@ -405,23 +418,23 @@ class GameLightSelectorCandidateTests(unittest.TestCase):
                 with self.subTest(profile=profile, first_type=first_type, reverse=reverse):
                     actual = Parent(caller, words, memory, self.renderer_table).run()
                     self.assertEqual(expected.light.seed, queue.STACK - 0x11C)
-                    self.assertEqual(actual.light.seed, queue.STACK - 0x13C)
-                    self.assertEqual(expected.light.seed - actual.light.seed, 32)
+                    self.assertEqual(actual.light.seed, expected.light.seed)
+                    self.assertEqual(actual.r[2], expected.r[2])
+                    self.assertEqual(visible(actual), visible(expected))
+                    control = Parent(shifted, words, memory, self.renderer_table).run()
+                    self.assertEqual(control.light.seed, queue.STACK - 0x13C)
                     if first_type:
-                        self.assertIn((expected.light.seed, 4, old_seed), expected.light.reads)
-                        self.assertIn((actual.light.seed, 4, new_seed), actual.light.reads)
-                        self.assertEqual((expected.peek(0x800D9E21, 1), actual.peek(0x800D9E21, 1)),
+                        for result in (expected, actual):
+                            self.assertIn((result.light.seed, 4, old_seed), result.light.reads)
+                        self.assertIn((control.light.seed, 4, new_seed), control.light.reads)
+                        self.assertEqual((actual.peek(0x800D9E21, 1), control.peek(0x800D9E21, 1)),
                                          (3, 1) if reverse else (1, 3))
-                        self.assertEqual(abs(expected.r[2] - actual.r[2]), 16)
-                        self.assertNotEqual(expected.peek(NODES + 0xC, 1),
-                                            actual.peek(NODES + 0xC, 1))
+                        self.assertEqual(abs(actual.r[2] - control.r[2]), 16)
+                        self.assertNotEqual(actual.peek(NODES + 0xC, 1), control.peek(NODES + 0xC, 1))
                     else:
                         self.assertEqual(expected.peek(0x800D9E21, 1), 3)
-                        self.assertEqual(actual.peek(0x800D9E21, 1), 3)
-                        self.assertEqual(actual.r[2], expected.r[2])
-                        visible = lambda fixture: {address: value for address, value in fixture.memory.items()
-                                                   if not queue.STACK - 0x500 <= address < queue.STACK + 0x80}
-                        self.assertEqual(visible(actual), visible(expected))
+                        self.assertEqual(control.r[2], expected.r[2])
+                        self.assertEqual(visible(control), visible(expected))
                     type(self).caller_frame_pairs += 1
 
     def test_native_retail_derived_full_candidate_outputs(self):
