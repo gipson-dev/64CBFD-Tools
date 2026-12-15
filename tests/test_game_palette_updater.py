@@ -477,8 +477,7 @@ for(slot=0;slot<4;slot++) for(angle=0;angle<256;angle++) for(a=0;a<5;a++) {
             actual_visits.update(result.visits)
             retail_visits.update(result.retail_visits)
         # Unsigned-byte correction paths and branch-over duplicate instructions cannot execute.
-        self.assertEqual(set(range(ENTRY, ENTRY + 168 * 4, 4)) - actual_visits,
-                         {0x1510CC8C, 0x1510CCC8, 0x1510CCCC, 0x1510CCD0, 0x1510CCD4, 0x1510CD14})
+        self.assertEqual(actual_visits, retail_visits)
         self.assertEqual(set(range(ENTRY, ENTRY + 170 * 4, 4)) - retail_visits,
                          {0x1510CC94, 0x1510CCD0, 0x1510CCD4, 0x1510CCD8, 0x1510CCDC, 0x1510CD1C})
 
@@ -562,15 +561,18 @@ for(slot=0;slot<4;slot++) for(angle=0;angle<256;angle++) for(a=0;a<5;a++) {
         fresh, _, _ = match_progress.load_elf_functions(str(elf), 'mips-linux-gnu-objdump')
         words = fresh['func_1510CB10']
         body = max(i for i, word in enumerate(words) if word == 0x03E00008) + 2
-        self.assertEqual(body, 168)
+        self.assertEqual(body, 170)
         self.assertEqual(words[body:], [0] * (len(words) - body))
         slot = words[:body] + [0] * (170 - body)
         self.assertEqual(self.production['func_1510CB10'], slot)
         self.assertEqual(self.addresses['func_1510CB10'], ENTRY)
+        caller = (self.root / 'conker/src/game/generated_138520.c').read_text()
+        self.assertIn('extern void func_1510CB10(s32);', caller)
+        self.assertIn('void func_1510CB10(s32 slot)', self.bodies['func_1510CB10'])
         self.assertEqual(slot[0], 0x27BDFF98)
-        self.assertEqual(sum(a != b for a, b in zip(slot, self.retail['func_1510CB10'])), 135)
+        self.assertEqual(slot, self.retail['func_1510CB10'])
         self.assertEqual(hashlib.sha256(struct.pack('>170I', *slot)).hexdigest(),
-                         '0954376ea7ac52711bb8b9ccc922eb10c0a8cdb8164cb1d84caea013461922e4')
+                         'f0a0004a6d54beff2f0f9a29b87c0d94830149f5b14896b0a0627b95e11c5800')
         self.assertEqual([word for word in slot if word >> 26 == 3],
                          [(3 << 26) | ((TRIG >> 2) & 0x3FFFFFF)])
         assembly = (self.root / 'conker/asm/139FC0.s').read_text()
@@ -579,7 +581,7 @@ for(slot=0;slot<4;slot++) for(angle=0;angle<256;angle++) for(a=0;a<5;a++) {
                          self.retail['func_1510CB10'])
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source:
             self.assertFalse(any(row['function'] == 'func_1510CB10' for row in csv.DictReader(source)))
-        print('palette updater: body 168 / slot 170, frame 0x68, 135 raw differences; no guards')
+        print('palette updater: 170 words match directly from C, frame 0x68, no guards')
 
 
 if __name__ == '__main__':
