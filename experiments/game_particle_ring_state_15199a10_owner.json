@@ -1,5 +1,5 @@
 {
-  "raw_text_sha256": "f68cb88be3e9c0d3bc266d02bd7f67a1064a0d9b448eb151b5938015f16baba4",
+  "raw_text_sha256": "27064cfc739cec922acaeac228df3dc41e9d7f470a7508d7f6d944770c6f7d7f",
   "raw_owner_functions": {
     "func_151957B0": {
       "value": 0,
@@ -298,51 +298,51 @@
     },
     "func_1519C26C": {
       "value": 10524,
-      "size": 12,
-      "sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d"
+      "size": 632,
+      "sha256": "80122ad35d267428f7a6f4608d4f117fc24dc0d4fc8943b86913e18076681473"
     },
     "func_1519C4E4": {
-      "value": 10536,
+      "value": 11156,
       "size": 136,
       "sha256": "2eb01aca0b6b640cf6badf0113d1fd0204eb5677e4c935e1919d4a5d4eabe4f7"
     },
     "func_1519C56C": {
-      "value": 10672,
+      "value": 11292,
       "size": 12,
       "sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d"
     },
     "func_1519C910": {
-      "value": 10684,
+      "value": 11304,
       "size": 56,
       "sha256": "63e1ace97e936cee0e1d5e6e1b2aa3d129f4f83e7753b9c849f0869a29809924"
     },
     "func_1519C948": {
-      "value": 10740,
+      "value": 11360,
       "size": 40,
       "sha256": "086aaf44eebf64cd81bbf7cd595bb00e8391f19ee61b00a21dd5de44285b5e93"
     },
     "func_1519CDB0": {
-      "value": 10952,
+      "value": 11572,
       "size": 440,
       "sha256": "9450808eae4a934a42e886c6257b80acf421eff7d44503d83da16ccaa7cf19fb"
     },
     "func_1519C970": {
-      "value": 10780,
+      "value": 11400,
       "size": 40,
       "sha256": "6fa9b549cafcf355bd00d9e8050d6628f8d7a59776662370f7dc206883d137ef"
     },
     "func_1519C998": {
-      "value": 10820,
+      "value": 11440,
       "size": 44,
       "sha256": "8e90765453158e028db00202adbc0d60415abacc1be33f123b9b1af68a75ca0e"
     },
     "func_1519C9C4": {
-      "value": 10864,
+      "value": 11484,
       "size": 12,
       "sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d"
     },
     "func_1519CD64": {
-      "value": 10876,
+      "value": 11496,
       "size": 76,
       "sha256": "295ec3eaa24ecdb99155a74970dff2a5a560a185899fd0bc4dbfaac5cc0143ed"
     }
@@ -1380,60 +1380,96 @@
         "func_151617E4"
       ]
     ],
-    "10536": [
+    "10528": [
+      [
+        "R_MIPS_HI16",
+        "D_800BE9A4"
+      ]
+    ],
+    "10532": [
+      [
+        "R_MIPS_LO16",
+        "D_800BE9A4"
+      ]
+    ],
+    "10580": [
       [
         "R_MIPS_HI16",
         "D_800BE9E4"
       ]
     ],
-    "10540": [
+    "10660": [
       [
         "R_MIPS_LO16",
         "D_800BE9E4"
       ]
     ],
-    "10752": [
+    "10768": [
+      [
+        "R_MIPS_HI16",
+        "D_800BE9A8"
+      ]
+    ],
+    "10772": [
+      [
+        "R_MIPS_LO16",
+        "D_800BE9A8"
+      ]
+    ],
+    "11156": [
+      [
+        "R_MIPS_HI16",
+        "D_800BE9E4"
+      ]
+    ],
+    "11160": [
+      [
+        "R_MIPS_LO16",
+        "D_800BE9E4"
+      ]
+    ],
+    "11372": [
       [
         "R_MIPS_26",
         "func_1519CDB0"
       ]
     ],
-    "10792": [
+    "11412": [
       [
         "R_MIPS_26",
         "func_1519CDB0"
       ]
     ],
-    "10836": [
+    "11456": [
       [
         "R_MIPS_26",
         "func_1519CDB0"
       ]
     ],
-    "11064": [
+    "11684": [
       [
         "R_MIPS_HI16",
         "D_800CC2D0"
       ]
     ],
-    "11084": [
+    "11704": [
       [
         "R_MIPS_LO16",
         "D_800CC2D0"
       ]
     ],
-    "11296": [
+    "11916": [
       [
         "R_MIPS_26",
         "func_1505D1C4"
       ]
     ]
   },
-  "source_SHA256": "da7543cf29543583cd00659e570467951447fea1910c7b917e25608500c9c3f4",
+  "source_SHA256": "4d51f112e1d81f117604712383169d239ab61a640cb1f017d912abe9e117d755",
   "source": "conker/src/game/generated_1C2C60.c",
-  "qualification": "Complete owner changes only func_15199A10 code; func_1519C910 ABI corrected without instruction or relocation change",
+  "qualification": "Requalified all 69 functions after recovering the two-endpoint motion callback. Only func_1519C26C changes its body and relocations.",
   "raw_other_functions_unchanged": 68,
-  "profile_function": "func_15199A10",
+  "profile_function": "func_1519C26C",
   "matching_credit": 0,
   "profile_only": true
 }
