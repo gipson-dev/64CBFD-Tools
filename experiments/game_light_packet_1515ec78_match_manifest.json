@@ -1,0 +1,69 @@
+{
+  "build": "conker/build/game-next-function-1515ec78-n420-private",
+  "functions": [
+    "func_1515EC78"
+  ],
+  "roles": [
+    "qualify",
+    "links",
+    "guest",
+    "native"
+  ],
+  "task_files": {
+    "experiments/game_light_packet_1515ec78_match.py": "e8c811d374a3f39c271de02290454779e4cd677dba6cc3e020c6564e93ece737",
+    "tests/game_light_packet_1515ec78_match_qualify.py": "7b08af7706ed25b1dd50cf3e454466c8a789d472e7577f8b829683264586b724",
+    "tests/game_light_packet_1515ec78_match_links.py": "42130d302f8bff2772809734adc20d6da1bc3ec6246b73a438e06527efc55dc0",
+    "tests/game_light_packet_1515ec78_match_native.py": "1b3d80c62f72748e7b916feb1c44bf27b95cc8ef539327d306b746673f0d44f3",
+    "tests/game_light_packet_1515ec78_match_guest.py": "37037732501496fd9061e7721388ba3ebed2d557552d241dfd9753845f245ea3",
+    "tests/game_light_packet_1515ec78_match_images.py": "7c459ea4c76ab951861cb036aa953ee7261b955537fd6e925fa19277c3745f9b",
+    "tests/game_light_packet_1515ec78_match_fingerprints_native.py": "ee889efb7736cc91c150ba76b7e4695b33d1b9864af0ac11b6210b2ba42a0e51",
+    "tests/test_game_light_packet_1515ec78_match.py": "44d7637e573dca64f70df681f27d5cb97c78beee5e3362bdc1366500b93357ab"
+  },
+  "baseline_SHA256": "90a08bbcbd21e7cea9ccba7edab943d3d54dfe3247a27c93f84677a9745d7faf",
+  "compiler_context_inputs": {},
+  "originals": {
+    "original-1515EC78.bin": "ed20ae041bf349db535876ecf15276211c6626bbd6e8ae9dedcf11b8cf3bb3d6",
+    "candidate-v7.c": "1442f5904d6e318b77b46887329826543e7486fc574453a343aa873689724522",
+    "map-v2.json": "edcfa74ef587e91b80b916b14c0720446647baa2a7a503fee66edcd08754d53c",
+    "selected-v7.c": "010acd0cdbe7303e801cc41e0613ab7a765c6e774799d976f2707896dd6336a4",
+    "recipe-v3.json": "5f6ebd5651e7ed117e0a547a07d8e2b9f720065f1040ec256a4b03651d29243a"
+  },
+  "qualified_receipts": {
+    "anchor-v1.json": "cff4bf9555bb7a5f96453ca24929ccbd01d07b5a1292c0062c4ddd0009abb05e",
+    "map-v2.json": "edcfa74ef587e91b80b916b14c0720446647baa2a7a503fee66edcd08754d53c",
+    "query-v1.json": "1d8596cc1b71958c89502f3116cfef36ee858ff9f0ca2c48d4710699de164dee",
+    "qual-v9.json": "d66becbbe2c09c81a3408b3e405b9ea20bbdb372991dcb193a269e083743af27",
+    "links-v10/result.json": "eb5bb0bc16bb52d3f64e775ba9a8e7782fb84c67b9ee440c980f3947527d5856",
+    "coverage-v14.json": "64be9976ab918cd0649e2944b156ea4ea32e5f2406383c5fd8bfa22fadc6e2be",
+    "guest-v13.json": "f76adc3c5021d4f3c77e60686ab73d6cd80aae9f2df7c0f58a521d45481879d3",
+    "sdk-v11/result.json": "de35bc46ed5e15d47ceb2c167a0b2974c8a8a6894c9d8efee09e7943ef787b94",
+    "scope-v20.json": "8a0e470804e17244320ea61ec97268c88d6ea0017f3ad2cd07aa717f9285c219",
+    "stage-v21.json": "dbbfb493a9bfcd24fbc48771dcb889eb79a62753a6b8b6fe252eb8f3af1fd731",
+    "Make-v21.json": "b8af4d6971b66da852d2465e737e51fa54f526452846b731884bb6bc013ba8f5",
+    "images-v22.json": "232a73c25cfac616ff3e429e679bb7ba7af3a45f6828338d6ca0ecc771196489",
+    "metadata-v22.json": "28963634ca39103962abbdf0c8dadd0b80ddd13470290c83e5c1b7170d0801a9",
+    "private-image-v23.json": "a943ae7b8371d02f5e344eb0d18ef15108ff2bd15fa418f9475bffe89911c6d9"
+  },
+  "source_SHA256": "010acd0cdbe7303e801cc41e0613ab7a765c6e774799d976f2707896dd6336a4",
+  "padded_SHA256": "9b20ee3d762c370b5703a3033f3eac4f17c2480268d54b45bc03a8b6e7ac432a",
+  "predicted_ELF_SHA256": "428ee88cad9df178335d168a11000e7f82e7708b1c4fbf26b6120417dfcc191f",
+  "makefile": "conker/Makefile",
+  "previous_make_SHA256": "7b6112e82bb562ba2e53409d13ca4b9b0617604358f1c2d2bde6dfa333bb8ef5",
+  "selected_make_SHA256": "7b6112e82bb562ba2e53409d13ca4b9b0617604358f1c2d2bde6dfa333bb8ef5",
+  "selected": {
+    "conker/src/game/generated_18A8F0.c": "010acd0cdbe7303e801cc41e0613ab7a765c6e774799d976f2707896dd6336a4",
+    "conker/retail_word_patches.us.csv": "641e900f7a28e451acb3a59334006d01775470c90845fe28b7cafb8f03d3f2d3"
+  },
+  "raw_words": 191,
+  "slot_words": 191,
+  "frames": [
+    128
+  ],
+  "direct_words": 191,
+  "insertions": 0,
+  "scheduling_changes": 0,
+  "guard_rows": 0,
+  "alignment_words": 0,
+  "source_installed": false,
+  "new_matching_credit": 0
+}
