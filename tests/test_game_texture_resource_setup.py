@@ -13,6 +13,108 @@ from pathlib import Path
 from tools import match_progress
 from tools.tests import test_game_random_curve_record as curve
 
+from tools.tests.game_animation_timeline_oracle import TimelineOracle, signed
+
+
+class TextureScan(TimelineOracle):
+    """Run the linked and compact integer scans with the same resolver results."""
+
+    def __init__(self, resources, only, output, seed, extent, allocation):
+        self.r = [0xA0000000 + i for i in range(32)]
+        self.r[0] = 0
+        self.r[4:8] = [self.STATE, only, 1, 62]
+        self.r[29] = self.STACK
+        self.before = self.r[:]
+        self.memory = dict.fromkeys(range(self.STACK - 0x430, self.STACK + 20), 0xA5)
+        self.writes = []
+        self.trace = []
+        self.allocation = allocation
+        # Seed guest stack bytes only. C does not define first-use scratch.
+        self.put(self.STACK - 0x1C, seed, 4)
+        self.put(self.STACK - 12, extent, 4)
+        self.put(self.STACK + 16, output, 4)
+        for i, resource in enumerate(resources):
+            self.put(self.STATE + i*8, 0xFD if resource is not None else 1, 1)
+            self.put(self.STATE + i*8 + 4, resource or 0, 4)
+        self.put(self.STATE + len(resources)*8, 0xDF, 1)
+        self.trace.clear()
+
+    def get(self, address, size):
+        value = super().get(address, size)
+        if address < self.STACK - 0x430:
+            self.trace.append(('read', address, size, value))
+        return value
+
+    def put(self, address, value, size):
+        if address < self.STACK - 0x430:
+            self.trace.append(('write', address, size, value & ((1 << (8*size)) - 1)))
+        elif address + size > self.STACK + 20:
+            raise AssertionError('out of frame')
+        super().put(address, value, size)
+
+    def execute(self, word):
+        op, fn = word >> 26, word & 63
+        rs, rt, rd = word >> 21 & 31, word >> 16 & 31, word >> 11 & 31
+        imm = signed((word & 0xFFFF) << 16) >> 16
+        if op == 32:
+            value = self.get(self.r[rs] + imm, 1)
+            self.r[rt] = (value if value < 128 else value - 256) & 0xFFFFFFFF
+        elif op == 11:
+            self.r[rt] = int(self.r[rs] < (imm & 0xFFFFFFFF))
+        elif op == 0 and fn in (3, 4, 36, 43):
+            a, b = self.r[rs], self.r[rt]
+            self.r[rd] = {3: signed(b) >> (word >> 6 & 31), 4: b << (a & 31),
+                          36: a & b, 43: int(a < b)}[fn] & 0xFFFFFFFF
+        else:
+            super().execute(word)
+        self.r[0] = 0
+
+    def call(self, target):
+        a, b, c, d = self.r[4:8]
+        self.trace.append(('call', target, a, b, c, d))
+        if target == 0x1510D0EC and (b, c, d) == (self.STACK - 12, 62, 1):
+            result = 0x80000000
+            if a != 7:
+                self.put(b, 800 + a, 4)
+                result += 0x1000 + 16*a
+        elif target == 0x10003C40 and (b, c, d) == (1, 0, 2):
+            result = self.allocation
+        else:
+            raise AssertionError(self.trace[-1])
+        for i in (*range(1, 16), 24, 25):
+            self.r[i] = 0xBAAD0000 + i
+        self.r[2] = result
+
+    def run(self, words, visits):
+        i = 0
+        for _ in range(200000):
+            visits.add(i)
+            word = words[i]
+            op = word >> 26
+            if op in (4, 5, 20, 21):
+                same = self.r[word >> 21 & 31] == self.r[word >> 16 & 31]
+                taken = same == (op in (4, 20))
+                if taken or op < 20:
+                    visits.add(i+1)
+                    self.execute(words[i+1])
+                i += 1 + (signed(word << 16 & 0xFFFFFFFF) >> 16) if taken else 2
+            elif op == 3 or word == 0x03E00008:
+                visits.add(i+1)
+                if op == 3:
+                    self.r[31] = 0x1510CE60 + (i+2)*4
+                self.execute(words[i+1])
+                if op == 3:
+                    self.call(0x10000000 | ((word & 0x3FFFFFF) << 2))
+                    i += 2
+                else:
+                    if self.r[16:24] != self.before[16:24] or self.r[28:] != self.before[28:]:
+                        raise AssertionError('saved register mismatch')
+                    return self.r[2], self.trace
+            else:
+                self.execute(word)
+                i += 1
+        raise AssertionError('scan did not terminate')
+
 
 class GameTextureResourceSetupTests(unittest.TestCase):
     run_host = curve.GameRandomCurveRecordTests.run_host
@@ -354,7 +456,9 @@ for(phase=0;phase<4;phase++) {
         self.assertNotRegex(self.bodies['func_1510CE60'],r'(?:address|extent)\s*=\s*0;')
         with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as source:
             rows = list(csv.DictReader(source))
-        self.assertFalse(any(row['function'] == 'func_1510CE60' for row in rows))
+        setup = [row for row in rows if row['function'] == 'func_1510CE60']
+        self.assertEqual(len(setup), 75)
+        self.assertEqual([int(row['offset'], 0) for row in setup if row['insert_after']], [0x1EC])
         patches = [row for row in rows if row['function'] == 'func_1510D0EC']
         self.assertEqual(len(patches), 76)
         for row in patches:
@@ -389,6 +493,30 @@ for(phase=0;phase<4;phase++) {
             retail = (self.root/'conker/conker.us.bin').read_bytes()[0x13A59C:0x13A824]
             self.assertEqual(struct.pack('>162I', *words), retail)
 
+    def compare_scans(self, raw, retail):
+        cases = [
+            [], [None], [0x01000000], [7 | 0x400000], [7 | 0x800000],
+            [3, 0x01000000, 7, 0x05000000, 0x06000000, 0xFF000000],
+            [9, 7, 8, 9, 0, 1, 7, 0x400007, 0x800007, 0xC00001],
+        ]
+        seen_raw, seen_retail = set(), set()
+        for resources in cases:
+            for only in (0, 1):
+                for output, allocation in ((0, 0), (0x18000, 0), (0x18000, 0x10000),
+                                           (0x20004, 0x10000)):
+                    for seed, extent in ((0x80000000, 0xFFFFFFF0), (0x81234568, 1234)):
+                        args = resources, only, output, seed, extent, allocation
+                        self.assertEqual(TextureScan(*args).run(raw, seen_raw),
+                                         TextureScan(*args).run(retail, seen_retail), args)
+        self.assertEqual(seen_raw, set(range(len(raw))))
+        self.assertEqual(seen_retail, set(range(len(retail))))
+        args = [7 | 0x400000], 0, 0x18000, 0, 0x300, 0x10000
+        for index in (95, 104):
+            changed = list(raw)
+            changed[index] ^= 1
+            self.assertNotEqual(TextureScan(*args).run(changed, set()),
+                                TextureScan(*args).run(retail, set()))
+
     def test_fresh_ido_complete_slots_and_exact_prefix_and_adjustment_leaves(self):
         compiler=self.root/'ido/ido5.3_recomp/cc'
         if not compiler.is_file() or any(shutil.which(n) is None for n in ('mips-linux-gnu-ld','mips-linux-gnu-objdump')):
@@ -417,7 +545,7 @@ for(phase=0;phase<4;phase++) {
         relocations=subprocess.run(['mips-linux-gnu-objdump','-r',str(obj)],check=True,capture_output=True,text=True).stdout
         offsets=[int(offset,16) for offset in re.findall(r'(?m)^([0-9a-f]+)\s+R_MIPS_26\s+func_1510D0EC\s*$',relocations)]
         self.assertEqual(len(offsets),1)
-        measured={'func_1510CE60':(152,163,0x430,159,'6ab58d90d8e1815a475fb86e64aa89b31da2a19f6f4e531c96dd158e6b98395c'),
+        measured={'func_1510CE60':(162,163,0x430,90,'586f5b371df96d5447d033c6c5ccd5c92cb98b31a1010242e57e06846c1ac3bd'),
                   'func_15168E54':(45,45,0x38,9,'958dcb84bbf375ebdd6c9170744538d8a59afb5385c31977ab50158843aca792')}
         rom=(self.root/'conker/conker.us.bin').read_bytes()
         for name,(body,size,frame,diffs,digest) in measured.items():
@@ -433,6 +561,21 @@ for(phase=0;phase<4;phase++) {
             self.assertEqual(words[count:],[0]*(len(words)-count))
             slot=words[:count]+[0]*(size-count)
             guarded = slot[:]
+            if name == 'func_1510CE60':
+                with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as source:
+                    patches = [row for row in csv.DictReader(source) if row['function'] == name]
+                guarded = words[:count]
+                for row in reversed(patches):
+                    self.assertEqual(row['filename'], 'generated_139FC0')
+                    index = int(row['offset'], 0) // 4
+                    self.assertEqual(guarded[index], int(row['expected'], 0))
+                    self.assertEqual(row['expected_relocations'], '-')
+                    self.assertEqual(row['replacement_relocations'], '-')
+                    self.assertEqual(row['omit'], 'false')
+                    guarded[index] = int(row['replacement'], 0)
+                    if row['insert_after']:
+                        self.assertEqual(row['insert_after_relocations'], '-')
+                        guarded.insert(index+1, int(row['insert_after'], 0))
             if name == 'func_15168E54':
                 with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as source:
                     patches = [row for row in csv.DictReader(source) if row['function'] == name]
@@ -453,8 +596,9 @@ for(phase=0;phase<4;phase++) {
             retail=struct.unpack_from('>'+str(size)+'I',rom,first)
             self.assertEqual(sum(a!=b for a,b in zip(slot,retail)),diffs)
             self.assertEqual(hashlib.sha256(struct.pack('>'+str(size)+'I',*slot)).hexdigest(),digest)
-            if name == 'func_15168E54':
-                self.assertEqual(guarded, list(retail))
+            self.assertEqual(guarded, list(retail))
+            if name == 'func_1510CE60':
+                self.compare_scans(words[:count], retail)
         for name,size in (('func_1510D374',36),('func_15168E34',8)):
             first=0x2D4B0+placed[name]-0x15000000
             self.assertEqual(struct.pack('>'+str(size)+'I',*production[name]),rom[first:first+size*4])
