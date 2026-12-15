@@ -1,0 +1,73 @@
+{
+  "build": "conker/build/game-next-function-1515f338-n418-private",
+  "functions": [
+    "func_1515F338",
+    "func_1515F5C4",
+    "func_1515F850"
+  ],
+  "roles": [
+    "qualify",
+    "links",
+    "guest",
+    "native"
+  ],
+  "task_files": {
+    "experiments/game_color_callbacks_1515f338_match.py": "dfbfcdf25cae6d8ecb3f57a641eb427999771779be9eddac6ff5a9608896b985",
+    "tests/game_color_callbacks_1515f338_match_qualify.py": "6d33ab73c1dbc36ea612417e1ac548fa0fac3bacd01c32038d3ef61c4d7f4ff8",
+    "tests/game_color_callbacks_1515f338_match_links.py": "f0003d2bef1d520fb22fb10273c69206abec4de5cad9ce83429c014c8faf710d",
+    "tests/game_color_callbacks_1515f338_match_native.py": "7168662a1f3530f5dea5d89dec1b1e2c3b4529bd55f80e753fcf50775e6f7c83",
+    "tests/game_color_callbacks_1515f338_match_guest.py": "5edfcdcf2baced4a867c464e0b7e1379fbd308edc262d5137434d868634bdae0",
+    "tests/game_color_callbacks_1515f338_match_images.py": "adec96f760d1fe801471a8315c1554725873b682a4a8f747a2d00f40c116fd13",
+    "tests/game_color_callbacks_1515f338_match_fingerprints_native.py": "708b7f2469f2eff7fc01f8b00a92ebc5850c02eab442b5244b5adb572057b913",
+    "tests/test_game_color_callbacks_1515f338_match.py": "33e2aa308a79be3305eb2145aafc6a205b5cdddf7e89aa44c635aabc837329b4"
+  },
+  "baseline_SHA256": "f6879e5d07acd1e5882ea0473f581e8288d3417c6543177706efb78a0300785b",
+  "compiler_context_inputs": {},
+  "originals": {
+    "original-1515F338.bin": "d28d275e43403a17222633480f9317c6560919c2c1d8981d322c4d877c8c553a",
+    "original-1515F5C4.bin": "c75e334a7ed9b13b3a3f31f08f0865e00e24fac3226c2203f87bddccea23e1cd",
+    "original-1515F850.bin": "ab03e9a4d53de3b7f9882cdbc1f1b5a55f7bfe0be63dfde43dc46ac99c12d3cf",
+    "map-v2.json": "302370798a722d1a3ebb9c9066e502ab0d363d3c834b191df55e14a8378441d1",
+    "selected-v7.c": "23b37355991b45a9f234dc8fbfef50911debec4e6eba34a750aab115a58e798d",
+    "recipe-v3.json": "f62cdd1013c19259939390ee656b17ee497d8d5f7ca8c4010f6d7380dafa85b9"
+  },
+  "qualified_receipts": {
+    "anchor-v1.json": "25d5d7615c46179af3f03908b86f2cd1bc582e8790e58736da37dc07bf491188",
+    "map-v2.json": "302370798a722d1a3ebb9c9066e502ab0d363d3c834b191df55e14a8378441d1",
+    "query-v1.json": "6398ea8bc4e788ff547df6594f3520f5f92ebde3f62edfdf7ad248be49c77797",
+    "qual-v9.json": "b2c57c3b367caf686f5b249a7d39e27eb2b9d351f400cab9906d3250407a983a",
+    "links-v10/result.json": "189f68e0387ff18582080ed5be1c013eff970296b69c6f8cc6e82704b7693ca4",
+    "coverage-v14.json": "46b86662329ae061a978adb9da856a3999b09a9e7f77a70c1d9f65744fb6f411",
+    "guest-v13.json": "a4b90df6baf5d8e5890f36fd8733e999db3ed93403f9a69b0ca0d0839ed7382d",
+    "sdk-v11/result.json": "3586128f2dfdf43dd6ee470505007df00424e4296dad5b669599bc5ca5d0f073",
+    "scope-v20.json": "f7c00129c93e32b0abcd93391137757f49e64347a847b72a6d0e9efb9d507560",
+    "stage-v21.json": "dbbfb493a9bfcd24fbc48771dcb889eb79a62753a6b8b6fe252eb8f3af1fd731",
+    "Make-v21.json": "5ba07292c6f8a5f464de3ce770aae994e736b81411d9dd5951a77e467f386a65",
+    "images-v22.json": "f17c495597c29e1a84685a86e506db919d518133a447c3d1a85907eca6dad88a",
+    "metadata-v22.json": "3646e78287994e266af806a7f474be9f7c7d075b268af8b8fbcc8c0ce04dcf20",
+    "private-image-v23.json": "3c1d41c739274e7235a2771ed58ad0ee7bcd326c437c03381a6eded097602ab4"
+  },
+  "source_SHA256": "23b37355991b45a9f234dc8fbfef50911debec4e6eba34a750aab115a58e798d",
+  "padded_SHA256": "a4bdb740982eda3816bf50697da14430d2f5fefe091f13ec6905ede15d0d830c",
+  "predicted_ELF_SHA256": "4db5b1153fcdf1044126c3ac9a4d4dda6e478b716ee689f6dae1c28c5d3ff4af",
+  "makefile": "conker/Makefile",
+  "previous_make_SHA256": "7b6112e82bb562ba2e53409d13ca4b9b0617604358f1c2d2bde6dfa333bb8ef5",
+  "selected_make_SHA256": "7b6112e82bb562ba2e53409d13ca4b9b0617604358f1c2d2bde6dfa333bb8ef5",
+  "selected": {
+    "conker/src/game/generated_18A8F0.c": "23b37355991b45a9f234dc8fbfef50911debec4e6eba34a750aab115a58e798d"
+  },
+  "raw_words": 526,
+  "slot_words": 526,
+  "frames": [
+    24,
+    24,
+    48
+  ],
+  "direct_words": 526,
+  "insertions": 0,
+  "scheduling_changes": 0,
+  "guard_rows": 0,
+  "alignment_words": 0,
+  "source_installed": false,
+  "new_matching_credit": 0
+}
