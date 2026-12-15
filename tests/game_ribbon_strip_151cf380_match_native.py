@@ -1,0 +1,157 @@
+"""Replay the production source directly and via the typed dispatcher on SDK32."""
+from tools.tests.game_ribbon_strip_151cf380_match_guest import *
+from tools.tests.test_game_projected_packet_draw import native_command
+import resource
+resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+N=O/'native-v17'
+H='#include <ultra64.h>\n#include "structs.h"\n'
+D=r'''
+#define OFF(s,f) __builtin_offsetof(s,f)
+typedef struct {
+    u8 pad[30]; u16 flags; u8 pad20[8]; s32 extra;
+    u8 pad2C[104]; RibbonPoint151CEC54 *samples; LinkedEffectPayload151CEAAC *state;
+} Owner;
+typedef char Layout[sizeof(RibbonPoint151CEC54)==40 && OFF(RibbonPoint151CEC54,value14)==20 &&
+    OFF(RibbonPoint151CEC54,offset)==24 && OFF(RibbonPoint151CEC54,normal)==32 &&
+    sizeof(Owner)==156 && OFF(Owner,samples)==148 && OFF(Owner,state)==152 &&
+    sizeof(LinkedEffectPayload151CEAAC)==40 && sizeof(Gfx)==8 && sizeof(Vtx)==16?1:-1];
+static void done(s32 n){__asm__ volatile("int $0x80"::"a"(1),"b"(n):"memory");__builtin_unreachable();}
+static void check(int ok){if(!ok)done(42);}
+static void equal(const void *vp,const u8 *p,unsigned size){
+    const u8 *q=vp;for(unsigned i=0;i<size;i++)check(q[i]==p[i]);
+}
+static void copy(void *vp,const u8 *p,unsigned size){
+    u8 *q=vp;for(unsigned i=0;i<size;i++)q[i]=p[i];
+}
+u8 *func_151CF380(u8 *,u8 *,s16);
+u8 *(*D_8008A2A4[19])(u8 *,u8 *,s16)={[15]=func_151CF380};
+u32 D_800D2C9C,D_800A4AC8[4];
+static Owner base;
+static RibbonPoint151CEC54 samples[9];
+static LinkedEffectPayload151CEAAC cfg;
+static s32 linked[118];
+static Gfx display[32];
+static Vtx vertices[28];
+static Gfx *out;
+static unsigned step,shape;
+static s16 camera;
+static u8 *flag;
+void func_1516972C(u8 *a){done(42);}
+static Gfx *emit(Gfx *dl,unsigned expected,u8 *sync){
+    check(dl==out && step++==expected);
+    if(sync){
+        if(expected==1)flag=sync;
+        check(sync==flag && *sync==(expected==1?1:expected-1));
+        ++*sync;
+    }
+    dl->words.w0=expected;dl->words.w1=0x12345678;
+    return ++out;
+}
+u8 *func_151462C8(u8 *dl,void *pos,u8 a,u8 *b,u8 c,s16 view,void *aux,u8 d,s32 extra){
+    check((Gfx *)dl==display && pos==(u8 *)&base+52 && !a && !b && !c && view==camera);
+    check(aux==(u8 *)&base+84 && d==2 && extra==(base.flags?base.extra:0));
+    return (u8 *)++out;
+}
+void func_151D5D60(void *a,s16 view,s32 size,Vtx **dst,u8 *z){
+    check(step++==0 && a==(u8 *)&base+132 && view==camera && size==((u8 *)&base)[37]*32+160 && !z);
+    *dst=vertices;
+}
+Gfx *func_15142C10(Gfx *dl,s32 r,s32 g,s32 b,s32 alpha,u8 *sync){
+    check(r==237 && g==210 && b==133 && alpha==200);
+    return emit(dl,1,sync);
+}
+Gfx *func_15142B7C(Gfx *dl,u32 p,u32 q){
+    check(p==0x200005 && q==0x1f0600);return emit(dl,2,0);
+}
+Gfx *func_1513F4E4(Gfx *dl,u8 k,u8 *sync){
+    check(k==84);
+    if(shape&2){D_800D2C9C=0x41;D_800A4AC8[2]=0x08340088;D_800A4AC8[3]=0xa0000200;}
+    return emit(dl,3,sync);
+}
+Gfx *func_15142FBC(Gfx *dl,u32 p,u32 q,u8 *sync){
+    check(p==(D_800D2C9C|0x82ca0) && q==(D_800A4AC8[2]|D_800A4AC8[3]));
+    return emit(dl,4,sync);
+}
+CALLER
+static void one(const unsigned *r,unsigned via){
+    u8 *a=(u8 *)&base;
+    unsigned cap=r[1],j=r[4],n=40*cap,sz=32*cap+160;
+    const u8 *in=stream+r[0],*want=in+156+n+sz;
+    copy(a,in,156);copy(samples,in+156,n);copy(vertices,in+156+n,sz);
+    shape=r[3];camera=(s16)r[2];cfg.owner=j?(u8 *)linked:0;
+    linked[117]=j==2?-1:0;
+    base.samples=samples;base.state=&cfg;step=0;out=display;
+    D_800D2C9C=0x00801012;D_800A4AC8[2]=0x12000100;D_800A4AC8[3]=0x40002201;
+    for(unsigned k=0;k<32;k++){display[k].words.w0=0xabcdef;display[k].words.w1=0xfacade;}
+    unsigned segments=((s8)a[44]>=2 && j!=1)?(unsigned)a[44]-1:0;
+    u8 *end=via?func_15147C4C((u8 *)display,a,camera):func_151CF380(a,(u8 *)display,camera);
+    check(step==(segments?5u:0u) && out==display+via+(segments?4:0));
+    check(end==(u8 *)(out+2*segments));
+    for(unsigned k=0;k<segments;k++){
+        check(out[2*k].words.w0==0x01004008 && out[2*k].words.w1==(u32)(vertices+2*k));
+        check(out[2*k+1].words.w0==0x06000204 && out[2*k+1].words.w1==0x00020604);
+    }
+    for(Gfx *p=(Gfx *)end;p<display+32;p++)check(p->words.w0==0xabcdef && p->words.w1==0xfacade);
+    check(base.samples==samples && base.state==&cfg);
+    equal(a,in,148);equal(samples,in+156,n);equal(vertices,want,sz);
+}
+__attribute__((force_align_arg_pointer)) void _start(void){
+    for(unsigned i=0;i<sizeof(rows)/sizeof(rows[0]);i++){
+        one(rows[i],0);one(rows[i],1);
+    }
+    done(0);
+}
+'''
+def swap(b,offsets):
+    out=bytearray(b)
+    for at,n in offsets:out[at:at+n]=b[at:at+n][::-1]
+    return out
+def main():
+    dest=O/'native-v16.json';assert not dest.exists();N.mkdir()
+    source=(O/'selected-v29.c').read_text();body=(O/'candidate-v11.c').read_text()
+    assert source.count(body.rstrip())==1 and json.loads((O/'qualification-v31.json').read_bytes())['passed']
+    types=''
+    for end in ('LinkedEffectPayload151CEAAC','PositionVector151D0F60','TrailXZ151D15D0','RibbonPoint151CEC54'):
+        k=source.index('} '+end+';')
+        types+=source[source.rindex('typedef struct {',0,k):k+len(end)+3]+'\n'
+    decls=''
+    buf=bytearray();rows=[]
+    for x in cases():
+        m=fixture(x);out=model(x)[0];sz=32*x[0]+160
+        rows.append((len(buf),x[0],view(x[3]),x[3],x[4]))
+        buf+=swap(data(m,A,156),[(30,2),(40,4)])
+        buf+=swap(data(m,T,40*x[0]),[(k,4)for k in range(0,40*x[0],4)])
+        buf+=data(m,V,sz)
+        buf+=swap(out[4][4:-4],[(k+j,2)for k in range(0,32*x[1],16)for j in (0,2,4,6)] if x[1]>=2 and x[4]!=1 else [])
+    tables='static const unsigned rows[][5]={\n'+''.join('{%d,%d,%d,%d,%d},\n'%r for r in rows)+'};\n'
+    tables+='static const u8 stream[]={\n'+''.join(','.join(str(j)for j in buf[i:i+64])+',\n'for i in range(0,len(buf),64))+'};\n'
+    caller=(B/'conker/src/game/generated_174BF0.c').read_text().split('u8 *func_15147C4C(',1)[1].split('\n}',1)[0]
+    driver=H+types+tables+D.replace('CALLER','u8 *func_15147C4C('+caller+'\n}\n')
+    (N/'driver.c').write_text(driver)
+    controls={'positive':None,'threshold':('0x2C) < 2','0x2C) < 3'),
+        'allocation':('* 32 + 160','* 32 + 144'),'color':('237, 210','236, 210'),
+        'global':('0x2CA0','0x2CA1'),'width':('current.x + offset.x','current.x - offset.x'),
+        'shift':('previous.z - nextOffset.z','previous.z + nextOffset.z'),
+        'ptr':('v - 4, 4, 0','v - 3, 4, 0'),
+        'winding':('1, 3, 2, 0','1, 2, 3, 0'),
+        'cursor':('return (u8 *)dl;', 'return commands;')}
+    from concurrent.futures import ThreadPoolExecutor
+    def run(pair):
+        name,change=pair;results=[]
+        f=N/(name+'.c')
+        if change:assert body.count(change[0])==1
+        f.write_text(H+types+decls+(body.replace(*change)if change else body))
+        for opt in ('-O0','-O2','-O3'):
+            flags=native_command(opt)+['-fstrict-aliasing','-Werror=lto-type-mismatch','-fno-builtin']+(['-flto']if opt!='-O0'else[])
+            exe=N/(name+opt+'.exe')
+            q=subprocess.run(flags+[str(f),str(N/'driver.c'),'-o',str(exe)],cwd=R,capture_output=True,text=True)
+            exe.with_suffix('.log').write_text(q.stdout+q.stderr)
+            assert not q.returncode and not(q.stdout or q.stderr),(name,opt,q.stderr[:950])
+            q=subprocess.run([str(exe)],capture_output=True,timeout=10)
+            assert q.returncode==(42 if change else 0),(name,opt,q.returncode)
+            results.append([name,opt,q.returncode])
+        return results
+    with ThreadPoolExecutor(max_workers=3) as pool:results=[row for group in pool.map(run,controls.items()) for row in group]
+    report=dict(passed=True,vectors=len(rows),positive_entries=len(rows)*6,actual_C_callers=1,actual_C_helpers=0,modeled_helpers=5,through_caller=len(rows)*3,effective_C_controls=len(results)-3,strict_aliasing=True,UBSan_trap=True,SDK32=True,profiles=results,source_installed=False,new_matching_credit=0)
+    dest.write_text(json.dumps(report,indent=2)+'\n');print(report)
+if __name__=='__main__':main()
