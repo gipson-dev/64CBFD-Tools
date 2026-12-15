@@ -307,16 +307,16 @@ class OrientationQueryTests(unittest.TestCase):
         self.assertEqual([i for i in range(441) if BASE + i * 4 not in seen], [72, 330])
 
     def test_original_call_windows(self):
-        for pc, stop, committed in ((0x15036E78, 0x15036EB4, True), (0x1503A98C, 0x1503A9D0, False)):
+        for pc, stop, phase_caller in ((0x15036E78, 0x15036EB4, True), (0x1503A98C, 0x1503A9D0, False)):
             size = stop - pc
             pos = pc - 0x15000000 + 0x2D4B0
             window = self.rom[pos : pos + size]
             off = elf_slot_offset(self.image, pc, size)
-            self.assertEqual(window == self.image[off : off + size], committed)
+            self.assertEqual(window, self.image[off : off + size])
             code = struct.unpack(">%dI" % (size // 4), window)
             for seed in range(64):
                 c, initial = init(seed)
-                source, basis, preferred = (12, 0, 255) if committed else (5, 5, 19)
+                source, basis, preferred = (12, 0, 255) if phase_caller else (5, 5, 19)
                 m = Check.__new__(Check)
                 linked = dict(zip(range(BASE, BASE + 1764, 4), self.retail))
                 linked[stop] = 0

@@ -146,6 +146,8 @@ static int compare(void) {int i;if(error || count!=wanted) return 1;for(i=0;i<co
         body = re.search(r'void func_1502BD84\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
         expected = screen.BASELINE.replace('func_1502FBE8(actor)', 'func_1502FBE8((u8 *)actor)').replace(
             'func_1502EAFC(actor)', 'func_1502EAFC((u8 *)actor)')
+        expected = expected.replace('func_1503A830(actor)', 'func_1503A830((u8 *)actor)')
+        self.assertIn('void func_1503A830(u8 *);', source)
         self.assertEqual(body, expected)
         self.assertIn(screen.DECLARATIONS.split('extern u8', 1)[0].strip(), source)
         self.assertIn('void func_1503DF48(s32);', source)
@@ -157,8 +159,14 @@ static int compare(void) {int i;if(error || count!=wanted) return 1;for(i=0;i<co
         caller = functions['func_1502BEE4']
         self.assertEqual(len(caller), 176)
         from tools.experiments import game_actor_update_pass_candidates as caller_screen
-        _, recovered_caller = caller_screen.compile_candidate(self.root, self.output, 'recovered-caller', caller_screen.SELECTED)
-        self.assertEqual(caller, recovered_caller)
+        record, recovered_caller = caller_screen.compile_candidate(self.root, self.output, 'recovered-caller', caller_screen.SELECTED)
+        # The legacy standalone experiment predates the guarded caller recovery.
+        # Check that profile independently and compare the linked caller to ROM.
+        self.assertEqual((record['body_words'], record['frame'], record['real_differences']),
+                         (175, 0x88, 109))
+        rom = (self.root / 'conker/conker.us.bin').read_bytes()
+        self.assertEqual(caller, list(struct.unpack_from('>176I', rom, 0x59394)))
+        self.assertEqual(sum(a != b for a, b in zip(caller, recovered_caller)), 109)
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as file:
             self.assertFalse(any(r['function'] == 'func_1502BD84' for r in csv.DictReader(file)))
 
