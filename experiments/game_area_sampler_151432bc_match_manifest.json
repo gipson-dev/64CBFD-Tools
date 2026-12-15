@@ -1,0 +1,70 @@
+{
+  "build": "conker/build/game-next-function-151432bc-n416-private",
+  "function": "func_151432BC",
+  "roles": [
+    "padding",
+    "proof",
+    "links",
+    "guest",
+    "native",
+    "windows",
+    "callers"
+  ],
+  "task_files": {
+    "experiments/game_area_sampler_151432bc_match.py": "2d5c76b3db454c9f87d716ef830d855de07948923e718b85720d27a4f05bed58",
+    "tests/game_area_sampler_151432bc_match_padding.py": "29d04209795c0ebf08f3feaea3621c520c4a9b9810477e75c2e0dcb929495ebc",
+    "tests/game_area_sampler_151432bc_match_proof.py": "bab315e9c96f1ab7b9ab52f06a5809fe06b01a56eb4588fd0a539c4290feb606",
+    "tests/game_area_sampler_151432bc_match_links.py": "4837d84890a5a4760b45e9abad66a20787e3caa440f259b54893468fa389f122",
+    "tests/game_area_sampler_151432bc_match_guest.py": "a9e1d0261299587f70765b137e86a539a152cedd4826d1b88a7c4d4a9b6e2dfa",
+    "tests/game_area_sampler_151432bc_match_native.py": "0dfb59218752523fbeb98a704644e2debaf0356bef51d5b2cfeb5adf83061d1a",
+    "tests/game_area_sampler_151432bc_match_windows.py": "57d3e3d16b509cf4203280822fd52a5cc3557491b5041efac30125aefa4174b9",
+    "tests/game_area_sampler_151432bc_match_callers.py": "a307db9995503aacfc1f74f0e28f9601529d6a7a34f53cb63b640622398e7606",
+    "tests/game_area_sampler_151432bc_match_images.py": "c01a5f4047057cc2cee44163a35990ec0ca6373dcafe4f5d9b499a19beddfa6b",
+    "tests/game_area_sampler_151432bc_match_fingerprints_native.py": "869e6d6f9ef4d9b1738c1ec63ae10eb47d17252d883cb3b97c8d862e0ac9e095",
+    "tests/test_game_area_sampler_151432bc_match.py": "ec296bd06e0bd1a35cf9560a5eaf604fd9a02822932148b8ce32d343d6844ed7"
+  },
+  "baseline_SHA256": "3317f50fc23a6ceed59626b627a7aeb41b0b221028e04f88108c4f195b453644",
+  "compiler_context_inputs": {},
+  "originals": {
+    "original-target.bin": "9b8506317ca9b1becb6125c009c222ff23d177d89a9d7519b2b01d0eaeadb175",
+    "map-v2.json": "73518a6b18a281febd597da44b9ee7dca2d6a7f8b23bed160a7e5165051848ad"
+  },
+  "qualified_receipts": {
+    "anchor-v1.json": "fdda43bf8c47ac9199fff6edb940326864dab9237bfcc61c6a8cccc682d32eca",
+    "map-v2.json": "73518a6b18a281febd597da44b9ee7dca2d6a7f8b23bed160a7e5165051848ad",
+    "pad-v12/result.json": "b6fbc07729515a4300712903719565aef2c3159b90f45a529c205198ffec98a1",
+    "proof-v13c/result.json": "601641fc5bd9dbacd7f7e6ac7894c811e1a31643c469d24b1c74a64b5fd270b0",
+    "rebase-v14c/result.json": "cf73f4412490a87f02c1fda3ce81661ef5fb28b49369fe8e70f945776bda4969",
+    "guest-v16c.json": "be2118cbfb07fce9cd5cdab8ac52c0d54711b88661b8925cd36b8541f128cc8e",
+    "native-v17/result.json": "7a868bff6df5a4bea2a166cf10196a4a02d79abc19d6ccb1e1112241ee61d63a",
+    "calls-v19b.json": "83cdd97cd5d783d8dc0b3c54d3991b325485237e68fda1b270542209e3191d06",
+    "scope-v20.json": "d242ab7c2856d0160ee8fa8b23ca8601745d253e9b700c53738b6149f9c09f0f",
+    "stage-v21.json": "dbbfb493a9bfcd24fbc48771dcb889eb79a62753a6b8b6fe252eb8f3af1fd731",
+    "Make-v21.json": "a9132fe9a7debcdadd928dabedebebfbd912de16a67de98dab37b76c62185eb7",
+    "images-v22.json": "3b7d9493f878ed63870c880049d26a2d7e5478c018dc9737d3e0727b6d77191d",
+    "private-image-v23.json": "b87f00ae54abff97db91850e57152f8b35e44451429b145463fd9e22bdec79d6",
+    "resume-v24.json": "a1f31b8ce35f68d4ed5b4ff4e003f86d3d3d5b9d04166f83bfa328e66abe425d"
+  },
+  "source_SHA256": "de3e4bc569a113f1a9515da7bb0a7b18f3416a23cefb0c0200d279e287f0e98d",
+  "padded_SHA256": "d85b05081b1be09e0f285371f00b457a3b8426a41be5fb3c04da7270481af205",
+  "predicted_ELF_SHA256": "729a43ef87e8269122be8f72f6f62c1378d04c6da43791de8ffa48966dd5e12d",
+  "makefile": "conker/Makefile",
+  "previous_make_SHA256": "7b6112e82bb562ba2e53409d13ca4b9b0617604358f1c2d2bde6dfa333bb8ef5",
+  "selected_make_SHA256": "7b6112e82bb562ba2e53409d13ca4b9b0617604358f1c2d2bde6dfa333bb8ef5",
+  "selected": {
+    "conker/retail_word_patches.us.csv": "f9eb8076757d3a19b4bd4ee10fe88b0962a1096041cd2d413cab74d4761a9a0c",
+    "conker/src/game_16EE20.c": "de3e4bc569a113f1a9515da7bb0a7b18f3416a23cefb0c0200d279e287f0e98d",
+    "conker/Makefile": "7b6112e82bb562ba2e53409d13ca4b9b0617604358f1c2d2bde6dfa333bb8ef5"
+  },
+  "raw_words": 252,
+  "slot_words": 254,
+  "frame": 80,
+  "direct_words": 144,
+  "aligned_words": 239,
+  "insertions": 2,
+  "word_replacements": 13,
+  "guard_rows": 13,
+  "alignment_words": 0,
+  "source_installed": false,
+  "new_matching_credit": 0
+}
