@@ -1,5 +1,6 @@
-"""Full light-selector candidate, including explicit non-adoption controls."""
+"""Retail light selector, raw production C and three historical compiler controls."""
 
+import csv
 import hashlib
 import itertools
 import json
@@ -15,6 +16,9 @@ from pathlib import Path
 import yaml
 
 from tools import match_progress
+from tools.experiments.game_actor_state_tick_integration import symbol_rows
+from tools.experiments.game_paired_ground_constructor_match import payload
+from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.pad_generated_object import parse_object
 from tools.tests.test_game_dual_matrix_emitter import sdk_macro
 from tools.tests.test_game_random_curve_record import START
@@ -219,7 +223,32 @@ class GameLightSelectorCandidateTests(unittest.TestCase):
                 'frame': (-words[0]) & 65535,
                 'compiler_diagnostics': diagnostics,
                 'instruction_sha256': hashlib.sha256(struct.pack('>' + str(len(words)) + 'I', *words)).hexdigest()}
-        cls.coverage = {profile: set() for profile in (*PROFILES, 'retail')}
+        cls.owner = cls.project / 'src/game/generated_18A8F0.c'
+        cls.compiled['owner'] = cls.compile_owner()
+        cls.pairs['owner'] = 0
+        cls.coverage = {profile: set() for profile in (*cls.compiled, 'retail')}
+
+    @classmethod
+    def compile_owner(cls):
+        # Rebuild the normal-unroll selector before the padder applies any guards.
+        # Keep IDO input and output names relative even in a checkout with spaces.
+        with tempfile.TemporaryDirectory(dir=cls.project / 'build') as work:
+            source = Path(work).relative_to(cls.project) / 'owner.c'
+            obj = source.with_suffix('.o')
+            with (cls.project / source).open('wb') as out:
+                subprocess.run(['python3', '../tools/asm-processor/asm_processor.py', '-O2', '-g3',
+                                cls.owner.relative_to(cls.project)], stdout=out, cwd=cls.project, check=True)
+            subprocess.run(['../ido/ido5.3_recomp/cc', '-c', '-32', '-G', '0',
+                '-Xfullwarn', '-Xcpluscomm', '-signed', '-nostdinc', '-non_shared', '-Wab,-r4300_mul',
+                '-D_LANGUAGE_C', '-D_FINALROM', '-DF3DEX_GBI_2', '-D_MIPS_SZLONG=32',
+                '-woff', '649,838', '-I', '.', '-I', 'include', '-I', 'include/2.0L',
+                '-I', 'include/2.0L/PR', '-I', 'include/libc', '-I', 'src/libultra/os',
+                '-I', 'src/libultra/audio', '-I', 'src/libultra/io', '-O2', '-g3',
+                '-mips2', '-o32', '-o', obj, source], cwd=cls.project, check=True)
+            body, cls.refs = payload(cls.project / obj, 'func_1515D914')
+        elf = (cls.project / 'build/conker.us.elf').read_bytes()
+        symbols = {name: row[1] for _, name, row, _ in symbol_rows(elf) if name}
+        return list(bound_blob(body, cls.refs, symbols))
 
     def tearDown(self):
         if self._outcome.success:
@@ -235,15 +264,16 @@ class GameLightSelectorCandidateTests(unittest.TestCase):
                    'candidate_source_sha256': cls.source_hash, 'candidate_source_unchanged': unchanged,
                    'complete_module_corpus': (unchanged and cls.completed == set(
                        unittest.defaultTestLoader.getTestCaseNames(cls))
-                       and cls.pairs == {profile: 17410 for profile in PROFILES}
-                       and cls.native_cases == 192 and cls.initial_distance_pairs == 168
-                       and cls.caller_frame_pairs == 12),
+                       and cls.pairs == {profile: 17410 for profile in cls.compiled}
+                       and cls.native_cases == 384 and cls.initial_distance_pairs == 168
+                       and cls.caller_frame_pairs == 16),
                    'coverage': {profile: {'visited_words': len(addresses),
                        'unvisited_body_addresses': [hex(ENTRY + index * 4) for index in range(
-                           601 if profile == 'retail' else cls.measurements[profile]['body_bytes'] // 4)
+                           601 if profile in ('retail', 'owner') else cls.measurements[profile]['body_bytes'] // 4)
                            if ENTRY + index * 4 not in addresses]}
                        for profile, addresses in cls.coverage.items()},
-                   'adopted': False,
+                   'experimental_source_adopted': False,
+                   'owner_source_sha256': hashlib.sha256(cls.owner.read_bytes()).hexdigest(),
                    'qualification': 'finite light products, connected caller frame and shifted-frame rejection control'}
         (cls.output / 'qualification.json').write_text(json.dumps(receipt, indent=2) + '\n')
         print('light selector candidate:', cls.measurements, 'pairs:', cls.pairs)
@@ -563,6 +593,17 @@ int run(void) {
     return 0;
 }
 ''' + START
+        owner = self.owner.read_text()
+        begin = owner.index('#if defined(__sgi)\n#define LIGHT_VIEW_BIT')
+        end = owner.index('#undef LIGHT_SQUARED_DELTA', begin) + len('#undef LIGHT_SQUARED_DELTA')
+        production = fixture.replace(body, owner[begin:end]).replace(
+            'void func_1515EC78(u8 *node,', 'struct PacketLight1515EC78;\n'
+            'void func_1515EC78(struct PacketLight1515EC78 *node,')
+        for label, code in [('experiment', fixture), ('owner', production)]:
+            with self.subTest(source=label):
+                self.run_native(code)
+
+    def run_native(self, fixture):
         source = self.path / 'native.c'
         binary = self.path / 'native'
         source.write_text(fixture)
@@ -612,14 +653,28 @@ int run(void) {
             self.assertEqual(self.retail[index - 2] >> 16, 0x1000)
             self.assertNotEqual(address - 4 + (self.retail[index - 2] & 65535) * 4, address)
 
-    def test_production_owner_is_not_replaced(self):
-        source = (self.project / 'src/game/generated_18A8F0.c').read_text()
-        self.assertIn('s32 func_1515D914() {\n    return 0;\n}', source)
-        words = self.production['func_1515D914']
-        self.assertEqual(len(words), 601)
-        self.assertEqual(words[:3], [0x00001025, 0x03E00008, 0])
-        self.assertIn('s32 distance;', self.source.read_text())
-        self.assertNotIn('s32 distance =', self.source.read_text())
+    def test_production_owner_and_guarded_words(self):
+        self.assertEqual(self.production['func_1515D914'], self.retail)
+        raw = self.compiled['owner']
+        self.assertEqual(len(raw), 601)
+        self.assertEqual((-raw[0]) & 65535, 312)
+        self.assertEqual(len(self.refs), 15)
+        self.assertEqual(hashlib.sha256(struct.pack('>601I', *raw)).hexdigest(),
+                         'ba0d8512e7cd16930efb2c860e294cbbe29919d94b2096e292ee0216fb16dacb')
+        changes = {4 * i: (a, b) for i, (a, b) in enumerate(zip(raw, self.retail)) if a != b}
+        self.assertEqual(len(changes), 85)
+        self.assertFalse(changes.keys() & self.refs.keys())
+        with (self.project / 'retail_word_patches.us.csv').open(newline='') as ledger:
+            rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1515D914']
+        self.assertEqual(len(rows), len(changes))
+        self.assertEqual({int(r['offset'], 0): (int(r['expected'], 0), int(r['replacement'], 0))
+                          for r in rows}, changes)
+        for row in rows:
+            self.assertEqual((row['filename'], row['expected_relocations'], row['replacement_relocations'],
+                              row['insert_after'], row['omit']), ('generated_18A8F0', '-', '-', '', 'false'))
+        for source in (self.source, self.owner):
+            self.assertIn('s32 distance;', source.read_text())
+            self.assertNotIn('s32 distance =', source.read_text())
 
 
 if __name__ == '__main__':
