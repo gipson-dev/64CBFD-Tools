@@ -223,11 +223,10 @@ static s32 emit(int type, int p, int f, int c, int t, int v, const s16 *const *p
     if (e[0]!=type || e[1]!=p || e[2]!=f || e[3]!=c || e[4]!=t) error = 6;
     return ++calls;
 }
-s32 func_1517B89C(s32 first, s32 last) {
+void func_1517B89C(s32 first, s32 last) {
     if (step++ != 18 || first || last != calls-1 || D_8008CEB4 || D_800DDD20 != calls) error = 7;
     for (int i=0; i<616; i++)
         if (((u8 *)buffer)[i] != ((i%14 == 11 && i < calls*14) ? 0 : 165)) error = 8;
-    return 0;
 }
 s32 func_151EF610(void) {
     if (step != 19) error = 9;
