@@ -197,7 +197,7 @@ class GroundTests(unittest.TestCase):
 
     def test_native(self):
         source = (C/'src/game/translation_units/111670_ground_scatter.c').read_text()
-        source = source[:source.index('/* Try terrain')] + source[source.index('typedef struct {'):]
+        source = source[:source.index('/* Try terrain')] + source[source.index('typedef struct {'):source.index('typedef struct {\n    u16 sprite;')]
         source += """
 typedef char GroundABI[__builtin_types_compatible_p(__typeof__(func_150E4928), void(u8 *)) ? 1 : -1];
 typedef char HitSize[sizeof(GroundHit111670)==16 ? 1 : -1];
