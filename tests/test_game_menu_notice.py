@@ -202,7 +202,7 @@ Gfx D_80090028;
 static u8 *lines[143];
 u8 **D_800E0BD8 = lines;
 void func_1504332C(u8, u8, u8, u8);
-void func_15042D94(s32, s32, u8, s32, ...);
+void func_15042D94(s32, s32, u8, u8 *, ...);
 """ + self.fragment + """
 HudPanelImage151EC3E8 D_80090060;
 u8 D_89C, D_85D, D_800917EC[12], D_800917F8[12];
@@ -245,8 +245,8 @@ void func_1504332C(u8 r, u8 g, u8 b, u8 a) {
     u32 args[] = {0x1504332C, r, g, b, a};
     record(args, 5);
 }
-void func_15042D94(s32 x, s32 y, u8 style, s32 line, ...) {
-    u32 args[] = {0x15042D94, x, y, style, line-0x400000};
+void func_15042D94(s32 x, s32 y, u8 style, u8 *line, ...) {
+    u32 args[] = {0x15042D94, x, y, style, (u32)line-0x400000};
     record(args, 5);
 }
 Gfx *func_151ED430(Gfx *p, u8 *img, s32 x, s32 y, s32 w, s32 h, f32 scale, s32 flags) {
