@@ -220,7 +220,7 @@ class ParticleTests(unittest.TestCase):
 
     def test_native(self):
         owner = (C/'src/game/translation_units/111670_ground_scatter.c').read_text()
-        body = owner[owner.index('/* Secondary ground particles'):]
+        body = owner[owner.index('/* Secondary ground particles'):owner.index('/* Ground follow-up')]
         vertices = owner[:owner.index('} GroundVertex111670;')].rsplit('typedef struct {', 1)[1]
         source = """#include <ultra64.h>
 s32 func_151EF610(void);
