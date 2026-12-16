@@ -162,7 +162,14 @@ class NoticeTests(unittest.TestCase):
         cls.rom = (C/'conker.us.bin').read_bytes()
         src = (C/'src/game/generated_215960.c').read_text()
         start = src.index('Gfx *func_151EBB50(Gfx *commands)')
-        cls.fragment = src[src.rindex('typedef struct {', 0, start):src.index('\n}', start)+2]
+        # The pause overlay shares this descriptor but owns a separate callback.
+        descriptor = src.index('} HudPanelImage151EC3E8;')
+        decl = src.rindex('typedef struct {', 0, descriptor)
+        end = src.index(';', src.index('extern HudPanelImage151EC3E8 D_80090060;')) + 1
+        grid = src.index('Gfx *func_151ED430(Gfx *,')
+        notice = src.index('extern u8 D_89C, D_85D;')
+        cls.fragment = (src[decl:end] + '\n' + src[grid:src.index(';', grid)+1] + '\n' +
+                        src[notice:src.index('\n}', start)+2])
 
     def test_linked_notice(self):
         elf = (C/'build/conker.us.elf').read_bytes()
