@@ -164,7 +164,7 @@ class EmitterTests(unittest.TestCase):
     def test_native(self):
         owner = (C/'src/game/translation_units/111670_ground_scatter.c').read_text()
         start = owner.index('typedef struct {\n    u16 sprite;')
-        source = '#include <ultra64.h>\ns32 func_151EF610(void);\n'+owner[start:]
+        source = '#include <ultra64.h>\ns32 func_151EF610(void);\n'+owner[start:owner.index('/* Secondary ground particles', start)]
         styles = [struct.unpack_from('>HH4B', self.table, i*8) for i in range(20)]
         source += '\nGroundStyle111670 D_800A1070[] = {' + ','.join(
             '{'+','.join(map(str, row))+'}' for row in styles) + '};\n'
