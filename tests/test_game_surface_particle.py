@@ -1,6 +1,7 @@
 """Exercise the surface particle through the retail caller, allocator wrapper and copies."""
 
 from pathlib import Path
+from itertools import product
 import tempfile, struct, unittest
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 from tools.tests import test_game_random_dispatch as native
@@ -313,6 +314,12 @@ static void *memcpy(void *dst, const void *src, unsigned n) {
                 if line.endswith("} GroundEffectPosition1BF090;")
             )
             + "\n"
+            + next(
+                line
+                for line in src.splitlines()
+                if line.endswith("} SurfaceTriangle1519203C;")
+            )
+            + "\ns32 func_150ADA20(void);\nf32 func_150ADA68(void);\n"
             + src[
                 src.index("typedef struct {\n    u32 type, field04;") : src.index(
                     "s32 func_15192308"
@@ -360,7 +367,7 @@ void *func_15130374(void *p, u8 kind, s32 size, u8 slot, s32 context) {
                     check(self.rom, self.body, v, success, alignment)
 
     def test_caller_window(self):
-        # The caller is still unmatched. Exercise its retail argument setup only.
+        # Isolate the argument setup from the surrounding dispatch loop.
         for v in range(12):
             for success in (True, False):
                 check(self.rom, self.body, v, success, 0, True)
@@ -388,6 +395,281 @@ void *func_15130374(void *p, u8 kind, s32 size, u8 slot, s32 context) {
             data.rateY!=variant%6+5 || data.sizeX!=(0.125f+0.2f)*-2 ||
             data.sizeY!=(-0.1875f+0.2f)*-2 || data.value10!=0.75f || data.variant!=variant) return 4;
         for (int i=0;i<9;i++) if (data.triangle.vertices[i]!=input.triangle.vertices[i]) return 5;
+    }
+""",
+        )
+
+
+EMITTER = 0x15191D54
+A, OWNER, MAT = 0x30000, 0x40000, 0x50000
+D = A + 40
+FR, R, T, CL, H, SPAWN = (
+    0x150ADA68,
+    0x150ADA20,
+    0x15143134,
+    0x1514672C,
+    0x15046F84,
+    0x1519203C,
+)
+X, V = STACK - 20, STACK - 36
+
+
+class Emitter(FactoryOracle):
+    def record_call(self, t):
+        args = tuple(self.arguments({FR: 0, R: 0, T: 3, CL: 1, H: 4, SPAWN: 13}[t]))
+        self.calls.append((t, args))
+        if t == SPAWN:
+            assert pack(self.memory, X, 12) == struct.pack(">fff", 2, 3, -4) and pack(
+                self.memory, V, 12
+            ) == bytes(12)
+            self.units.append(pack(self.memory, D + 24, 4))
+
+    def hook(self, t):
+        for i in (*range(1, 16), 24, 25):
+            self.r[i] = 0xDC000000 + i
+        self.f[:20] = [0xDD000000 + i for i in range(20)]
+        if t == FR:
+            self.f[0] = bits(self.floats.pop(0))
+        elif t == R:
+            self.r[2] = self.ints.pop(0)
+        elif t == T:
+            for j, num in enumerate([2, 3, -4]):
+                put(self.memory, X + j * 4, bits(num))
+        elif t == CL:
+            self.r[2] = self.valid
+        elif t == H:
+            put(self.memory, D + 36, bits(17))
+            self.r[2] = self.hit
+        elif t == SPAWN:
+            self.r[2] = 0
+        else:
+            raise ValueError(t)
+
+
+def check_emitter(rom, b, owner, transform, tick, branch):
+    mem = {STACK + i: (i * 17 + 0xC2) & 255 for i in range(-640, 256)}
+    mem.update({A + i: 0x57 for i in range(168)})
+    mem.update({OWNER + i: 0x84 for i in range(480)})
+    for i in range(12):
+        mem[0x800A80E8 + i] = rom[0x24CBA8 + i]
+    val = [0, 0.5, 1.0, 2.75][tick]
+    prob = [0, 0.25, 0.75, 0.75, 0.75][branch]
+    for a, n in [(A + 14, 1234), (D + 0x50, 0xFFF7), (D + 0x52, 4)]:
+        put(mem, a, n, 2)
+    for a, n in [
+        (A + 12, 213),
+        (A + 1, 131),
+        (OWNER + 59, 77),
+        (D + 4, 77 if owner == 2 else 78),
+        (D + 0x54, 144),
+        (D + 0x55, 3),
+        (D + 0x64, 8),
+    ]:
+        mem[a] = n
+    for a, n in [
+        (D, OWNER),
+        (OWNER, int(owner != 0)),
+        (OWNER + 468, MAT if transform else 0),
+        (D + 20, 64),
+    ]:
+        put(mem, a, n)
+    for a, n in [
+        (0x800BE9A4, 0.5),
+        (D + 24, val),
+        (D + 28, 0.5),
+        (D + 32, 1),
+        (D + 72, 2),
+        (D + 76, 4),
+        (D + 88, -3),
+        (D + 92, 2),
+        (D + 96, prob),
+    ]:
+        put(mem, a, bits(n))
+    expected = dict(mem)
+    m = Emitter(b, mem, entry=EMITTER, arguments=(A,))
+    m.units = []
+    m.valid = int(branch > 1)
+    m.hit = int(branch > 2)
+    m.ints = [0xFFFFFFFF, 6] * 3
+    m.floats = [0.5] + [0.25, 0.5, 0.75] * 3
+    calls = []
+    units = []
+    if owner != 2:
+        put(expected, A + 14, 0xFFFF, 2)
+    else:
+        calls.append((FR, ()))
+        val += 0.5
+        if val > 1 and transform:
+            calls.append((T, (D + 8, X, MAT + 64)))
+            height = pack(mem, 0x800A80F0, 4)
+            if prob > 0:
+                calls.append((CL, (X,)))
+                height = pack(mem, 0x800A80E8, 4)
+                if m.valid:
+                    height = pack(mem, 0x800A80EC, 4)
+                    calls.append((H, (X, 0, int.from_bytes(height, "big"), D + 36)))
+                    put(expected, D + 36, bits(17))
+                    if m.hit:
+                        height = struct.pack(">f", 17)
+        while val > 1:
+            if transform:
+                units.append(struct.pack(">f", val))
+                calls.extend([(FR, ()), (FR, ()), (R, ()), (R, ()), (FR, ())])
+                calls.append(
+                    (
+                        SPAWN,
+                        (
+                            X,
+                            V,
+                            bits(4),
+                            0xFFFFFFF7,
+                            146,
+                            255,
+                            bits(-1.5),
+                            int(prob > 0.25),
+                            int.from_bytes(height, "big"),
+                            D + 40,
+                            8,
+                            213,
+                            131,
+                        ),
+                    )
+                )
+            val -= 1
+        put(expected, D + 24, bits(val))
+    m.run()
+    assert m.calls == calls, (m.calls, calls)
+    assert m.units == units
+    assert public(m.memory) == public(expected)
+    assert m.r[29] == STACK
+    return m
+
+
+class GroundEmitterTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[2] / "conker"
+        cls.rom = rom = (root / "conker.us.bin").read_bytes()
+        elf = (root / "build/conker.us.elf").read_bytes()
+        for addr, offset, size in [
+            (EMITTER, 0x1BF204, 744),
+            (0x15149264, 0x176714, 180),
+            (0x8008A55C, 0x22F01C, 4),
+            (0x800A80E8, 0x24CBA8, 12),
+        ]:
+            start = elf_slot_offset(elf, addr, size)
+            if elf[start : start + size] != rom[offset : offset + size]:
+                raise AssertionError(hex(addr))
+        cls.source = (root / "src/game/generated_1BF090.c").read_text()
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.directory.cleanup)
+        cls.path = Path(cls.directory.name)
+
+    def test_ground_effect(self):
+        self.assertEqual(struct.unpack_from(">I", self.rom, 0x22F01C)[0], EMITTER)
+        for args in product(range(3), range(2), range(4), range(5)):
+            check_emitter(self.rom, words(self.rom, EMITTER, 186), *args)
+
+    def test_host_draw_order(self):
+        src = self.source
+        self.fixture = (
+            r"""
+typedef unsigned char u8;
+typedef signed char s8;
+typedef short s16;
+typedef unsigned short u16;
+typedef unsigned int u32;
+typedef int s32;
+typedef float f32;
+typedef struct { u8 pad[14]; s16 unkE; } struct260;
+typedef struct { f32 x,y,z; } struct17;
+#define NULL ((void *)0)
+"""
+            + src[
+                src.index("typedef struct { f32 x, y, z;") : src.index(
+                    "void func_1504715C"
+                )
+            ]
+            + src[
+                src.index(
+                    "typedef struct { s16 vertices[9]; } SurfaceTriangle1519203C;"
+                ) : src.index("typedef struct {\n    u32 type, field04;")
+            ]
+            + r"""
+f32 D_800A80E8=-10, D_800A80EC=-20, D_800A80F0=-30, D_800BE9A4=0.5f;
+struct {struct260 e; u8 pad[24]; OwnerGroundEffect1BF090 s;} record;
+struct {s32 active; u8 pad[464]; u8 *matrix;} actor;
+static u8 matrices[128];
+static int valid, hit, error, trace, emitted, transformed, clipped, queried;
+static f32 expectedHeight;
+f32 func_150ADA68(void){
+    int i=trace++;
+    if(!i)return 0.5f;
+    switch((i-1)%5){
+        case 0:return 0.25f;
+        case 1:return 0.5f;
+        case 4:return 0.75f;
+        default:error=1;return 0;
+    }
+}
+s32 func_150ADA20(void){
+    int i=(trace++-1)%5;
+    if(i==2)return -1;
+    if(i==3)return 6;
+    error=2;
+    return 0;
+}
+void func_15143134(f32 *p,f32 *q,u8 *m) {
+    if (p!=&record.s.position.x || m!=matrices+64 || trace!=1) error=3;
+    q[0]=2;q[1]=3;q[2]=-4;transformed++;
+}
+s32 func_1514672C(struct17 *p) {
+    if (!transformed || p->x!=2 || p->z!=-4) error=4;
+    clipped++;return valid;
+}
+s32 func_15046F84(f32 *p, u16 a, f32 b, HeightResult71820 *result) {
+    if(!clipped || !valid || p[1]!=3 || a || b!=-20 || result!=&record.s.surface)error=5;
+    queried++;result->height=17;return hit;
+}
+void *func_1519203C(GroundEffectPosition1BF090 *p,GroundEffectPosition1BF090 *v,
+ f32 value,s16 life,u8 a,u8 b,f32 scale,s32 mode,f32 h,SurfaceTriangle1519203C *tri,u8 variant,u8 slot,s32 context) {
+    emitted++;
+    if(trace!=1+5*emitted || p->x!=2 || p->y!=3 || p->z!=-4 || v->x || v->y || v->z)error=6;
+    if(value!=4 || life!=-9 || a!=146 || b!=255 || scale!=-1.5f || mode!=(record.s.value60>0.25f))error=7;
+    if(h!=expectedHeight || (void*)tri!=record.s.surface.vertices || variant!=8 || slot!=213 || context!=131)error=8;
+    return NULL;
+}
+"""
+        )
+        native.GameRandomDispatchTests.run_host(
+            self,
+            r"""
+    _Static_assert(__builtin_offsetof(__typeof__(record),s)==40 && __builtin_offsetof(__typeof__(actor),matrix)==0x1D4,"layout");
+    for (int owner=0;owner<3;owner++) for(int transform=0;transform<2;transform++)
+    for(int tick=0;tick<4;tick++) for(int branch=0;branch<5;branch++) {
+        OwnerGroundEffect1BF090 *s=&record.s;
+        u8 *raw=(u8*)&record;
+        trace=emitted=transformed=clipped=queried=0;
+        raw[12]=213;raw[1]=131;record.e.unkE=1234;
+        actor.active=owner!=0;actor.matrix=transform ? matrices : NULL;
+        ((u8*)&actor)[0x3B]=77;
+        s->owner=(u8*)&actor;s->identity=owner==2?77:78;s->channel=64;
+        s->zero=tick==0?0:tick==1?0.5f:tick==2?1:2.75f;
+        s->value1C=0.5f;s->value20=1;
+        s->value48=2;s->value4C=4;s->value50=-9;s->value52=4;s->value54=144;s->value55=3;
+        s->value58=-3;s->value5C=2;s->value60=branch==0?0:branch==1?0.25f:0.75f;s->value64=8;
+        valid=branch>1;hit=branch>2;
+        expectedHeight=branch==0?-30:!valid?-10:!hit?-20:17;
+        f32 end=s->zero;
+        if (owner==2) end+=0.5f;
+        int n=0;
+        while (owner==2 && end>1) {end-=1;n++;}
+        if(!transform)n=0;
+        func_15191D54(&record.e);
+        if(error)return error;
+        if(record.e.unkE!=(owner==2?1234:-1) || end!=s->zero)return 9;
+        if(emitted!=n || trace!=(owner==2)+5*n || transformed!=!!n)return 10;
+        if(clipped!=(n && branch!=0) || queried!=(n && valid))return 11;
     }
 """,
         )
