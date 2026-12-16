@@ -164,7 +164,7 @@ class ResourceOverlapTests(unittest.TestCase):
 
     def test_native(self):
         owner = (C/'src/game_44C40.c').read_text()
-        record = owner[owner.index('typedef struct {\n    u8 pad0[0x15];'):owner.index('void func_15017B20(')]
+        record = owner[owner.index('typedef struct {\n    s16 x, y, z;'):owner.index('void func_15017B20(')]
         fragment = owner[owner.index('typedef struct {\n    u64 overlaps'):owner.index('#undef OVERLAP_44C40')]
         data = []
         for rows in CASES:
@@ -176,10 +176,10 @@ class ResourceOverlapTests(unittest.TestCase):
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef int s32;
+typedef float f32;
 typedef signed short s16;
 typedef unsigned long long u64;
 void *allocate_memory(s32,s32,s32,s32);
-s32 func_15017FA4();
 void bzero(void *,int);
 """ + record + fragment + """
 typedef char CheckSizes[sizeof(ResourceRecord44C40)==52 && sizeof(ResourceBounds44C40)==40 ? 1 : -1];
@@ -205,14 +205,13 @@ void func_150A0D14(ResourceRecord44C40 *p) {
     if(phase!=1 || p!=records+next || D_800D309C!=boxes) error=1;
     phase=2;
 }
-s32 func_15017FA4(ResourceRecord44C40 *p,ResourceBounds44C40 *box) {
+void func_15017FA4(ResourceRecord44C40 *p,ResourceBounds44C40 *box) {
     if(phase!=2 || p!=records+next || box!=boxes+next) error=1;
     const s16 *l=row->input[next++].limits;
     box->minX=l[0]; box->maxX=l[1];
     box->minY=l[2]; box->maxY=l[3];
     box->minZ=l[4]; box->maxZ=l[5];
     phase=1;
-    return 0;
 }
 void bzero(void *p,int size) {
     if(phase!=1 || next!=row->n || size!=24) error=1;

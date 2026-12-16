@@ -124,7 +124,7 @@ class ResourceRecordTests(unittest.TestCase):
 
     def test_native(self):
         owner = (C/'src/game_44C40.c').read_text()
-        start = owner.index('typedef struct {\n    u8 pad0[0x15];')
+        start = owner.index('typedef struct {\n    s16 x, y, z;')
         fragment = owner[start:owner.index('\n}', owner.index('void func_15017930(s32 index) {'))+2]
         rows = []
         for case in CASES:
@@ -134,6 +134,8 @@ class ResourceRecordTests(unittest.TestCase):
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef int s32;
+typedef signed short s16;
+typedef float f32;
 static const struct Case { int index,size,mode,n; u32 expected[48]; } cases[] = {
 """ + ',\n'.join(rows) + """
 };
