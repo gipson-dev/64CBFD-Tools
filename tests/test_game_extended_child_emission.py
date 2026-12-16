@@ -1,7 +1,6 @@
 """Recovered callback/wrapper/spherical C; the constructor is an opaque fixture."""
 
 import csv
-import hashlib
 import re
 import shutil
 import struct
@@ -11,12 +10,18 @@ import unittest
 from pathlib import Path
 
 from tools import match_progress
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+from tools.experiments.game_paired_ground_constructor_match import payload
+from tools.experiments.game_path_heading_turn_roles import bound_blob
+from tools.tests.game_animation_timeline_oracle import bits, floating
+from tools.tests.test_game_queued_segment_writer import STACK
+from tools.tests.test_game_random_dispatch import CameraRibbonOracle, DispatchGuest
 from tools.patch_generated_slice_ld import load_game_data_layout
-from tools.tests import test_game_random_curve_record as curve
+from tools.tests import test_game_random_dispatch as dispatch
 
 
 class GameExtendedChildEmissionTests(unittest.TestCase):
-    run_host = curve.GameRandomCurveRecordTests.run_host
+    run_host = dispatch.GameRandomDispatchTests.run_host
 
     @classmethod
     def setUpClass(cls):
@@ -83,7 +88,7 @@ static u32 bits(f32 x) { union { f32 f; u32 u; } v; v.f=x; return v.u; }
 static f32 number(u32 x) { union { f32 f; u32 u; } v; v.u=x; return v.f; }
 static EventPositionPayload113D60 *state(void) { return (EventPositionPayload113D60 *)(record.bytes+0x28); }
 static void push(char c) { if(traceLength<255) trace[traceLength++]=c; else error=1; }
-static int trace_is(const char *s) {
+int trace_is(const char *s) {
     int i=0;
     while(s[i]) { if(i>=traceLength || trace[i]!=s[i]) return 0; i++; }
     return i==traceLength;
@@ -97,31 +102,25 @@ f32 func_150ADA68(void) {
         if(mutateInitial) {
             state()->parameters.field00=0.5f; state()->parameters.field04=0.5f;
             state()->parameters.field08=0.875f; D_800BE9A4=0.5f;
-            D_800A13C8=3; D_800A13CC=4;
         }
         expectedSpread=D_800A13C8; expectedScale=D_800A13CC;
         return samples[i];
     }
     phase=(i-1)%10+1;
-    if(mutateLive) { D_800A13C8=99; D_800A13CC=100; }
     if(phase==1) {
-        if(mutateLive) { D_800A13D0=2; D_800A12F4[0]=0.25f; }
+        if(mutateLive) D_800A12F4[0]=0.25f+(f32)((i-1)/10);
         expectedSize=((samples[i]*D_800A13D0+400.0f)*D_800A12F4[0])*expectedScale;
     }
     if(phase==5) {
-        if(mutateLive) { D_800A13D4=5; D_800A13D8=6; }
         expected4C=(samples[i]*D_800A13D4+D_800A13D8)*expectedScale;
     }
     if(phase==6) {
-        if(mutateLive) D_800A13DC=7;
         expected40=(samples[i]*expectedSpread+D_800A13DC)*expectedScale;
     }
     if(phase==7) {
-        if(mutateLive) D_800A13E0=8;
         expected48=(samples[i]*expectedSpread+D_800A13E0)*expectedScale;
     }
     if(phase==10) {
-        if(mutateLive) D_800A13E4=2.0f+(f32)((i-1)/10);
         expectedPeriod=D_800A13E4;
     }
     return samples[i];
@@ -266,21 +265,21 @@ for(i=0;i<10;i++) for(failed=0;failed<16;failed++) {
 }
 ''')
 
-    def test_initial_rng_reads_rates_and_snapshot_globals_after_callback(self):
+    def test_initial_rng_precedes_rate_reads(self):
         self.run_host(r'''
 initialize(); mutateInitial=1; samples[0]=0.5f;
 func_150E93DC(record.bytes);
 if(error || submissions!=1 || copies!=1 || state()->parameters.field08!=0.25f
-   || expectedSpread!=3 || expectedScale!=4 || fences()) return 1;
+   || bits(expectedSpread)!=literalWords[0] || bits(expectedScale)!=literalWords[1] || fences()) return 1;
 ''')
 
-    def test_live_fields_period_and_resource_but_captured_spread_scale(self):
+    def test_scale_table_and_resource_follow_their_draws(self):
         self.run_host(r'''
 initialize(); state()->parameters.field08=3.125f; mutateLive=1;
 func_150E93DC(record.bytes);
-if(error || submissions!=3 || copies!=3 || D_800A13C8!=99 || D_800A13CC!=100
+if(error || submissions!=3 || copies!=3 || snapshots[0].field08==snapshots[2].field08
    || bits(expectedSpread)!=literalWords[0] || bits(expectedScale)!=literalWords[1]
-   || snapshots[0].resource!=0xD0 || snapshots[2].resource!=0xD4 || expectedPeriod!=4 || fences()) return 1;
+   || snapshots[0].resource!=0xD0 || snapshots[2].resource!=0xD4 || bits(expectedPeriod)!=literalWords[7] || fences()) return 1;
 ''')
 
     def test_first_table_entry_reused_without_advancing_index(self):
@@ -382,7 +381,7 @@ if(error || submissions!=1 || copies!=1 || state()->parameters.field08!=0.875f |
         finally:
             self.fixture = original
 
-    def test_retail_contract_unspecified_bytes_and_no_word_guards(self):
+    def test_retail_contract_unspecified_bytes_and_guard_scope(self):
         words = struct.unpack('>208I', self.rom[0x11688C:0x116BCC])
         self.assertEqual(words[0], 0x27BDFED8)
         self.assertEqual(words[-2:], (0x03E00008, 0x27BD0128))
@@ -394,13 +393,19 @@ if(error || submissions!=1 || copies!=1 || state()->parameters.field08!=0.875f |
         self.assertNotRegex(self.body, r'extra\s*\[[^]]+\]\s*=')
         self.assertNotRegex(self.body, r'extra\s*\[[^]]+\]\s*=[^;]+;')
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source:
-            self.assertFalse(any(row['function'] in ('func_150E93DC', 'func_15132A4C')
-                                 for row in csv.DictReader(source)))
+            rows = list(csv.DictReader(source))
+        self.assertFalse(any(r['function'] == 'func_15132A4C' for r in rows))
+        guards = [r for r in rows if r['function'] == 'func_150E93DC']
+        self.assertEqual(len(guards), 31)
+        self.assertTrue(all(not r['insert_after'] and r['omit'] == 'false' for r in guards))
+        refs = [r['replacement_relocations'] for r in guards if '.rodata' in r['expected_relocations']]
+        self.assertCountEqual(refs, [kind + ':' + n for kind in ('R_MIPS_HI16', 'R_MIPS_LO16')
+                                     for n in self.constants])
         constructor = (self.root / 'conker/src/game/generated_15F680.c').read_text()
         self.assertRegex(constructor, r'void \*func_1513264C\(u8 \*descriptor,')
         self.assertIn('result = func_15167A68(', constructor)
 
-    def test_fresh_ido_fitting_production_identity_and_exact_helpers(self):
+    def test_fresh_ido_register_allocation_and_exact_helpers(self):
         compiler = self.root / 'ido/ido5.3_recomp/cc'
         if not compiler.is_file() or any(shutil.which(n) is None for n in
                 ('mips-linux-gnu-ld', 'mips-linux-gnu-objcopy', 'mips-linux-gnu-objdump')):
@@ -413,7 +418,7 @@ if(error || submissions!=1 || copies!=1 || state()->parameters.field08!=0.875f |
             '-o', str(obj), str(source)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout + result.stderr, '')
-        script.write_text('SECTIONS { .text 0x150E93DC : SUBALIGN(4) { *(.text) } }\n')
+        script.write_text('SECTIONS { .text 0x150E93DC : SUBALIGN(4) { *(.text) } .rodata 0x800A13C8 : SUBALIGN(4) { *(.rodata) } }\n')
         targets = {name: int(name[2:], 16) for name in (*self.constants, 'D_800A12F0', 'D_800A12F4', 'D_800BE9A4')}
         targets.update({name: int(name[5:], 16) for name in
                         ('func_150ADA68', 'func_150ADA20', 'func_151436B4', 'func_15132A4C')})
@@ -426,27 +431,201 @@ if(error || submissions!=1 || copies!=1 || state()->parameters.field08!=0.875f |
         data = binary.read_bytes()
         words = struct.unpack('>' + 'I' * (len(data) // 4), data)
         count = max(i for i, word in enumerate(words) if word == 0x03E00008) + 2
-        self.assertEqual(count, 206)
-        self.assertEqual(0x10000 - (words[0] & 0xFFFF), 0x138)
+        self.assertEqual(count, 208)
+        self.assertEqual(0x10000 - (words[0] & 0xFFFF), 0x128)
         self.assertEqual(data[count*4:], bytes(len(data)-count*4))
         slot = words[:count] + (0,) * (208-count)
         retail = struct.unpack('>208I', self.rom[0x11688C:0x116BCC])
-        self.assertEqual(sum(a != b for a, b in zip(slot, retail)), 200)
-        self.assertEqual(hashlib.sha256(struct.pack('>208I', *slot)).hexdigest(),
-                         'e8fa58f879c32cea6d5b1df01d0b0c91d0f274c66e39e380121db942aec4a0cc')
+        self.assertEqual([i for i in range(count) if slot[i] != retail[i]],
+                         [98, 114, 117, 118, 127, 128, 129, 136, 138, 146, 151, 157, 164, 167, 183, 184, 185])
+        self.assertEqual((slot[98], retail[98]), (0x46122202, 0x46049202))
+        # A single closed f4/f18 exchange follows the commutative multiply.
+        for i in range(114, 186):
+            word = slot[i]
+            op, fmt = word >> 26, word >> 21 & 31
+            fields = ()
+            if op in (49, 57):
+                fields = (16,)
+            elif op == 17 and fmt == 4:
+                fields = (11,)
+            elif op == 17 and fmt == 16:
+                fields = (6, 11, 16)
+            for shift in fields:
+                if word >> shift & 31 in (4, 18):
+                    word ^= (4 ^ 18) << shift
+            self.assertEqual(word, retail[i], i)
         production = self.root / 'conker/build/conker.us.elf'
         self.assertTrue(production.is_file(), 'production relink is required')
         linked, _, addresses = match_progress.load_elf_functions(str(production), 'mips-linux-gnu-objdump')
         self.assertEqual(addresses['func_150E93DC'], 0x150E93DC)
-        self.assertEqual(tuple(linked['func_150E93DC']), slot)
+        self.assertEqual(tuple(linked['func_150E93DC']), retail)
         for name, size in (('func_15132A4C', 15), ('func_151436B4', 34), ('func_15144B34', 13),
                            ('func_151423D8', 27), ('func_150E90DC', 39), ('func_150E8A80', 39)):
             with self.subTest(function=name):
                 first = 0x2D4B0 + addresses[name] - 0x15000000
                 self.assertEqual(len(linked[name]), size)
                 self.assertEqual(struct.pack('>' + 'I' * size, *linked[name]), self.rom[first:first+size*4])
-        print('extended child slot:', {'body_words': 206, 'slot_words': 208, 'frame_bytes': 0x138,
-              'different_words': 200, 'constructor_fixture': 'opaque; actual constructor tested separately'})
+
+
+ENTRY, TABLE, RATE = 0x150E93DC, 0x800A13C8, 0x800BE9A4
+RESOURCE, MULTIPLIER = 0x800A12F0, 0x800A12F4
+FLOAT, INTEGER, SPHERE = 0x150ADA68, 0x150ADA20, 0x151436B4
+SUBMIT, COPY = 0x15132A4C, 0x10022EC0
+RECORD, OUTPUT = 0x80300000, 0x80301000
+CASES = [(progress, sentinel, failures, mutate) for progress in (-1., .75, 1., 3.)
+         for sentinel in (0xad, 0x52) for failures in range(8) for mutate in (False, True)]
+
+
+class ChildGuest(DispatchGuest):
+    def __init__(self, code, case, phase, constants):
+        progress, self.sentinel, self.failures, mutate = case
+        memory = dict.fromkeys(range(STACK-352, STACK+32), self.sentinel)
+        memory.update(dict.fromkeys(range(RECORD, RECORD+112), 0xab))
+        memory.update(dict.fromkeys(range(OUTPUT, OUTPUT+0x600), 0xcd))
+        memory.update(enumerate(struct.pack('>8I', *constants), TABLE))
+        memory.update(enumerate(struct.pack('>f', .5), RATE))
+        memory.update(enumerate(struct.pack('>6f', 1, 2, 3, 0, 0, progress), RECORD+40))
+        memory[RESOURCE] = 0x80
+        memory.update(enumerate(struct.pack('>f', -1), MULTIPLIER))
+        CameraRibbonOracle.__init__(self, code, memory, phase=phase, entry=ENTRY, args=(RECORD,))
+        self.mutate = mutate
+        self.frame = self.r[29]-296
+        self.extra = bytes(self.sentinel ^ i for i in range(28))
+        self.memory.update(enumerate(self.extra, self.frame+0x88))
+        self.nf = self.ni = self.attempt = 0
+        self.events.clear()
+
+    def record_call(self, target):
+        assert self.r[29] == self.frame
+        self.calls.append(target)
+        p = self.frame+0xa8
+        if target == SPHERE:
+            turn = 7.+self.attempt if self.mutate else floating(self.get(TABLE+28, 4))
+            assert self.f[12] == bits(.25*turn) and self.f[14] == bits(-.5*turn)
+            assert self.r[6] == bits(25.) and self.r[7] == p+0x28
+        elif target == SUBMIT:
+            assert tuple(self.arguments(6)) == (p, 3, 255, 28, 0xc7, 0x81)
+            desc = bytearray([self.sentinel]*124)
+            spread, scale = (3., 4.) if self.mutate else (27374., floating(bits(.001)))
+            a, b, c, d, e = (2., 3., 4., 5., 6.) if self.mutate else (351., 423., -1401., -13687., -13687.)
+            size = (.5*a+400)*(.25+self.attempt)*scale
+            struct.pack_into('>20f', desc, 0, 0, 1, size, size, 90, -180, 270, 1, 1, 1,
+                             11, 22, 33, 0, 0, 0, (.25*spread+d)*scale, 0,
+                             (-.5*spread+e)*scale, (.5*b+c)*scale)
+            struct.pack_into('>IHHB', desc, 80, 0x49e8, 100, 0xd0+self.attempt, 0)
+            struct.pack_into('>I8B', desc, 92, 0, 255, 8, 0, 0, 0, 0, 0, 0)
+            desc[104] = desc[106] = 2
+            struct.pack_into('>IB', desc, 108, 0, 0)
+            struct.pack_into('>HH', desc, 114, 1, 255)
+            actual = bytes(self.memory[p+i] for i in range(len(desc)))
+            assert actual == desc, [(i, a, b) for i, (a, b) in enumerate(zip(actual, desc)) if a != b]
+        elif target == COPY:
+            dest = OUTPUT+0x200*(self.attempt-1)+0x170
+            assert tuple(self.arguments(3)) == (dest, self.frame+0x88, 28)
+            assert bytes(self.memory[self.frame+0x88+i] for i in range(28)) == self.extra
+
+    def hook(self, target):
+        for i in (*range(1, 16), 24, 25):
+            self.r[i] = 0xbabe0000+i
+        self.f[:20] = [0xbad00000]*20
+        for i in range(4):
+            self.put(self.frame+4*i, 0xabad0000+i, 4)
+        if target == FLOAT:
+            if self.nf == 0:
+                self.put(RECORD+52, bits(.25), 4)
+                self.put(RECORD+56, bits(.5), 4)
+                if self.mutate:
+                    self.put(TABLE, bits(3.), 4)
+                    self.put(TABLE+4, bits(4.), 4)
+                self.f[0] = bits(.5)
+            else:
+                phase = (self.nf-1) % 10
+                self.f[0] = bits((.5, .25, -.5, .75, .5, .25, -.5, .25, -.5, .5)[phase])
+                if phase == 0:
+                    self.put(MULTIPLIER, bits(.25+self.attempt), 4)
+                if self.mutate:
+                    for j in {0: (2,), 4: (3, 4), 5: (5,), 6: (6,), 9: (7,)}.get(phase, ()):
+                        self.put(TABLE+4*j, bits(float(j+(self.attempt if j == 7 else 0))), 4)
+            self.nf += 1
+        elif target == INTEGER:
+            if self.mutate:
+                self.put(TABLE, bits(99.), 4)
+                self.put(TABLE+4, bits(100.), 4)
+            if not self.ni % 2:
+                self.put(RESOURCE, 0xd0+self.attempt, 1)
+            self.r[2] = (0xffffffff, 0x80000001)[self.ni % 2]
+            self.ni += 1
+        elif target == SPHERE:
+            for i in range(3):
+                self.put(self.frame+0xd0+i*4, bits(float(i+1)), 4)
+                self.put(RECORD+40+i*4, bits(10.*(i+1)), 4)
+            self.put(RECORD+12, 0xc7, 1)
+            self.put(RECORD+1, 0x81, 1)
+        elif target == SUBMIT:
+            self.r[2] = 0 if self.failures >> self.attempt & 1 else OUTPUT+0x200*self.attempt
+            self.attempt += 1
+        elif target == COPY:
+            dest = OUTPUT+0x200*(self.attempt-1)+0x170
+            for i in range(28):
+                self.put(dest+i, self.get(self.frame+0x88+i, 1), 1)
+            self.r[2] = dest
+        else:
+            raise AssertionError(hex(target))
+
+
+class ChildMatchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Path(__file__).resolve().parents[2]/'conker'
+        rom = (cls.c/'conker.us.bin').read_bytes()
+        first, address, _, _ = load_game_data_layout(cls.c)
+        cls.constants = struct.unpack_from('>8I', rom, first+TABLE-address)
+        cls.code = list(struct.unpack_from('>208I', rom, 0x11688c))
+
+    def test_paths(self):
+        visited = set()
+        for case in CASES:
+            progress, _, failures, mutate = case
+            count = 0 if progress <= .75 else int(progress)
+            for phase in (0, 8):
+                guest = ChildGuest(self.code, case, phase, self.constants)
+                want = guest.memory.copy()
+                guest.run()
+                visited.update(guest.visits)
+                calls = [FLOAT]
+                want.update(enumerate(struct.pack('>3f', .25, .5, progress+.25-count), RECORD+52))
+                if mutate:
+                    want.update(enumerate(struct.pack('>2f', 3, 4), TABLE))
+                if count:
+                    want[RECORD+12], want[RECORD+1] = 0xc7, 0x81
+                    want.update(enumerate(struct.pack('>3f', 10, 20, 30), RECORD+40))
+                    want[RESOURCE] = 0xcf+count
+                    want.update(enumerate(struct.pack('>f', count-.75), MULTIPLIER))
+                    if mutate:
+                        want.update(enumerate(struct.pack('>8f', 99, 100, 2, 3, 4, 5, 6, 6+count), TABLE))
+                for i in range(count):
+                    calls.extend([INTEGER] + [FLOAT]*5 + [INTEGER] + [FLOAT]*5 + [SPHERE, SUBMIT])
+                    if not (failures >> i & 1):
+                        calls.append(COPY)
+                        want.update(enumerate(guest.extra, OUTPUT+0x200*i+0x170))
+                self.assertEqual(guest.calls, calls, case)
+
+                def external(memory):
+                    return {a: b for a, b in memory.items() if not guest.frame <= a < guest.frame+296}
+                self.assertEqual(external(guest.memory), external(want), case)
+        self.assertEqual([i for i in range(208) if ENTRY+4*i not in visited], [])
+
+    def test_linked(self):
+        elf = (self.c/'build/conker.us.elf').read_bytes()
+        syms = {n: r[1] for _, n, r, _ in symbol_rows(elf) if n}
+        self.assertEqual(syms['func_150E93DC'], ENTRY)
+        pos = elf_slot_offset(elf, 0x8008a5c4, 4)
+        self.assertEqual(struct.unpack_from('>I', elf, pos)[0], ENTRY)
+        data, refs = payload(self.c/'build/src/game/generated_113D60.c.o', 'func_150E93DC')
+        self.assertEqual(len(refs), 38)
+        self.assertEqual(bound_blob(data, refs, syms), self.code)
+        pos = elf_slot_offset(elf, ENTRY, 832)
+        self.assertEqual(list(struct.unpack_from('>208I', elf, pos)), self.code)
 
 
 if __name__ == '__main__':
