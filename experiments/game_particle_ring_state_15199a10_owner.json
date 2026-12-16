@@ -1,5 +1,5 @@
 {
-  "raw_text_sha256": "a3fba8ed1c55af00d0160f9328face59f955127704c5ab8b86cde2f85078b4f7",
+  "raw_text_sha256": "e4d7a165f42d8158e718ef13c2194bccbb61cd2432b4afb56253c9e6b6cfb504",
   "raw_owner_functions": {
     "func_151957B0": {
       "value": 0,
@@ -322,7 +322,7 @@
       "sha256": "086aaf44eebf64cd81bbf7cd595bb00e8391f19ee61b00a21dd5de44285b5e93"
     },
     "func_1519CDB0": {
-      "value": 14000,
+      "value": 14916,
       "size": 440,
       "sha256": "9450808eae4a934a42e886c6257b80acf421eff7d44503d83da16ccaa7cf19fb"
     },
@@ -338,11 +338,11 @@
     },
     "func_1519C9C4": {
       "value": 13912,
-      "size": 12,
-      "sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d"
+      "size": 928,
+      "sha256": "dd99670d79af2122e129235658a42a6d9d7d3f9482fe42d2bb237f459c267edc"
     },
     "func_1519CD64": {
-      "value": 13924,
+      "value": 14840,
       "size": 76,
       "sha256": "295ec3eaa24ecdb99155a74970dff2a5a560a185899fd0bc4dbfaac5cc0143ed"
     }
@@ -1668,30 +1668,403 @@
         "func_1519CDB0"
       ]
     ],
+    "13936": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "13940": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "13948": [
+      [
+        "R_MIPS_HI16",
+        ".rodata"
+      ]
+    ],
+    "13952": [
+      [
+        "R_MIPS_LO16",
+        ".rodata"
+      ]
+    ],
+    "14012": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B04"
+      ]
+    ],
+    "14016": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B04"
+      ]
+    ],
+    "14020": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B08"
+      ]
+    ],
+    "14028": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B08"
+      ]
+    ],
+    "14032": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B0C"
+      ]
+    ],
+    "14040": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B0C"
+      ]
+    ],
+    "14044": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B10"
+      ]
+    ],
+    "14052": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B10"
+      ]
+    ],
+    "14056": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B14"
+      ]
+    ],
+    "14064": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B14"
+      ]
+    ],
+    "14068": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B18"
+      ]
+    ],
+    "14076": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B18"
+      ]
+    ],
+    "14092": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B1C"
+      ]
+    ],
+    "14100": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B1C"
+      ]
+    ],
+    "14104": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B20"
+      ]
+    ],
     "14112": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B20"
+      ]
+    ],
+    "14116": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B24"
+      ]
+    ],
+    "14124": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B24"
+      ]
+    ],
+    "14128": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B28"
+      ]
+    ],
+    "14136": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B28"
+      ]
+    ],
+    "14140": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B2C"
+      ]
+    ],
+    "14148": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B2C"
+      ]
+    ],
+    "14152": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B30"
+      ]
+    ],
+    "14160": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B30"
+      ]
+    ],
+    "14164": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B34"
+      ]
+    ],
+    "14172": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B34"
+      ]
+    ],
+    "14176": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B38"
+      ]
+    ],
+    "14184": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B38"
+      ]
+    ],
+    "14188": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B3C"
+      ]
+    ],
+    "14196": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B3C"
+      ]
+    ],
+    "14200": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B40"
+      ]
+    ],
+    "14208": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B40"
+      ]
+    ],
+    "14212": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B44"
+      ]
+    ],
+    "14220": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B44"
+      ]
+    ],
+    "14224": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B48"
+      ]
+    ],
+    "14232": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B48"
+      ]
+    ],
+    "14236": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B4C"
+      ]
+    ],
+    "14244": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B4C"
+      ]
+    ],
+    "14248": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B50"
+      ]
+    ],
+    "14256": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B50"
+      ]
+    ],
+    "14260": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B54"
+      ]
+    ],
+    "14268": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B54"
+      ]
+    ],
+    "14272": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B58"
+      ]
+    ],
+    "14280": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B58"
+      ]
+    ],
+    "14284": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B5C"
+      ]
+    ],
+    "14292": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B5C"
+      ]
+    ],
+    "14332": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B60"
+      ]
+    ],
+    "14340": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B60"
+      ]
+    ],
+    "14344": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B64"
+      ]
+    ],
+    "14352": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B64"
+      ]
+    ],
+    "14356": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B68"
+      ]
+    ],
+    "14364": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B68"
+      ]
+    ],
+    "14392": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B6C"
+      ]
+    ],
+    "14400": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B6C"
+      ]
+    ],
+    "14524": [
+      [
+        "R_MIPS_HI16",
+        "D_800A8B70"
+      ]
+    ],
+    "14532": [
+      [
+        "R_MIPS_LO16",
+        "D_800A8B70"
+      ]
+    ],
+    "14788": [
+      [
+        "R_MIPS_26",
+        "func_151994B8"
+      ]
+    ],
+    "14816": [
+      [
+        "R_MIPS_26",
+        "memcpy"
+      ]
+    ],
+    "15028": [
       [
         "R_MIPS_HI16",
         "D_800CC2D0"
       ]
     ],
-    "14132": [
+    "15048": [
       [
         "R_MIPS_LO16",
         "D_800CC2D0"
       ]
     ],
-    "14344": [
+    "15260": [
       [
         "R_MIPS_26",
         "func_1505D1C4"
       ]
     ]
   },
-  "source_SHA256": "dd10c1d23cb124f4953299853edbd2764b87caad7a04800f72b711cb7c4b6d61",
+  "source_SHA256": "c76d14f5dde79cd405f6dbf0d81cc05f995fc3748309a6414f8188692cdbe02c",
   "source": "conker/src/game/generated_1C2C60.c",
-  "qualification": "Requalified all 69 functions after recovering the paired attachment constructor. Only func_151994B8 changes its body and relocations.",
+  "qualification": "Requalified all 69 functions after recovering the expiration callback. Only func_1519C9C4 changes its body and relocations. Two floats occupy former alignment bytes.",
   "raw_other_functions_unchanged": 68,
-  "profile_function": "func_151994B8",
+  "profile_function": "func_1519C9C4",
   "matching_credit": 0,
-  "profile_only": true
+  "profile_only": true,
+  "literal_profile": "proximity_and_expiration"
 }

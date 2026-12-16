@@ -1,4 +1,4 @@
-"""Verify the complete compact actor/ring owner before rebinding its float literal."""
+"""Verify the complete compact actor/ring owner before rebinding its float literals."""
 import argparse
 import hashlib
 import json
@@ -16,6 +16,16 @@ else:
 NAME = "func_151987CC"
 MANIFEST = "game_actor_ring_proximity_151987cc_manifest.json"
 LITERAL = bytes.fromhex("451C4000000000000000000000000000")
+EXPIRATION = "func_1519C9C4"
+EXPANDED_POOL = bytes.fromhex("451C40003DCCCCCD3D4CCCCD00000000")
+
+
+def _bindings(expanded):
+    # Offset of the HI16 instruction, pool byte offset and retail destination.
+    yield NAME, 0x0C, 0, "D_800A8ADC"
+    if expanded:
+        yield EXPIRATION, 0x18, 4, "D_800A8AFC"
+        yield EXPIRATION, 0x24, 8, "D_800A8B00"
 
 
 def _sections(data):
@@ -57,7 +67,14 @@ def verify(path, owner_manifest=None):
     pool_index, pool = pools[0]
     if pool[1] != 1 or pool[2] != 2 or pool[5] != len(LITERAL):
         raise ValueError("Expected allocated, non-writable 16-byte literal pool")
-    if chunk(pool[4], pool[5]) != LITERAL:
+    manifest_path = (Path(owner_manifest) if owner_manifest is not None
+                     else Path(__file__).parent / "experiments" / MANIFEST)
+    manifest = json.loads(manifest_path.read_bytes())
+    profile = manifest.get("literal_profile", "proximity")
+    if profile not in ("proximity", "proximity_and_expiration"):
+        raise ValueError("Unknown literal profile")
+    expanded = profile == "proximity_and_expiration"
+    if chunk(pool[4], pool[5]) != (EXPANDED_POOL if expanded else LITERAL):
         raise ValueError("Literal bits, order, or zero alignment changed")
     if any(s[1] in (4, 9) and s[7] == pool_index and s[5]
            for _, _, s in sections):
@@ -66,9 +83,6 @@ def verify(path, owner_manifest=None):
            for _, name, s in sections):
         raise ValueError("Unexpected allocated owner data")
 
-    manifest_path = (Path(owner_manifest) if owner_manifest is not None
-                     else Path(__file__).parent / "experiments" / MANIFEST)
-    manifest = json.loads(manifest_path.read_bytes())
     text, functions, relocations = parse_object(path)
     expected_functions = manifest["raw_owner_functions"]
     if set(functions) != set(expected_functions):
@@ -86,12 +100,22 @@ def verify(path, owner_manifest=None):
               for at, rows in relocations.items()}
     if actual != manifest["raw_text_relocations"]:
         raise ValueError("Literal binding, addends, or helper relocations changed")
-    base = functions[NAME]["value"]
-    pool_refs = {at - base: rows for at, rows in relocations.items()
+    pool_refs = {at: rows for at, rows in relocations.items()
                  if any(name == ".rodata" for _, name in rows)}
-    if pool_refs != {0x0C: [("R_MIPS_HI16", ".rodata")],
-                     0x10: [("R_MIPS_LO16", ".rodata")]}:
+    expected_refs = {}
+    for name, offset, addend, _ in _bindings(expanded):
+        at = functions[name]["value"] + offset
+        expected_refs[at] = [("R_MIPS_HI16", ".rodata")]
+        expected_refs[at + 4] = [("R_MIPS_LO16", ".rodata")]
+        if (int.from_bytes(text[at + 2:at + 4], "big") or
+                int.from_bytes(text[at + 6:at + 8], "big") != addend):
+            raise ValueError("Unexpected literal relocation addend")
+    if pool_refs != expected_refs:
         raise ValueError("Unexpected literal ownership or reference positions")
+    if expanded:
+        return dict(verified=True, literal_bytes=12, discarded_zero_alignment_bytes=4,
+                    retail_symbols=[b[3] for b in _bindings(True)],
+                    complete_owner_pinned=True)
     return dict(function=NAME, verified=True, body_words=108,
                 literal_bytes=4, discarded_zero_alignment_bytes=12,
                 literal_bits="0x451C4000", retail_symbol="D_800A8ADC",
@@ -99,17 +123,18 @@ def verify(path, owner_manifest=None):
 
 
 def bind_assembly(path, owner_manifest=None):
-    """Transfer only the two verified zero-addend literal relocations."""
-    verify(path, owner_manifest)
-    text, functions, original_refs = parse_object(path)
+    """Replace section-relative references with zero-addend retail symbols."""
+    result = verify(path, owner_manifest)
+    raw, functions, original_refs = parse_object(path)
+    text = bytearray(raw)
     refs = {at: list(rows) for at, rows in original_refs.items()}
-    base = functions[NAME]["value"]
-    for offset in (0x0C, 0x10):
-        at = base + offset
-        if int.from_bytes(text[at:at + 4], "big") & 0xFFFF:
-            raise ValueError("Nonzero literal relocation addend")
-        kind, _ = refs[at][0]
-        refs[at] = [(kind, "D_800A8ADC")]
+    for owner, offset, _, symbol in _bindings(result["literal_bytes"] == 12):
+        at = functions[owner]["value"] + offset
+        for site in (at, at + 4):
+            kind, _ = refs[site][0]
+            refs[site] = [(kind, symbol)]
+        # The destination already includes the compact pool's low addend.
+        text[at + 6:at + 8] = b"\0\0"
     starts = {s["value"]: name for name, s in functions.items()}
     ends = {s["value"] + s["size"]: name for name, s in functions.items()}
     output = [".set noat", ".set noreorder", ".set gp=64", ".text"]
