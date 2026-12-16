@@ -84,8 +84,8 @@ s32 func_150E75A0(f32 *position,f32 scale,s16 id,u8 flags,u8 duration,u8 opacity
     capture(id,flags,duration,opacity,size0,size1,pair,mode,slot,context);
     return -1;
 }
-s32 func_150E76D0(f32 scale,s16 id,u8 flags,u8 duration,s32 opacity,s32 size0,
-                 s32 size1,s32 *pair,s32 mode,u8 slot,s32 context) {
+s32 func_150E76D0(f32 scale,s16 id,u8 flags,u8 duration,u8 opacity,s16 size0,
+                 s16 size1,s32 *pair,s32 mode,u8 slot,s32 context) {
     push('A'); alternateCalls++; capturedScale=scale;
     capture(id,flags,duration,opacity,size0,size1,pair,mode,slot,context);
     return 0;
