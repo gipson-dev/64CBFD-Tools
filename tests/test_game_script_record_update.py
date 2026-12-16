@@ -217,7 +217,7 @@ class ScriptRecordUpdateTests(unittest.TestCase):
         data, refs = payload(C/'build/src/game/generated_CBDB0.c.o', 'func_1509E900')
         self.assertEqual(len(refs), 9)
         self.assertEqual(bound_blob(data, refs, syms), self.code)
-        # Only the call and record argument are pinned for this unfinished effect.
+        # Command 9 passes the record to the ground effect and returns zero.
         self.assertEqual(self.code[171:175], [0x0d43924a, 0x00e02025, 0x1000006a, 0x00001025])
         self.assertEqual(words(self.rom, EFFECT, 3)[2], 0x00809825)
         with (C/'retail_word_patches.us.csv').open() as ledger:
@@ -269,9 +269,8 @@ s32 func_15086CBC(s32 i, f32 *x, f32 *y, f32 *z) {
     *z=i ? 111 : -91;
     return 1;
 }
-s32 func_150E4928(u8 *r) {
+void func_150E4928(u8 *r) {
     check(0x150e4928); check(r==record ? 0x120000 : 0);
-    return -1;
 }
 void func_15173C90(s32 a, s32 b, s32 id) {
     check(0x15173c90); check(a); check(b); check(id);
