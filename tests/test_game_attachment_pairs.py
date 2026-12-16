@@ -148,7 +148,10 @@ class AttachmentTests(unittest.TestCase):
 
     def test_native(self):
         src = (self.conker/'src/game/generated_126F60.c').read_text()
-        body = src[src.index('extern struct17 D_800A1CCC'):src.index('void func_1515D4D4(')]
+        # Keep the constructor's providers out of the callback-only executable.
+        end = '} LinkedPayloadA1B8;'
+        types = src[src.index('extern struct17 D_800A1CCC'):src.index(end)+len(end)]
+        body = types + '\n' + src[src.index('void func_150FA1B8('):src.index('void func_1515D4D4(')]
         self.fixture = '#include <ultra64.h>\n#include "structs.h"\n' + body + DRIVER
         self.run_host(CASES)
 
