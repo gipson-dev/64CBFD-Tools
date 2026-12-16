@@ -231,7 +231,7 @@ class DistanceSpringTests(unittest.TestCase):
             rows.append('{' + ','.join(map(str, values)) + '}')
         source = (self.conker/'src/game/generated_1188E0.c').read_text()
         self.fixture = source[:source.index('/* Recovered record')] + source[
-            source.index('f32 fabsf(f32);'):source.index('s32 func_150EB8C4()')] + r'''
+            source.index('f32 fabsf(f32);'):source.index('\n}\n', source.index('void func_150EB614('))+3] + r'''
 static const u32 vectors[][19] = {
 ''' + ',\n'.join(rows) + r'''
 };
