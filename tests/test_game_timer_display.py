@@ -143,6 +143,7 @@ class TimerDisplayTests(unittest.TestCase):
                          ','.join(map(str, trace)), ','.join(map(str, guest.output()))))
         source = """
 #include <ultra64.h>
+u32 func_1510D0EC(s32, s32 *, s32, s32);
 s32 D_800D2450, D_800D2448, D_800D244C;
 u8 D_800BE9C0;
 """ + fragment + """

@@ -188,7 +188,7 @@ s32 func_150900F0(Gfx *p,s32 mode) {
     p=advance(0x150900f0,p); check(mode); return (s32)p;
 }
 void func_1518CA04(s32 id) {check(0x1518ca04); check(id);}
-s32 func_150911F4(Gfx *p) {return (s32)advance(0x150911f4,p);}
+Gfx *func_150911F4(Gfx *p) {return advance(0x150911f4,p);}
 u32 *func_15094F40(u32 *p) {return (u32 *)advance(0x15094f40,(Gfx *)p);}
 s32 func_15090630(Gfx *p) {return (s32)advance(0x15090630,p);}
 u8 *func_15096934(u8 *p) {return (u8 *)advance(0x15096934,(Gfx *)p);}
