@@ -86,7 +86,8 @@ class QuadDispatcherTests(unittest.TestCase):
         source = (C/'src/game_169510.c').read_text()
         pos = source.index('Gfx *func_1513DB00(Gfx *output')
         start = source.rindex('typedef struct {', 0, source.index('} ViewDimensions169510;'))
-        cls.fragment = source[start:source.index('\n}', pos)+2]
+        declarations = source[start:source.index('/* Submit the four vertices', start)]
+        cls.fragment = declarations + source[pos:source.index('\n}', pos)+2]
         data, refs = payload(C/'build/src/game_169510.c.o', 'func_1513DB00')
         assert len(refs) == 20 and bound_blob(data, refs, cls.syms) == cls.code
         with (C/'retail_word_patches.us.csv').open() as ledger:
