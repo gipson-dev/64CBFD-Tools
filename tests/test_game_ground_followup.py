@@ -153,7 +153,7 @@ class FollowupTests(unittest.TestCase):
         source = """#include <ultra64.h>
 s32 func_151EF610(void);
 f32 func_150ADA68(void);
-""" + owner[owner.index('/* Ground follow-up'):]
+""" + owner[owner.index('/* Ground follow-up'):owner.index('/* Ground contact callback')]
         for i, value in enumerate(struct.unpack('>8f', self.table)):
             source += 'const f32 D_800A11%02X = %sf;\n' % (64+4*i, value.hex())
         source += 'static const int cases[][4] = {' + ','.join(
