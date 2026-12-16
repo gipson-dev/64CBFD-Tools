@@ -144,7 +144,6 @@ static void check(u32 value) {
 }
 s32 D_800D3094;
 u32 func_1502B7F0(void **, u32, ...);
-s32 func_15017B20();
 void bzero(void *,int);
 """ + fragment + """
 ResourceRecord44C40 *D_800D3098, **D_800D3270;
@@ -162,11 +161,10 @@ u32 func_1502B7F0(void **slot,u32 depth,...) {
     D_800D3098=records;
     return row->size;
 }
-s32 func_15017B20(ResourceRecord44C40 *p,u32 n) {
+void func_15017B20(ResourceRecord44C40 *p,s32 n) {
     check(0x15017B20); check((u32)p); check(n);
-    if((u32)D_800D3094!=n) failed=1;
+    if(D_800D3094!=n) failed=1;
     if(row->mode==2) D_800D3094=0;
-    return 0;
 }
 void *allocate_memory(s32 n,s32 a,s32 b,s32 c) {
     check(0x10003C40); check(n); check(a); check(b); check(c);
