@@ -38,6 +38,11 @@ FIELDS = ([(232+i, 4) for i in (0, 4, 8)]+[(244, 2), (246, 2), (253, 1)]
 
 
 class ChildGuest(GridGuest):
+    entry, frame, order = ENTRY, 296, ORDER
+    selector, counter = 0x74, 0x7C
+    presets, table, layout = PRESETS, TABLE, '>7f4h'
+    origin = (4.5, 12., -7.)
+
     def execute(self, w):
         op, rs, rt, rd = w >> 26, w >> 21 & 31, w >> 16 & 31, w >> 11 & 31
         if op == 0 and w & 63 == 27:
@@ -50,8 +55,8 @@ class ChildGuest(GridGuest):
             super().execute(w)
 
     def intercept(self, target):
-        sp = self.STACK-296
-        assert self.r[29] == sp and ORDER[self.calls % 12] == target
+        sp = self.STACK-self.frame
+        assert self.r[29] == sp and self.order[self.calls % len(self.order)] == target
         self.calls += 1
         a, b, c, d = self.r[4:8]
         result = 0
@@ -66,23 +71,7 @@ class ChildGuest(GridGuest):
             result = bits((self.sample % 8)/8.)
             self.sample += 1
         else:
-            assert (a, b, c, d) == (sp+232, sp+200, 0, 1)
-            args = [self.get(sp+i, 4) for i in range(16, 60, 4)]
-            assert args[:9] == [0]*7+[sp+264, 0]
-            self.events.append(self.angles+args[9:]+[self.get(sp+i, n) for i, n in FIELDS])
-            self.angles = []
-            if self.change:
-                # The next iteration uses the captured preset and payload, but
-                # reloads live coordinates and retains the same request object.
-                self.put(OWNER+0x98, PAYLOAD+256, 4)
-                self.put(PAYLOAD+0x74, 3, 1)
-                self.put(OWNER+16, bits(-3.5), 4)
-                self.put(POINT+8, bits(35.), 4)
-                self.put(OWNER+12, 243, 1)
-                self.put(OWNER+1, 129, 1)
-                self.put(a, bits(-11.), 4)
-                self.put(b+25, 9, 1)
-                self.put(sp+264, 3, 4)
+            self.capture(sp, a, b, c, d)
         for i in (*range(1, 16), 24, 25):
             self.r[i] = 0xBAAD0000+i
         self.f[:20] = [bits(-99.)]*20
@@ -91,21 +80,40 @@ class ChildGuest(GridGuest):
         else:
             self.r[2] = result
 
+    def capture(self, sp, a, b, c, d):
+        assert (a, b, c, d) == (sp+232, sp+200, 0, 1)
+        args = [self.get(sp+i, 4) for i in range(16, 60, 4)]
+        assert args[:9] == [0]*7+[sp+264, 0]
+        self.events.append(self.angles+args[9:]+[self.get(sp+i, n) for i, n in FIELDS])
+        self.angles = []
+        if self.change:
+            # The next iteration uses the captured preset and payload, but
+            # reloads live coordinates and retains the same request object.
+            self.put(OWNER+0x98, PAYLOAD+256, 4)
+            self.put(PAYLOAD+self.selector, 3, 1)
+            self.put(OWNER+16, bits(-3.5), 4)
+            self.put(POINT+8, bits(35.), 4)
+            self.put(OWNER+12, 243, 1)
+            self.put(OWNER+1, 129, 1)
+            self.put(a, bits(-11.), 4)
+            self.put(b+25, 9, 1)
+            self.put(sp+264, 3, 4)
+
     def simulate(self, words, case):
         preset, phase, self.change, seed = case
         self.calls, self.draw, self.sample, self.angles = 0, seed, seed, []
         self.r[4:6] = [OWNER, POINT]
-        self.memory.update(enumerate(bytes([165])*296, self.STACK-296))
+        self.memory.update(enumerate(bytes([165])*self.frame, self.STACK-self.frame))
         self.put(OWNER+0x98, PAYLOAD, 4)
         self.put(OWNER+1, 253, 1)
         self.put(OWNER+12, 128, 1)
-        self.put(PAYLOAD+0x74, preset, 1)
-        self.put(PAYLOAD+0x7C, bits(phase), 4)
-        for addr, values in ((OWNER+16, (4.5, 12., -7.)), (POINT, (-2., 13., 9.))):
+        self.put(PAYLOAD+self.selector, preset, 1)
+        self.put(PAYLOAD+self.counter, bits(phase), 4)
+        for addr, values in ((OWNER+16, self.origin), (POINT, (-2., 13., 9.))):
             for i, f in enumerate(values):
                 self.put(addr+i*4, bits(f), 4)
-        for i, row in enumerate(PRESETS):
-            self.memory.update(enumerate(struct.pack('>7f4h', *row), TABLE+i*36))
+        for i, row in enumerate(self.presets):
+            self.memory.update(enumerate(struct.pack(self.layout, *row), self.table+i*struct.calcsize(self.layout)))
         pc = 0
         for _ in range(950):
             w = words[pc]
@@ -114,7 +122,7 @@ class ChildGuest(GridGuest):
                 self.execute(words[pc+1])
                 pc += 1+half(w) if take else 2
             elif w >> 26 == 3:
-                self.r[31] = ENTRY+pc*4+8
+                self.r[31] = self.entry+pc*4+8
                 self.execute(words[pc+1])
                 self.intercept(0x10000000 | (w & 0x3FFFFFF)*4)
                 pc += 2
@@ -126,12 +134,12 @@ class ChildGuest(GridGuest):
                 pc += 1
         else:
             raise AssertionError('child emitter failed to return')
-        assert self.calls == 12*len(self.events)
+        assert self.calls == len(self.order)*len(self.events)
         assert self.r[16:24]+self.r[28:] == self.before[16:24]+self.before[28:]
         assert self.f[20:] == self.saved
-        assert all(self.STACK-296 <= a <= self.STACK-n or (a, n) == (PAYLOAD+124, 4)
+        assert all(self.STACK-self.frame <= a <= self.STACK-n or (a, n) == (PAYLOAD+self.counter, 4)
                    for a, n in self.writes)
-        return self.events, self.get(PAYLOAD+124, 4)
+        return self.events, self.get(PAYLOAD+self.counter, 4)
 
 
 class RingChildTests(unittest.TestCase):
@@ -144,7 +152,7 @@ class RingChildTests(unittest.TestCase):
         cls.types = source[source.index('typedef struct { f32 axis[3]; } EffectPoint15196438;'):
                            source.index('extern EffectPreset15196438')]
         start = source.index('typedef struct {\n    f32 radius, speed, speedRange;')
-        cls.fragment = source[start:source.index('/* Unrecovered emitter helper', start)]
+        cls.fragment = source[start:source.index('\n}', source.index('void func_15198D88(', start))+2]
 
     def test_linked(self):
         syms = {n: r[1] for _, n, r, _ in symbol_rows(self.elf) if n}
