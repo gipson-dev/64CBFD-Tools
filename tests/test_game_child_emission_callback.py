@@ -11,12 +11,18 @@ import unittest
 from pathlib import Path
 
 from tools import match_progress
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+from tools.experiments.game_paired_ground_constructor_match import payload
+from tools.experiments.game_path_heading_turn_roles import bound_blob
+from tools.tests.game_animation_timeline_oracle import bits, floating
+from tools.tests.test_game_queued_segment_writer import STACK
+from tools.tests.test_game_random_dispatch import CameraRibbonOracle, DispatchGuest
 from tools.patch_generated_slice_ld import load_game_data_layout
-from tools.tests import test_game_random_curve_record as curve
+from tools.tests import test_game_random_dispatch as dispatch
 
 
 class GameChildEmissionCallbackTests(unittest.TestCase):
-    run_host = curve.GameRandomCurveRecordTests.run_host
+    run_host = dispatch.GameRandomDispatchTests.run_host
 
     @classmethod
     def setUpClass(cls):
@@ -37,8 +43,7 @@ class GameChildEmissionCallbackTests(unittest.TestCase):
                                          source, re.S).group(0) for name in
             ('EventPayload113D60', 'WorldPosition113D60', 'EventPositionPayload113D60',
              'EventWeightNode113D60', 'ChildEmissionDescriptor113D60'))
-        cls.constants = [f'D_800A{address:04X}' for address in range(0x1390, 0x13B0, 4)]
-        cls.declarations = ('extern f32 ' + ','.join(cls.constants) + ';\n' + '''
+        cls.declarations = ('''
 extern f32 D_800BE9A4;
 s32 func_150ADA20(void);
 f32 func_150ADA68(void);
@@ -56,8 +61,7 @@ void *memcpy(void *, const void *, u32);
         cls.addClassCleanup(cls.directory.cleanup)
         cls.path = Path(cls.directory.name)
         cls.fixture = cls.types + cls.layouts + cls.declarations + (
-            'static const u32 literalWords[8]={' + ','.join('0x%08Xu' % w for w in cls.literal_words) + '};\n'
-            'f32 ' + ','.join(cls.constants) + ';\n') + r'''
+            'static const u32 literalWords[8]={' + ','.join('0x%08Xu' % w for w in cls.literal_words) + '};\n') + r'''
 f32 D_800BE9A4;
 static union { u32 alignment; u8 bytes[80]; } record;
 static union { u32 alignment; u8 bytes[0xC0]; } results[8];
@@ -67,7 +71,7 @@ static u32 integers[32], expectedFlags, expectedField00, expectedBonus;
 static f32 expectedPeriod, expectedScale, expected24, expected4C;
 static u8 expectedField17, expectedSlot, expectedContext;
 static int floatCalls, integerCalls, mathCalls, submissions, copies, error, failures;
-static int mutateInitial, mutateConstants, mutatePosition, mutateMetadata;
+static int mutateInitial, mutatePosition, mutateMetadata;
 static int mutateSubmitProgress, mutateCopyProgress, mutateDescriptor, mutateFlags;
 static int flagsOverride, inWeighted, weightedFloats, weightedIntegers, weightedPoints, weightedAllocations;
 static char trace[256];
@@ -76,7 +80,7 @@ static u32 bits(f32 value) { union { f32 f; u32 u; } v; v.f=value; return v.u; }
 static f32 number(u32 value) { union { f32 f; u32 u; } v; v.u=value; return v.f; }
 static EventPositionPayload113D60 *state(void) { return (EventPositionPayload113D60 *)(record.bytes+0x28); }
 static void push(char c) { if(traceLength<255) trace[traceLength++]=c; else error=1; }
-static int trace_is(const char *s) {
+int trace_is(const char *s) {
     int i=0;
     while(s[i]) { if(i>=traceLength || trace[i]!=s[i]) return 0; i++; }
     return i==traceLength;
@@ -90,26 +94,24 @@ f32 func_150ADA68(void) {
         if(mutateInitial) {
             state()->parameters.field00=0.5f; state()->parameters.field04=0.5f;
             state()->parameters.field08=0.875f; D_800BE9A4=0.5f;
-            D_800A1390=3; D_800A1394=4;
-            expectedBonus=bits(3); expectedPeriod=4;
         }
         return samples[i];
     }
     phase=(i-1)%6+1;
-    if(mutateConstants) { D_800A1390=99; D_800A1394=100; }
+
     if(phase==1) expectedScale=samples[i]*59.0f+80.0f;
     if(phase==2) {
         flagsOverride=0;
-        if(mutateConstants) { D_800A1398=2; D_800A139C=3; D_800A13A0=4; }
-        expected24=(samples[i]*D_800A1398+D_800A139C)*D_800A13A0;
+
+        expected24=(samples[i]*number(literalWords[2])+number(literalWords[3]))*number(literalWords[4]);
     }
     if(phase==6) {
-        if(mutateConstants) { D_800A13A4=5; D_800A13A8=6; D_800A13AC=7; }
+
         if(mutateMetadata) {
             record.bytes[0xC]=expectedSlot=0xC7; record.bytes[1]=expectedContext=0x81;
         }
         if(mutatePosition) { state()->position.x=9000; state()->position.y=8000; state()->position.z=7000; }
-        expected4C=(samples[i]*D_800A13A4+D_800A13A8)*D_800A13AC;
+        expected4C=(samples[i]*number(literalWords[5])+number(literalWords[6]))*number(literalWords[7]);
     }
     return samples[i];
 }
@@ -167,7 +169,7 @@ void *func_15130280(void *input, u8 mode, void *optional, s32 payloadBytes, u8 s
        || bits(d->position.z)!=bits(expectedPosition[2]) || bits(d->field4C)!=bits(expected4C)
        || bits(d->field3C) || bits(d->field40) || bits(d->field44) || bits(d->field48)
        || bits(d->field50) || bits(d->field54) || d->flags!=expectedFlags
-       || d->field60!=3 || d->field61!=3 || d->field62!=0x1A || d->field63!=255) error=7;
+       || d->field60!=3 || d->field61!=3 || d->field62!=0x1A || d->field63!=-1) error=7;
     snapshots[i]=*d;
     lastDescriptor=d;
     if(mutateSubmitProgress && !i) state()->parameters.field08=2.25f;
@@ -197,9 +199,6 @@ void *memcpy(void *destination, const void *source, u32 length) {
 }
 static void initialize(void) {
     int i,j;
-    f32 *globals[8]={&D_800A1390,&D_800A1394,&D_800A1398,&D_800A139C,
-                    &D_800A13A0,&D_800A13A4,&D_800A13A8,&D_800A13AC};
-    for(i=0;i<8;i++) *globals[i]=number(literalWords[i]);
     for(i=0;i<80;i++) record.bytes[i]=0xA5;
     for(i=0;i<8;i++) for(j=0;j<0xC0;j++) results[i].bytes[j]=0xA5;
     for(i=0;i<64;i++) samples[i]=0;
@@ -213,14 +212,14 @@ static void initialize(void) {
     state()->parameters.field00=state()->parameters.field04=0; state()->parameters.field08=1.125f;
     D_800BE9A4=1;
     expectedFlags=0x801E05; expectedField00=0x200005; expectedField17=255;
-    expectedBonus=bits(D_800A1390); expectedPeriod=D_800A1394;
+    expectedBonus=literalWords[0]; expectedPeriod=number(literalWords[1]);
     floatCalls=integerCalls=mathCalls=submissions=copies=error=failures=traceLength=0;
-    mutateInitial=mutateConstants=mutatePosition=mutateMetadata=0;
+    mutateInitial=mutatePosition=mutateMetadata=0;
     mutateSubmitProgress=mutateCopyProgress=mutateDescriptor=mutateFlags=flagsOverride=0;
     inWeighted=weightedFloats=weightedIntegers=weightedPoints=weightedAllocations=0;
     lastDescriptor=NULL;
 }
-static int fences(void) {
+int fences(void) {
     int i,k;
     for(i=0;i<80;i++) if(i!=1 && i!=0xC && (i<0x28 || i>=0x40) && record.bytes[i]!=0xA5) return 1;
     for(k=0;k<8;k++) for(i=0;i<0xC0;i++) {
@@ -289,14 +288,14 @@ initialize(); mutateInitial=1; samples[0]=0.5f;
 func_150E8D5C(record.bytes);
 if(error || submissions!=1 || copies!=1 || state()->parameters.field08!=0.25f
    || state()->parameters.field00!=0.5f || state()->parameters.field04!=0.5f
-   || expectedBonus!=bits(3) || expectedPeriod!=4 || fences()) return 1;
+   || expectedBonus!=literalWords[0] || bits(expectedPeriod)!=literalWords[1] || fences()) return 1;
 ''')
 
-    def test_per_sample_globals_live_but_bonus_and_period_captured(self):
+    def test_rom_literals_across_three_emissions(self):
         self.run_host(r'''
-initialize(); state()->parameters.field08=3.125f; mutateConstants=1;
+initialize(); state()->parameters.field08=3.125f;
 func_150E8D5C(record.bytes);
-if(error || submissions!=3 || copies!=3 || D_800A1390!=99 || D_800A1394!=100
+if(error || submissions!=3 || copies!=3
    || expectedBonus!=literalWords[0] || bits(expectedPeriod)!=literalWords[1]
    || state()->parameters.field08!=0.125f || fences()) return 1;
 ''')
@@ -394,7 +393,7 @@ if(error || submissions!=1 || copies!=1 || floatCalls!=7 || integerCalls!=4
         finally:
             self.fixture = original
 
-    def test_retail_callback_literals_reserved_holes_and_no_instruction_guards(self):
+    def test_retail_callback_literals_reserved_holes_and_relocations(self):
         self.assertEqual(struct.unpack_from('>2I', self.rom, 0x22F074), (0x150E8B1C, 0x150E8D5C))
         words = struct.unpack('>224I', self.rom[0x11620C:0x11658C])
         self.assertEqual(words[0], 0x27BDFEF8)
@@ -403,7 +402,17 @@ if(error || submissions!=1 || copies!=1 || floatCalls!=7 || integerCalls!=4
         self.assertNotIn('reserved5C', self.body)
         self.assertNotIn('reserved64', self.body)
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source:
-            self.assertFalse(any(row['function'] == 'func_150E8D5C' for row in csv.DictReader(source)))
+            rows = [r for r in csv.DictReader(source) if r['function'] == 'func_150E8D5C']
+        self.assertEqual(len(rows), 16)
+        for i, row in enumerate(rows):
+            kind = 'R_MIPS_LO16' if i % 2 else 'R_MIPS_HI16'
+            self.assertEqual(row['expected_relocations'], kind + ':.rodata')
+            self.assertEqual(row['replacement_relocations'], f'{kind}:D_{0x800A1390+4*(i//2):08X}')
+            self.assertFalse(row['insert_after'])
+            self.assertEqual(row['omit'], 'false')
+            word = int(row['expected'], 0)
+            self.assertEqual(int(row['replacement'], 0), word & 0xffff0000)
+            self.assertEqual(word & 0xffff, 4*(1+i//2) if i % 2 else 0)
 
     def test_fresh_ido_body_and_linked_constructor_wrappers(self):
         compiler = self.root / 'ido/ido5.3_recomp/cc'
@@ -418,8 +427,8 @@ if(error || submissions!=1 || copies!=1 || floatCalls!=7 || integerCalls!=4
             '-o', str(obj), str(source)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout + result.stderr, '')
-        script.write_text('SECTIONS { .text 0x150E8D5C : SUBALIGN(4) { *(.text) } }\n')
-        targets = {name: int(name[2:], 16) for name in self.constants}
+        script.write_text('SECTIONS { .text 0x150E8D5C : SUBALIGN(4) { *(.text) } .rodata 0x800A1390 : { *(.rodata) } }\n')
+        targets = {}
         targets.update({'D_800BE9A4': 0x800BE9A4, 'func_150ADA68': 0x150ADA68,
                         'func_150ADA20': 0x150ADA20, 'func_151436B4': 0x151436B4,
                         'func_15130374': 0x15130374, 'memcpy': 0x10022EC0})
@@ -431,26 +440,177 @@ if(error || submissions!=1 || copies!=1 || floatCalls!=7 || integerCalls!=4
         data = binary.read_bytes()
         words = struct.unpack('>' + 'I' * (len(data) // 4), data)
         count = max(i for i, word in enumerate(words) if word == 0x03E00008) + 2
-        self.assertEqual(count, 219)
-        self.assertEqual(0x10000 - (words[0] & 0xFFFF), 0x120)
+        self.assertEqual(count, 224)
+        self.assertEqual(0x10000 - (words[0] & 0xFFFF), 0x108)
         padded = words[:count] + (0,) * (224 - count)
         retail = struct.unpack('>224I', self.rom[0x11620C:0x11658C])
-        self.assertEqual(sum(a != b for a, b in zip(padded, retail)), 213)
+        self.assertEqual(padded, retail)
         production = self.root / 'conker/build/conker.us.elf'
         self.assertTrue(production.is_file(), 'production relink is required')
         linked, _, addresses = match_progress.load_elf_functions(str(production), 'mips-linux-gnu-objdump')
         self.assertEqual(addresses['func_150E8D5C'], 0x150E8D5C)
         self.assertEqual(tuple(linked['func_150E8D5C']), padded)
         self.assertEqual(hashlib.sha256(struct.pack('>224I', *padded)).hexdigest(),
-                         '5804b8b394d8f1474e6e974134cb15f9c9db4a9c56f63df710ec7a71087a2f34')
+                         '88b529b54d3e441fc07fd09d1c06de96aacf21ee8bb6136ad7fa0f731f131638')
         for name, count in (('func_15130280', 61), ('func_15130374', 18), ('func_151303BC', 12),
                             ('func_151436B4', 34), ('func_150E8A80', 39), ('func_150E90DC', 39)):
             with self.subTest(function=name):
                 self.assertEqual(len(linked[name]), count)
                 first = 0x2D4B0 + addresses[name] - 0x15000000
                 self.assertEqual(struct.pack('>' + 'I' * count, *linked[name]), self.rom[first:first+4*count])
-        print('child emission slot:', {'body_words': 219, 'slot_words': 224,
-              'frame_bytes': 0x120, 'different_words': 213})
+
+ENTRY, TABLE, RATE = 0x150E8D5C, 0x800A1390, 0x800BE9A4
+FLOAT, INTEGER, SPHERE = 0x150ADA68, 0x150ADA20, 0x151436B4
+SUBMIT, COPY = 0x15130374, 0x10022EC0
+RECORD, OUTPUT = 0x80300000, 0x80301000
+CASES = [(progress, flags, failures, mutate) for progress in (-1., .75, 1., 3.)
+         for flags in range(4) for failures in (0, 1, 5, 7) for mutate in (False, True)]
+
+
+class ChildGuest(DispatchGuest):
+    def __init__(self, code, case, phase, constants):
+        progress, self.flags, self.failures, mutate = case
+        memory = dict.fromkeys(range(STACK-320, STACK+32), 0xad)
+        memory.update(dict.fromkeys(range(RECORD, RECORD+80), 0xab))
+        memory.update(dict.fromkeys(range(OUTPUT, OUTPUT+0x300), 0xcd))
+        memory.update(enumerate(struct.pack('>8I', *constants), TABLE))
+        memory.update(enumerate(struct.pack('>f', .5), RATE))
+        memory.update(enumerate(struct.pack('>6f', 1, 2, 3, 0, 0, progress), RECORD+40))
+        CameraRibbonOracle.__init__(self, code, memory, phase=phase, entry=ENTRY, args=(RECORD,))
+        self.frame = self.r[29]-264
+        self.mutate = mutate
+        self.nf = self.ni = self.attempt = 0
+        self.events.clear()
+
+    def record_call(self, target):
+        assert self.r[29] == self.frame
+        self.calls.append(target)
+        p = self.frame+0x94
+        if target == SPHERE:
+            turn = 4. if self.mutate else floating(self.get(TABLE+4, 4))
+            assert self.f[12] == bits(.25*turn) and self.f[14] == bits(-.5*turn)
+            assert self.r[6] == bits(10.) and self.r[7] == p+0x30
+        elif target == SUBMIT:
+            assert tuple(self.arguments(5)) == (p, 0, 4, 0xc7, 0x81)
+            # Reserved regions retain the frame sentinel across iterations.
+            desc = bytearray([0xad]*0x70)
+            struct.pack_into('>IIHHII', desc, 0, 0x200005, 0, 0xe01, 55, 0, 0)
+            desc[20:30] = bytes((15, 17, 5, 255, 68, 60, 39, 0x80000001 % 119+100, 255, 22))
+            struct.pack_into('>3H', desc, 30, 30, 8, 55)
+            field24 = 16. if self.mutate else (0.5*3727+99979)*floating(bits(.00001))
+            field4c = 59.5 if self.mutate else (0.5*471-1242)*floating(bits(.01))
+            struct.pack_into('>13f', desc, 36, field24, 109.5, 109.5, 11, 22, 33,
+                             0, 0, 0, 0, field4c, 0, 0)
+            flags = 0x801e05 | (self.flags & 1) << 7 | (self.flags & 2) << 5
+            struct.pack_into('>I', desc, 88, flags)
+            desc[96:100] = bytes((3, 3, 26, 255))
+            actual = bytes(self.memory[p+i] for i in range(len(desc)))
+            assert actual == desc, [(i, a, b) for i, (a, b) in enumerate(zip(actual, desc)) if a != b]
+        elif target == COPY:
+            dest = OUTPUT+0x100*(self.attempt-1)+0xa8
+            assert tuple(self.arguments(3)) == (dest, self.frame+0x8c, 4)
+
+    def hook(self, target):
+        for i in (*range(1, 16), 24, 25):
+            self.r[i] = 0xbabe0000+i
+        self.f[:20] = [0xbad00000]*20
+        for i in range(4):
+            self.put(self.frame+4*i, 0xabad0000+i, 4)
+        if target == FLOAT:
+            if self.nf == 0:
+                self.put(RECORD+52, bits(.25), 4)
+                self.put(RECORD+56, bits(.5), 4)
+                if self.mutate:
+                    self.put(TABLE, bits(3.), 4)
+                    self.put(TABLE+4, bits(4.), 4)
+                self.f[0] = bits(.5)
+            else:
+                phase = (self.nf-1) % 6
+                self.f[0] = bits((.5, .5, .25, -.5, .5, .5)[phase])
+                if self.mutate and phase in (1, 5):
+                    offset = 8 if phase == 1 else 20
+                    for i in range(3):
+                        self.put(TABLE+offset+i*4, bits(float(i+(2 if phase == 1 else 5))), 4)
+                if phase == 5:
+                    self.put(RECORD+12, 0xc7, 1)
+                    self.put(RECORD+1, 0x81, 1)
+            self.nf += 1
+        elif target == INTEGER:
+            if self.mutate:
+                self.put(TABLE, bits(99.), 4)
+                self.put(TABLE+4, bits(100.), 4)
+            self.r[2] = (0xffffffff, 0x80000001, self.flags & 1, self.flags >> 1)[self.ni % 4]
+            self.ni += 1
+        elif target == SPHERE:
+            for i in range(3):
+                self.put(self.frame+0xc4+i*4, bits(float(i+1)), 4)
+                self.put(RECORD+40+i*4, bits(10.*(i+1)), 4)
+        elif target == SUBMIT:
+            self.r[2] = 0 if self.failures >> self.attempt & 1 else OUTPUT+0x100*self.attempt
+            self.attempt += 1
+        elif target == COPY:
+            dest = OUTPUT+0x100*(self.attempt-1)+0xa8
+            self.put(dest, self.get(self.frame+0x8c, 4), 4)
+            self.put(self.frame+0x8c, bits(-1.), 4)
+            self.r[2] = dest
+        else:
+            raise AssertionError(hex(target))
+
+
+class ChildMatchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.c = Path(__file__).resolve().parents[2]/'conker'
+        rom = (cls.c/'conker.us.bin').read_bytes()
+        first, address, _, _ = load_game_data_layout(cls.c)
+        cls.constants = struct.unpack_from('>8I', rom, first+TABLE-address)
+        cls.code = list(struct.unpack_from('>224I', rom, 0x11620c))
+
+    def test_paths(self):
+        visited = set()
+        for case in CASES:
+            progress, _, failures, mutate = case
+            count = 0 if progress <= .75 else int(progress)
+            for phase in (0, 8):
+                guest = ChildGuest(self.code, case, phase, self.constants)
+                want = guest.memory.copy()
+                guest.run()
+                visited.update(guest.visits)
+                calls = [FLOAT]
+                want.update(enumerate(struct.pack('>3f', .25, .5, progress+.25-count), RECORD+52))
+                if mutate:
+                    want.update(enumerate(struct.pack('>2f', 3, 4), TABLE))
+                if count:
+                    want[RECORD+12], want[RECORD+1] = 0xc7, 0x81
+                    want.update(enumerate(struct.pack('>3f', 10, 20, 30), RECORD+40))
+                    if mutate:
+                        want.update(enumerate(struct.pack('>8f', 99, 100, 2, 3, 4, 5, 6, 7), TABLE))
+                for i in range(count):
+                    calls.extend([INTEGER, INTEGER, FLOAT, FLOAT, INTEGER, INTEGER,
+                                  FLOAT, FLOAT, FLOAT, SPHERE, FLOAT, SUBMIT])
+                    if not (failures >> i & 1):
+                        calls.append(COPY)
+                        bonus = bits(3.) if mutate else self.constants[0]
+                        want.update(enumerate(struct.pack('>I', bonus), OUTPUT+0x100*i+0xa8))
+                self.assertEqual(guest.calls, calls, case)
+
+                def external(memory):
+                    return {a: b for a, b in memory.items() if not guest.frame <= a < guest.frame+264}
+                self.assertEqual(external(guest.memory), external(want), case)
+        # The divisor is the nonzero constant 119, so the break is unreachable.
+        self.assertEqual([i for i in range(224) if ENTRY+4*i not in visited], [96])
+
+    def test_linked(self):
+        elf = (self.c/'build/conker.us.elf').read_bytes()
+        syms = {n: r[1] for _, n, r, _ in symbol_rows(elf) if n}
+        self.assertEqual(syms['func_150E8D5C'], ENTRY)
+        pos = elf_slot_offset(elf, 0x8008a5b8, 4)
+        self.assertEqual(struct.unpack_from('>I', elf, pos)[0], ENTRY)
+        data, refs = payload(self.c/'build/src/game/generated_113D60.c.o', 'func_150E8D5C')
+        self.assertEqual(len(refs), 32)
+        self.assertEqual(bound_blob(data, refs, syms), self.code)
+        pos = elf_slot_offset(elf, ENTRY, 896)
+        self.assertEqual(list(struct.unpack_from('>224I', elf, pos)), self.code)
 
 
 if __name__ == '__main__':
