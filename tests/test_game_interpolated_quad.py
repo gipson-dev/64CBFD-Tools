@@ -118,7 +118,9 @@ class InterpolatedQuadTests(unittest.TestCase):
         pos = elf_slot_offset(self.elf, 0x80089E1C+26*4, 4)
         self.assertEqual(struct.unpack_from('>I', self.elf, pos)[0], ENTRY)
         self.assertEqual(struct.unpack_from('>I', self.rom, 0x22E944)[0], ENTRY)
-        # The dispatcher is still a stub. Check the original slot lookup and sign extension.
+        # Check the dispatcher slot lookup and sign extension against both images.
+        call = elf_slot_offset(self.elf, 0x1513DC04, 40)
+        self.assertEqual(self.elf[call:call+40], self.rom[0x16B0B4:0x16B0DC])
         self.assertEqual(struct.unpack_from('>10I', self.rom, 0x16B0B4),
                          (0x920D0073, 0x3C198009, 0x00062C00, 0x000D6080, 0x032CC821,
                           0x8F399E1C, 0x00055C03, 0x01602825, 0x0320F809, 0x02002025))
