@@ -19,9 +19,12 @@ def ex(op,*a):
         if op=='shl':return C(v[0]<<v[1])
     return (op,*a)
 
-def bound_blob(raw,bindings,symbols=None):
+def bound_blob(raw,bindings,symbols=None,*,elf_order=False):
     original=list(struct.unpack('>%dI'%(len(raw)//4),raw));ws=original[:];pending={}
-    for at,rows in sorted(bindings.items()):
+    # Actual ELF tables pair HI16/LO16 by entry order. Guard simulations
+    # rebuild offset maps by insertion and emit them in instruction order.
+    entries = bindings.items() if elf_order else sorted(bindings.items())
+    for at,rows in entries:
         assert len(rows)==1
         i=at//4;kind,name=rows[0];v=int(name.split('_')[1],16) if symbols is None else symbols[name]
         if kind=='R_MIPS_HI16':pending.setdefault(name,[]).append(i)

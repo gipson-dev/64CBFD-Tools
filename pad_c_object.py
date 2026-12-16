@@ -124,6 +124,7 @@ def emit_padded_assembly(
     rodata_symbol=None,
     word_patches_path=None,
     function_objects=None,
+    preserve_relocation_order=(),
 ):
     text, compiled, relocations = parse_object(object_path)
     function_sources = {
@@ -146,6 +147,10 @@ def emit_padded_assembly(
             override_relocations,
         )
     word_patches = load_word_patches(word_patches_path, filename)
+    ordered = set(preserve_relocation_order)
+    missing = ordered - function_sources.keys()
+    if missing:
+        raise ValueError(f"unknown relocation-order functions: {sorted(missing)}")
     applied_patches = set()
     retail_names = {row["name"] for row in retail}
     section = retail[0]["section"]
@@ -208,6 +213,21 @@ def emit_padded_assembly(
             if patch_name == name and patch["omit"]
         )
         emitted_size = symbol["size"] + inserted_size - omitted_size
+        if name in ordered:
+            if emitted_size > retail_size or any(fn == name for fn, _ in word_patches):
+                raise ValueError(f"{name} requires an unpatched, in-slot body")
+            # MIPS HI16 uses the next matching LO16 in relocation table order.
+            # Sorting by instruction address can pair it with a different addend.
+            # Anchor each directive at the function start before emitting words.
+            for offset, entries in source_relocations.items():
+                if start <= offset < start + emitted_size:
+                    for kind, target_symbol in entries:
+                        if target_symbol == ".rodata" and rodata_symbol is not None:
+                            target_symbol = rodata_symbol
+                        output.append(
+                            f".reloc .+0x{offset - start:X}, {kind}, {target_symbol}"
+                        )
+            source_relocations = {}
         if emitted_size > retail_size:
             if retail_size < 8:
                 raise ValueError(
@@ -355,6 +375,13 @@ def main():
         help="CSV of guarded compiled-word replacements",
     )
     parser.add_argument(
+        "--preserve-relocation-order",
+        action="append",
+        default=[],
+        metavar="FUNCTION",
+        help="retain compiler relocation order for an unpatched in-slot function",
+    )
+    parser.add_argument(
         "--function-object",
         action="append",
         default=[],
@@ -378,6 +405,7 @@ def main():
             rodata_symbol=args.rodata_symbol,
             word_patches_path=args.word_patches,
             function_objects=function_objects,
+            preserve_relocation_order=args.preserve_relocation_order,
         ),
         newline="\n",
     )
