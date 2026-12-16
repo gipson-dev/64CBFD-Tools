@@ -149,6 +149,7 @@ class HudModelTests(unittest.TestCase):
                          ','.join(map(str, trace)) or '0', ','.join(map(str, guest.output()))))
         source = """
 #include <ultra64.h>
+u32 func_1510D0EC(s32, s32 *, s32, s32);
 u8 D_800BE9C0;
 void func_15043D90(Mtx *, f32, f32, f32, f32, f32, f32, f32, f32, f32);
 """ + fragment + """
