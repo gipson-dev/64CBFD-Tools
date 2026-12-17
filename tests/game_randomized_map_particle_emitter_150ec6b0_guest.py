@@ -19,6 +19,8 @@ class Emitter:
     colors: tuple
     extent_scale: float
     extent_base: float
+    kind: int = 0
+    literals: tuple = LITERALS
 
 
 SLOT_90 = Emitter(ENTRY, 0x800A1578, (71, 194, 0, 255, 192, 73, 0), 80., 92.)
@@ -45,7 +47,7 @@ def fixture(c):
     m.update({RECORD+i:0xA5 for i in range(72)})
     for off,v in ((0x28,bits(1.)),(0x2C,bits(-2.)),(0x30,bits(3.)),(0x34,c.accumulator)):put(m,RECORD+off,v)
     m[RECORD+0xC]=c.priority;m[RECORD+1]=c.context
-    for i,v in enumerate(LITERALS):put(m,c.emitter.pool+4*i,v)
+    for i,v in enumerate(c.emitter.literals):put(m,c.emitter.pool+4*i,v)
     put(m,STEP,c.timestep)
     m.update({OUTPUT+i:0xA5 for i in range(8*192)})
     return m
@@ -65,7 +67,7 @@ def provider(m,c,t,args,ordinal,home):
             m[RECORD+0xC]=(c.priority+ordinal)&255;m[RECORD+1]=(c.context^ordinal)&255
         return c.integer_draws[(ordinal-1)%len(c.integer_draws)]
     if t==FACTORY:
-        assert args==(d,0,0,16,m[RECORD+0xC],m[RECORD+1]),args
+        assert args==(d,c.emitter.kind,0,16,m[RECORD+0xC],m[RECORD+1]),args
         if c.mode&2:m[d+0x14]=(m[d+0x14]+1)&255
         answer=OUTPUT+192*(ordinal-1)if c.allocation_mask&(1<<(ordinal-1))else 0
         if answer:
@@ -92,30 +94,37 @@ def reference(initial,c,home=None):
         if t==FRNG and c.float_flags is not None:fcsr=(fcsr&~0x3F000)|c.float_flags[(counts[t]-1)%len(c.float_flags)]
         return answer
     draw=call(FRNG)
-    increment=calc(calc(calc(bits(1352.),calc(draw,LITERALS[0],2),0),LITERALS[1],2),read(m,STEP),2)
+    pool = c.emitter.literals
+    if c.emitter.kind == 1:
+        rate = calc(pool[0], calc(draw, pool[1], 2), 0)
+        size, flags, jitter, lifetime_range, lifetime_base = 80, 0x90DE07, 27., 78, 126
+    else:
+        rate = calc(calc(bits(1352.), calc(draw, pool[0], 2), 0), pool[1], 2)
+        size, flags, jitter, lifetime_range, lifetime_base = 70, 0x80DE07, 11., 51, 80
+    increment = calc(rate, read(m, STEP), 2)
     put(m,RECORD+0x34,calc(read(m,RECORD+0x34),increment,0))
     if floating(read(m,RECORD+0x34))>1.:
-        m[e]=m[e+1]=0;put(m,e+12,LITERALS[2])
+        m[e]=m[e+1]=0;put(m,e+12,pool[2])
         for off,value,size in ((0,0x200005,4),(4,0,4),(8,0x5103,2),(12,0,4),(16,0,4),
-            (0x1C,255,1),(0x1D,108,1),(0x1E,70,2),(0x20,3,2),(0x22,70,2),
-            (0x24,LITERALS[3],4),(0x58,0x80DE07,4),(0x60,8,1),(0x61,6,1),
+            (0x1C,255,1),(0x1D,108,1),(0x1E,size,2),(0x20,3,2),(0x22,size,2),
+            (0x24,pool[3],4),(0x58,flags,4),(0x60,8,1),(0x61,6,1),
             (0x62,22,1),(0x63,255,1),(0x64,255,1),(0x65,0,1)):put(m,d+off,value,size)
         for i,v in enumerate(c.emitter.colors):m[d+0x14+i]=v
         for i in range(12):m[d+0x30+i]=m[RECORD+0x28+i]
         for i in range(0x3C,0x54):m[d+i]=0
         for iteration in range(8):
             m[e+2]=call(RNG)%5+4;m[e+3]=call(RNG)%5+4
-            put(m,e+4,calc(call(FRNG),bits(11.),2));put(m,e+8,calc(call(FRNG),bits(11.),2))
-            parameter=calc(call(FRNG),LITERALS[5],2)
+            put(m,e+4,calc(call(FRNG),bits(jitter),2));put(m,e+8,calc(call(FRNG),bits(jitter),2))
+            parameter=calc(call(FRNG),pool[-1],2)
             put(m,d+0x58,read(m,d+0x58)&~0xC0)
-            put(m,d+0x54,calc(parameter,LITERALS[4],0))
+            put(m,d+0x54,calc(parameter,pool[-2],0))
             first=0x80 if call(RNG)&1 else 0
             second=0x40 if call(RNG)&1 else 0
             put(m,d+0x58,read(m,d+0x58)|first|second)
-            m[d+0x1B]=call(RNG)%101+100;put(m,d+0xA,call(RNG)%51+80,2)
+            m[d+0x1B]=call(RNG)%101+100;put(m,d+0xA,call(RNG)%lifetime_range+lifetime_base,2)
             extent=calc(calc(call(FRNG),bits(c.emitter.extent_scale),2),bits(c.emitter.extent_base),0)
             put(m,d+0x2C,extent);put(m,d+0x28,extent)
-            answer=call(FACTORY,d,0,0,16,m[RECORD+0xC],m[RECORD+1])
+            answer=call(FACTORY,d,c.emitter.kind,0,16,m[RECORD+0xC],m[RECORD+1])
             if answer:call(COPY,answer+0xA8,e,16)
             put(m,RECORD+0x34,calc(read(m,RECORD+0x34),bits(1.),1))
             if not floating(read(m,RECORD+0x34))>1.:break
