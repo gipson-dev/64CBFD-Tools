@@ -54,7 +54,7 @@ from tools.experiments import game_embedded_dual_phase_position_update_match as 
 from tools.experiments import game_list_owner_make as route
 from tools.check_game_data_layout import audit_layout
 from tools.experiments.game_actor_classifier_candidates import ELF_HEADER,SECTION_HEADER,read_c_string
-base=out/'baseline';where=out/'image-qualification';where.mkdir(exist_ok=True)
+base=out/'baseline';where=out/'image-qualification'
 SOURCE=screen.SOURCE;FUNCTION=screen.FUNCTION;OBJECT='conker/build/src/game/generated_FDD70.c.o'
 
 def assemble(name,text):

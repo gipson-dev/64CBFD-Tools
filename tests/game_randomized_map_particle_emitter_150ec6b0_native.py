@@ -1,4 +1,5 @@
 """SDK32 semantic C checks using defined packet fields and independent vectors."""
+from dataclasses import replace
 from pathlib import Path
 import json,subprocess,sys
 from tools.experiments import game_randomized_map_particle_emitter_150ec6b0_match as packet
@@ -17,9 +18,10 @@ def hash_output(memory):
         for word in words:
             for byte in word.to_bytes(4,'big'):h=((h^byte)*16777619)&0xFFFFFFFF
     return h
-def vectors():
+def vectors(destination=out, emitter=g.SLOT_90):
     rows=[];steps=[]
     for c in [c for c in g.cases()if c.fcsr==0 and c.phase==0]:
+        c = replace(c, emitter=emitter)
         memory=g.fixture(c);final,calls,observations,fcsr=g.reference(memory,c);start=len(steps)
         for (target,args),obs in zip(calls,observations):
             args=list(args)+[0]*(6-len(args))
@@ -37,7 +39,7 @@ def vectors():
     text+='static const Row rows[]={'+','.join('{'+','.join((f'0x{c.accumulator:X}u',f'0x{c.timestep:X}u',arr(list(c.float_draws)+[0]*(5-len(c.float_draws))),str(len(c.float_draws)),arr(list(c.integer_draws)+[0]*(10-len(c.integer_draws))),str(len(c.integer_draws)),str(c.allocation_mask),str(c.mode),str(c.priority),str(c.context),str(start),str(count),f'0x{final:X}u',f'0x{h:X}u'))+'}'for c,start,count,final,h in rows)+'};\n'
     text+='static const u32 fields[][2]={'+','.join('{%d,%d}'%v for v in FIELDS)+'};\n'
     text+='static const u32 extraFields[][2]={'+','.join('{%d,%d}'%v for v in EXTRA)+'};\n'
-    (out/'native-vectors.h').write_text(text);return len(rows)
+    (destination/'native-vectors.h').write_text(text);return len(rows)
 HARNESS=r'''
 #define OFF __builtin_offsetof
 typedef char layouts[sizeof(void*)==4&&sizeof(struct260)==36&&sizeof(RandomParticleRecord1199D0)==56&&OFF(RandomParticleRecord1199D0,emitter)==40&&sizeof(RandomParticleDefinition1199D0)==112&&sizeof(RandomParticleExtra1199D0)==16?1:-1];

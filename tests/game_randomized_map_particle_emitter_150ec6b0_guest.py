@@ -13,6 +13,18 @@ ENTRY=0x150EC6B0;FRNG=0x150ADA68;RNG=0x150ADA20;FACTORY=0x15130280;COPY=0x10022E
 RECORD=0x30000;OUTPUT=0x60000;STEP=0x800BE9A4
 LITERALS=(0x44D44000,0x38D1B717,0x3F7870B9,0x3F82B114,0x3DC8B43A,0x3E3020C5)
 @dataclass(frozen=True)
+class Emitter:
+    entry: int
+    pool: int
+    colors: tuple
+    extent_scale: float
+    extent_base: float
+
+
+SLOT_90 = Emitter(ENTRY, 0x800A1578, (71, 194, 0, 255, 192, 73, 0), 80., 92.)
+
+
+@dataclass(frozen=True)
 class Case:
     accumulator:int=bits(2.25)
     timestep:int=bits(.25)
@@ -25,6 +37,7 @@ class Case:
     fcsr:int=0
     priority:int=0xAB
     context:int=0xCD
+    emitter: Emitter = SLOT_90
 
 def addresses(home):return home-272+0x9C,home-272+0x8C
 def fixture(c):
@@ -32,7 +45,7 @@ def fixture(c):
     m.update({RECORD+i:0xA5 for i in range(72)})
     for off,v in ((0x28,bits(1.)),(0x2C,bits(-2.)),(0x30,bits(3.)),(0x34,c.accumulator)):put(m,RECORD+off,v)
     m[RECORD+0xC]=c.priority;m[RECORD+1]=c.context
-    for i,v in enumerate(LITERALS):put(m,0x800A1578+4*i,v)
+    for i,v in enumerate(LITERALS):put(m,c.emitter.pool+4*i,v)
     put(m,STEP,c.timestep)
     m.update({OUTPUT+i:0xA5 for i in range(8*192)})
     return m
@@ -87,7 +100,7 @@ def reference(initial,c,home=None):
             (0x1C,255,1),(0x1D,108,1),(0x1E,70,2),(0x20,3,2),(0x22,70,2),
             (0x24,LITERALS[3],4),(0x58,0x80DE07,4),(0x60,8,1),(0x61,6,1),
             (0x62,22,1),(0x63,255,1),(0x64,255,1),(0x65,0,1)):put(m,d+off,value,size)
-        for i,v in enumerate((71,194,0,255,192,73,0)):m[d+0x14+i]=v
+        for i,v in enumerate(c.emitter.colors):m[d+0x14+i]=v
         for i in range(12):m[d+0x30+i]=m[RECORD+0x28+i]
         for i in range(0x3C,0x54):m[d+i]=0
         for iteration in range(8):
@@ -100,7 +113,7 @@ def reference(initial,c,home=None):
             second=0x40 if call(RNG)&1 else 0
             put(m,d+0x58,read(m,d+0x58)|first|second)
             m[d+0x1B]=call(RNG)%101+100;put(m,d+0xA,call(RNG)%51+80,2)
-            extent=calc(calc(call(FRNG),bits(80.),2),bits(92.),0)
+            extent=calc(calc(call(FRNG),bits(c.emitter.extent_scale),2),bits(c.emitter.extent_base),0)
             put(m,d+0x2C,extent);put(m,d+0x28,extent)
             answer=call(FACTORY,d,0,0,16,m[RECORD+0xC],m[RECORD+1])
             if answer:call(COPY,answer+0xA8,e,16)
@@ -110,14 +123,16 @@ def reference(initial,c,home=None):
     return m,calls,observations,fcsr
 
 class Oracle(fp.Oracle):
-    def __init__(self,words,c,entry=ENTRY,connected=None,memory=None):
+    def __init__(self,words,c,entry=None,connected=None,memory=None):
+        if entry is None:
+            entry = c.emitter.entry
         self.c=c;self.home=STACK+c.phase
         FactoryOracle.__init__(self,words,fixture(c)if memory is None else memory,c,entry=entry,arguments=(RECORD,),connected=connected)
         self.initial=dict(self.memory);self.before_f=self.f[:];self.fcsr=c.fcsr
         self.counts={};self.observations=[]
     def record_call(self,t):
-        args=tuple(map(u32,self.arguments({ENTRY:1,FRNG:0,RNG:0,FACTORY:6,COPY:3}[t])))
-        if t==ENTRY:self.home=self.r[29]
+        args=tuple(map(u32,self.arguments({self.c.emitter.entry:1,FRNG:0,RNG:0,FACTORY:6,COPY:3}[t])))
+        if t==self.c.emitter.entry:self.home=self.r[29]
         self.calls.append((t,args));self.events.append(('CALL',t,args))
         self.counts[t]=self.counts.get(t,0)+1
         self.observations.append(snapshot(self.memory,self.home,self.fcsr))
