@@ -167,7 +167,9 @@ static int run(void) {
 def execute(source, path, opt, root=ROOT):
     src, exe = path/'emitter.c', path/'emitter'
     start = source.index('typedef struct {\n    f32 x;\n    f32 y;\n    f32 z;\n} AttachmentMotion151B0B88;')
-    body = source[start:source.index('s32 func_151B118C()', start)]
+    function = source.index('void func_151B0B88(u8 *record) {', start)
+    end = source.index('\n}', function) + 2
+    body = source[start:end] + '\n'
     preamble = """#include <ultra64.h>
 #include "structs.h"
 void *memcpy(void *, const void *, u32);
