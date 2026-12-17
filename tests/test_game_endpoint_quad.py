@@ -1,4 +1,4 @@
-"""Compare both endpoint offsets and the vertex buffers against the US renderer."""
+"""Check both endpoint callbacks through their own US dispatch table slots."""
 import csv
 import math
 import struct
@@ -23,7 +23,7 @@ from tools.tests.test_game_random_curve_record import START
 
 ROOT = Path(__file__).resolve().parents[2]
 C = ROOT / "conker"
-ENTRY, DISPATCH, SLOT, VIEWS = 0x15197C10, 0x1513DC04, 0x80089E40, 0x800DBFF0
+DISPATCH, TABLE, VIEWS = 0x1513DC04, 0x80089E1C, 0x800DBFF0
 CASES = tuple(row[:5] for row in SEGMENTS) + (
     (1., .5, (8., 2., 3.), (8., 2., 3.), (-4., 5., 6.)),
     (6., 1., (0., 0., 0.), (2., 4., 8.), (2., 4., 8.)),
@@ -54,19 +54,21 @@ def vertices(case):
 
 
 class EndpointGuest(QuadGuest):
-    def __init__(self, body, case, view, mode, phase=0, caller=None):
+    def __init__(self, body, case, view, mode, phase=0, caller=None, *, entry, index):
+        self.callback = entry
+        slot = TABLE + 4 * index
         memory = {}
         for address, size in ((STACK - 192, 224), (ACTOR, 288), (CAMERA, 4 * 0x9A0),
-                              (BUFFER, 128), (OTHER, 128), (SLOT, 4), (VIEWS, 4)):
+                              (BUFFER, 128), (OTHER, 128), (slot, 4), (VIEWS, 4)):
             memory.update(dict.fromkeys(range(address, address + size), 0xAD))
-        links = {ENTRY + 4 * i: v for i, v in enumerate(body)} if caller else {}
+        links = {entry + 4 * i: v for i, v in enumerate(body)} if caller else {}
         CameraRibbonOracle.__init__(self, caller or body, memory, phase=phase,
-                                    entry=DISPATCH if caller else ENTRY,
+                                    entry=DISPATCH if caller else entry,
                                     args=(ACTOR, view), connected=links)
         self.view, self.mode = view, mode
         self.put(VIEWS, CAMERA, 4)
-        self.put(SLOT, ENTRY, 4)
-        self.put(ACTOR + 115, 9, 1)
+        self.put(slot, entry, 4)
+        self.put(ACTOR + 115, index, 1)
         width, scale, start, end, camera = case
         for i, value in enumerate((width, scale, *start, *end)):
             self.put(ACTOR + 44 + i * 4, bits(value), 4)
@@ -89,14 +91,14 @@ class EndpointGuest(QuadGuest):
             super().execute(word)
 
     def record_call(self, target):
-        if target == ENTRY:
+        if target == self.callback:
             assert self.r[4:6] == [ACTOR, self.view & 0xFFFFFFFF]
-        assert target in (ENTRY, ALLOC, COPY)
+        assert target in (self.callback, ALLOC, COPY)
         super().record_call(target)
 
 
-def check(body, case, view, mode, phase=0, caller=None):
-    vm = EndpointGuest(body, case, view, mode, phase, caller)
+def check(body, case, view, mode, phase=0, caller=None, *, entry, index):
+    vm = EndpointGuest(body, case, view, mode, phase, caller, entry=entry, index=index)
     try:
         vm.run()
     except WindowBoundary:
@@ -104,7 +106,7 @@ def check(body, case, view, mode, phase=0, caller=None):
         assert vm.f[20:] == vm.saved_f
     else:
         assert not caller
-    assert vm.calls == ([ENTRY] if caller else []) + [ALLOC] + ([COPY] * 2 if mode >= 2 else [])
+    assert vm.calls == ([entry] if caller else []) + [ALLOC] + ([COPY] * 2 if mode >= 2 else [])
     assert vm.r[2] == (BUFFER if mode else 0)
     main, alternate = [bytearray([0xAD] * 128) for _ in range(2)]
     if mode >= 2:
@@ -123,31 +125,41 @@ def check(body, case, view, mode, phase=0, caller=None):
 
 
 class EndpointQuadTests(unittest.TestCase):
+    entry = 0x15197C10
+    index = 9
+    owner = 'generated_1C2C60'
+    rom_offset = 0x1C50C0
+
+    def run_case(self, case, view, mode, phase=0, caller=None):
+        return check(self.code, case, view, mode, phase, caller,
+                     entry=self.entry, index=self.index)
+
     @classmethod
     def setUpClass(cls):
         cls.rom = (C/'conker.us.bin').read_bytes()
         cls.elf = (C/'build/conker.us.elf').read_bytes()
-        cls.code = list(struct.unpack_from('>273I', cls.rom, 0x1C50C0))
+        cls.code = list(struct.unpack_from('>273I', cls.rom, cls.rom_offset))
         cls.caller = list(struct.unpack_from('>10I', cls.rom, 0x16B0B4))
-        source = (C/'src/game/generated_1C2C60.c').read_text()
-        pos = source.index('Vtx *func_15197C10(')
+        cls.symbol = f'func_{cls.entry:08X}'
+        source = (C/f'src/game/{cls.owner}.c').read_text()
+        pos = source.index(f'Vtx *{cls.symbol}(')
         cls.fragment = source[source.rindex('extern struct108 *D_800DBFF0;', 0, pos):source.index('\n}', pos)+2]
 
     def test_no_guards(self):
         with (C/'retail_word_patches.us.csv').open() as ledger:
-            self.assertFalse(any(r['function'] == 'func_15197C10' for r in csv.DictReader(ledger)))
+            self.assertFalse(any(r['function'] == self.symbol for r in csv.DictReader(ledger)))
 
     def test_linked(self):
         syms = {n: r[1] for _, n, r, _ in symbol_rows(self.elf) if n}
-        self.assertEqual(syms['func_15197C10'], ENTRY)
-        pos = elf_slot_offset(self.elf, ENTRY, 1092)
-        self.assertEqual(self.elf[pos:pos+1092], self.rom[0x1C50C0:0x1C5504])
-        data, refs = payload(C/'build/src/game/generated_1C2C60.c.o', 'func_15197C10')
+        self.assertEqual(syms[self.symbol], self.entry)
+        pos = elf_slot_offset(self.elf, self.entry, 1092)
+        self.assertEqual(self.elf[pos:pos+1092], self.rom[self.rom_offset:self.rom_offset+1092])
+        data, refs = payload(C/f'build/src/game/{self.owner}.c.o', self.symbol)
         self.assertEqual(bound_blob(data, refs, syms), self.code)
         self.assertEqual(len(refs), 5)
-        pos = elf_slot_offset(self.elf, 0x80089E1C+9*4, 4)
-        self.assertEqual(struct.unpack_from('>I', self.elf, pos)[0], ENTRY)
-        self.assertEqual(struct.unpack_from('>I', self.rom, 0x22E900)[0], ENTRY)
+        pos = elf_slot_offset(self.elf, TABLE + self.index * 4, 4)
+        self.assertEqual(struct.unpack_from('>I', self.elf, pos)[0], self.entry)
+        self.assertEqual(struct.unpack_from('>I', self.rom, 0x22E8DC + self.index * 4)[0], self.entry)
         # Check the dispatcher slot lookup and sign extension against both images.
         call = elf_slot_offset(self.elf, 0x1513DC04, 40)
         self.assertEqual(self.elf[call:call+40], self.rom[0x16B0B4:0x16B0DC])
@@ -161,8 +173,8 @@ class EndpointQuadTests(unittest.TestCase):
             for mode in range(4):
                 for view in (range(4) if mode else (-32768, -1, 0, 32767)):
                     for phase in (0, 8):
-                        direct = check(self.code, case, view, mode, phase)
-                        check(self.code, case, view, mode, phase, self.caller)
+                        direct = self.run_case(case, view, mode, phase)
+                        self.run_case(case, view, mode, phase, self.caller)
                         visited.update(direct.visits)
         self.assertEqual(len(visited), 273)
 
@@ -172,7 +184,7 @@ class EndpointQuadTests(unittest.TestCase):
             width, scale, start, end, camera = case
             for mode in range(4):
                 view = mode if mode else -1
-                model = check(self.code, case, view, mode)
+                model = self.run_case(case, view, mode)
                 values = [bits(v) for v in (width, scale, *start, *end, *camera)]
                 coords = [model.get(BUFFER+16*i+2*j, 2) for i in range(4) for j in range(4)]
                 rows.append((view, mode, values, coords))
@@ -222,7 +234,7 @@ static int run(void) {
             cameras[row->view].unk2FC=number(row->inputs[9]);
             cameras[row->view].unk300=number(row->inputs[10]);
         }
-        Vtx *result=func_15197C10(actor,row->view);
+        Vtx *result=CALLBACK(actor,row->view);
         if(failed || stage!=(row->mode>=2?3:1) || result!=(row->mode?vertices:NULL)) return 1;
         for(int i=0;i<128;i++) {
             u8 main=0xAD, alternate=0xAD;
@@ -238,9 +250,16 @@ static int run(void) {
 """
         with tempfile.TemporaryDirectory() as temp:
             src, exe = Path(temp)/'quad.c', Path(temp)/'quad'
-            src.write_text(source+START)
+            src.write_text(source.replace('CALLBACK', self.symbol) + START)
             for opt in ('-O0', '-O2'):
                 proc = subprocess.run([*native_command(opt), '-mstackrealign', str(src), '-o', str(exe)],
                                       cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, proc.stderr[:1500])
                 self.assertEqual(subprocess.run([str(exe)], timeout=5).returncode, 0, opt)
+
+
+class DualPointEndpointQuadTests(EndpointQuadTests):
+    entry = 0x1518EB10
+    index = 6
+    owner = 'generated_1BA1D0'
+    rom_offset = 0x1BBFC0
