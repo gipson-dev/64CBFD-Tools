@@ -1,0 +1,246 @@
+"""Compare both endpoint offsets and the vertex buffers against the US renderer."""
+import csv
+import math
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+from tools.experiments.game_paired_ground_constructor_match import payload
+from tools.experiments.game_path_heading_turn_roles import bound_blob
+from tools.tests.game_animation_timeline_oracle import bits, floating
+from tools.tests.test_game_camera_ribbon_renderer_recovery import CameraRibbonOracle
+from tools.tests.test_game_channel_dispatch import array
+from tools.tests.test_game_character_effect_pair import WindowCode, WindowBoundary
+from tools.tests.test_game_interpolated_quad import (
+    ACTOR, ALLOC, BUFFER, CAMERA, CASES as SEGMENTS, COPY, OTHER, QuadGuest,
+)
+from tools.tests.test_game_projected_packet_draw import native_command
+from tools.tests.test_game_queued_segment_writer import STACK
+from tools.tests.test_game_random_curve_record import START
+
+ROOT = Path(__file__).resolve().parents[2]
+C = ROOT / "conker"
+ENTRY, DISPATCH, SLOT, VIEWS = 0x15197C10, 0x1513DC04, 0x80089E40, 0x800DBFF0
+CASES = tuple(row[:5] for row in SEGMENTS) + (
+    (1., .5, (8., 2., 3.), (8., 2., 3.), (-4., 5., 6.)),
+    (6., 1., (0., 0., 0.), (2., 4., 8.), (2., 4., 8.)),
+    (5., 1., (1., 2., 3.), (17., -3., 8.), (1., 2., 3.)),
+    (2., .75, (1.25, 1.25, 7.), (9., 8., -2.), (4., 6., 10.)),
+)
+
+
+def single(x):
+    return floating(bits(x))
+
+
+def vertices(case):
+    width, scale, start, target, camera = case
+    start, target, camera = [list(map(single, v)) for v in (start, target, camera)]
+    end = [single(x + single(single(y - x) * single(scale))) for x, y in zip(start, target)]
+    for a, b in ((start, end), (end, start)):
+        d = [single(y - x) for x, y in zip(a, b)]
+        ray = [single(x - y) for x, y in zip(a, camera)]
+        cross = [single(single(d[i] * ray[j]) - single(ray[i] * d[j]))
+                 for i, j in ((1, 2), (2, 0), (0, 1))]
+        x, y, z = (single(v * v) for v in cross)
+        norm = single(single(x + y) + z)
+        factor = single(width / single(math.sqrt(norm))) if norm else 0
+        for sign in (1, -1):
+            yield [int(single(v + sign * single(c * factor))) & 65535
+                   for v, c in zip(a, cross)] + [0]
+
+
+class EndpointGuest(QuadGuest):
+    def __init__(self, body, case, view, mode, phase=0, caller=None):
+        memory = {}
+        for address, size in ((STACK - 192, 224), (ACTOR, 288), (CAMERA, 4 * 0x9A0),
+                              (BUFFER, 128), (OTHER, 128), (SLOT, 4), (VIEWS, 4)):
+            memory.update(dict.fromkeys(range(address, address + size), 0xAD))
+        links = {ENTRY + 4 * i: v for i, v in enumerate(body)} if caller else {}
+        CameraRibbonOracle.__init__(self, caller or body, memory, phase=phase,
+                                    entry=DISPATCH if caller else ENTRY,
+                                    args=(ACTOR, view), connected=links)
+        self.view, self.mode = view, mode
+        self.put(VIEWS, CAMERA, 4)
+        self.put(SLOT, ENTRY, 4)
+        self.put(ACTOR + 115, 9, 1)
+        width, scale, start, end, camera = case
+        for i, value in enumerate((width, scale, *start, *end)):
+            self.put(ACTOR + 44 + i * 4, bits(value), 4)
+        if mode:
+            for i, value in enumerate(camera):
+                self.put(CAMERA + 0x9A0 * view + 0x2F8 + 4 * i, bits(value), 4)
+        for i in range(64):
+            self.put(ACTOR + 192 + i, i + 1, 1)
+        if caller:
+            self.r[16], self.r[6] = ACTOR, 0xDD000000 | (view & 65535)
+            self.code = WindowCode(self.code, self)
+            self.code.ends = (0x1513DC2C,)
+            self.code[0x1513DC2C] = 0
+        self.events.clear()
+
+    def execute(self, word):
+        if word & 0xFFFF003F == 0x46000007:
+            self.f[word >> 6 & 31] = self.f[word >> 11 & 31] ^ 0x80000000
+        else:
+            super().execute(word)
+
+    def record_call(self, target):
+        if target == ENTRY:
+            assert self.r[4:6] == [ACTOR, self.view & 0xFFFFFFFF]
+        assert target in (ENTRY, ALLOC, COPY)
+        super().record_call(target)
+
+
+def check(body, case, view, mode, phase=0, caller=None):
+    vm = EndpointGuest(body, case, view, mode, phase, caller)
+    try:
+        vm.run()
+    except WindowBoundary:
+        assert caller and vm.r[16] == ACTOR and vm.r[29] == STACK + phase
+        assert vm.f[20:] == vm.saved_f
+    else:
+        assert not caller
+    assert vm.calls == ([ENTRY] if caller else []) + [ALLOC] + ([COPY] * 2 if mode >= 2 else [])
+    assert vm.r[2] == (BUFFER if mode else 0)
+    main, alternate = [bytearray([0xAD] * 128) for _ in range(2)]
+    if mode >= 2:
+        main[:64] = bytes(range(1, 65))
+        if mode == 2:
+            main[64:] = main[:64]
+        else:
+            alternate[64:] = bytes([99, *range(2, 65)])
+    if mode:
+        for i, v in enumerate(vertices(case)):
+            struct.pack_into(">4H", main, 16 * i, *v)
+    for base, expected in ((BUFFER, main), (OTHER, alternate)):
+        actual = bytes(vm.get(base + i, 1) for i in range(128))
+        assert actual == expected, (case, view, mode, actual.hex(), expected.hex())
+    return vm
+
+
+class EndpointQuadTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rom = (C/'conker.us.bin').read_bytes()
+        cls.elf = (C/'build/conker.us.elf').read_bytes()
+        cls.code = list(struct.unpack_from('>273I', cls.rom, 0x1C50C0))
+        cls.caller = list(struct.unpack_from('>10I', cls.rom, 0x16B0B4))
+        source = (C/'src/game/generated_1C2C60.c').read_text()
+        pos = source.index('Vtx *func_15197C10(')
+        cls.fragment = source[source.rindex('extern struct108 *D_800DBFF0;', 0, pos):source.index('\n}', pos)+2]
+
+    def test_no_guards(self):
+        with (C/'retail_word_patches.us.csv').open() as ledger:
+            self.assertFalse(any(r['function'] == 'func_15197C10' for r in csv.DictReader(ledger)))
+
+    def test_linked(self):
+        syms = {n: r[1] for _, n, r, _ in symbol_rows(self.elf) if n}
+        self.assertEqual(syms['func_15197C10'], ENTRY)
+        pos = elf_slot_offset(self.elf, ENTRY, 1092)
+        self.assertEqual(self.elf[pos:pos+1092], self.rom[0x1C50C0:0x1C5504])
+        data, refs = payload(C/'build/src/game/generated_1C2C60.c.o', 'func_15197C10')
+        self.assertEqual(bound_blob(data, refs, syms), self.code)
+        self.assertEqual(len(refs), 5)
+        pos = elf_slot_offset(self.elf, 0x80089E1C+9*4, 4)
+        self.assertEqual(struct.unpack_from('>I', self.elf, pos)[0], ENTRY)
+        self.assertEqual(struct.unpack_from('>I', self.rom, 0x22E900)[0], ENTRY)
+        # Check the dispatcher slot lookup and sign extension against both images.
+        call = elf_slot_offset(self.elf, 0x1513DC04, 40)
+        self.assertEqual(self.elf[call:call+40], self.rom[0x16B0B4:0x16B0DC])
+        self.assertEqual(struct.unpack_from('>10I', self.rom, 0x16B0B4),
+                         (0x920D0073, 0x3C198009, 0x00062C00, 0x000D6080, 0x032CC821,
+                          0x8F399E1C, 0x00055C03, 0x01602825, 0x0320F809, 0x02002025))
+
+    def test_paths(self):
+        visited = set()
+        for case in CASES:
+            for mode in range(4):
+                for view in (range(4) if mode else (-32768, -1, 0, 32767)):
+                    for phase in (0, 8):
+                        direct = check(self.code, case, view, mode, phase)
+                        check(self.code, case, view, mode, phase, self.caller)
+                        visited.update(direct.visits)
+        self.assertEqual(len(visited), 273)
+
+    def test_native(self):
+        rows = []
+        for case in CASES:
+            width, scale, start, end, camera = case
+            for mode in range(4):
+                view = mode if mode else -1
+                model = check(self.code, case, view, mode)
+                values = [bits(v) for v in (width, scale, *start, *end, *camera)]
+                coords = [model.get(BUFFER+16*i+2*j, 2) for i in range(4) for j in range(4)]
+                rows.append((view, mode, values, coords))
+        source = '#include <ultra64.h>\n#include "structs.h"\n#include <string.h>\n'
+        source += self.fragment+"""
+static const struct Row {
+    s16 view;
+    int mode;
+    u32 inputs[11];
+    u16 coords[16];
+} rows[] = """+array(rows)+""";
+static const struct Row *row;
+static u8 actor[288] __attribute__((aligned(8)));
+static Vtx vertices[8], other[8];
+static struct108 cameras[4];
+struct108 *D_800DBFF0 = cameras;
+static int stage, failed;
+static f32 number(u32 v) { union {u32 u; f32 f;} x={v}; return x.f; }
+f32 sqrtf(f32 v) { __asm__("sqrtss %1,%0" : "=x"(v) : "x"(v)); return v; }
+void func_151D5D60(void *slots,s16 view,s32 size,Vtx **cursor,u8 *fresh) {
+    if(stage++ || slots!=actor+256 || view!=row->view || size!=64) failed=1;
+    *cursor=row->mode ? vertices : NULL;
+    *fresh=row->mode>=2;
+    if(row->mode) ((Vtx **)slots)[row->view]=vertices;
+}
+void *memcpy(void *out,const void *in,size_t n) {
+    u8 *expected=(u8 *)vertices;
+    if(stage==2) expected=(u8 *)(row->mode==3?other:vertices)+64;
+    if((stage!=1 && stage!=2) || row->mode<2 || out!=expected || in!=actor+192 || n!=64) {
+        failed=2; return out;
+    }
+    for(int i=0;i<64;i++) expected[i]=actor[192+i];
+    if(stage++==1 && row->mode==3) {
+        ((Vtx **)(actor+256))[row->view]=other;
+        actor[192]=99;
+    }
+    return out;
+}
+static int run(void) {
+    for(row=rows;row<rows+sizeof(rows)/sizeof(*rows);row++) {
+        stage=failed=0;
+        for(int i=0;i<128;i++) ((u8 *)vertices)[i]=((u8 *)other)[i]=0xAD;
+        for(int i=0;i<64;i++) actor[192+i]=i+1;
+        for(int i=0;i<8;i++) ((f32 *)(actor+44))[i]=number(row->inputs[i]);
+        if(row->mode){
+            cameras[row->view].unk2F8=number(row->inputs[8]);
+            cameras[row->view].unk2FC=number(row->inputs[9]);
+            cameras[row->view].unk300=number(row->inputs[10]);
+        }
+        Vtx *result=func_15197C10(actor,row->view);
+        if(failed || stage!=(row->mode>=2?3:1) || result!=(row->mode?vertices:NULL)) return 1;
+        for(int i=0;i<128;i++) {
+            u8 main=0xAD, alternate=0xAD;
+            if(row->mode>=2 && i<64) main=i+1;
+            if(i>=64 && row->mode==2) main=i-63;
+            if(i>=64 && row->mode==3) alternate=i==64?99:i-63;
+            if(i<64 && i%16<8 && row->mode) main=row->coords[(i/16)*4+(i%16)/2]>>(8*(i%2));
+            if(((u8 *)vertices)[i]!=main || ((u8 *)other)[i]!=alternate) return 2;
+        }
+    }
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            src, exe = Path(temp)/'quad.c', Path(temp)/'quad'
+            src.write_text(source+START)
+            for opt in ('-O0', '-O2'):
+                proc = subprocess.run([*native_command(opt), '-mstackrealign', str(src), '-o', str(exe)],
+                                      cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr[:1500])
+                self.assertEqual(subprocess.run([str(exe)], timeout=5).returncode, 0, opt)
