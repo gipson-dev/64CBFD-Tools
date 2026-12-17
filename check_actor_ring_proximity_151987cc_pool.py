@@ -18,14 +18,24 @@ MANIFEST = "game_actor_ring_proximity_151987cc_manifest.json"
 LITERAL = bytes.fromhex("451C4000000000000000000000000000")
 EXPIRATION = "func_1519C9C4"
 EXPANDED_POOL = bytes.fromhex("451C40003DCCCCCD3D4CCCCD00000000")
+SPAWN = "func_15198110"
+SPAWN_PROFILE = "proximity_expiration_and_spawn"
+# IDO places the three segment constants after the existing three floats.
+SPAWN_POOL = EXPANDED_POOL[:12] + bytes.fromhex(
+    "46C46200 45D26800 3F4CCCCD 00000000 00000000"
+)
 
 
-def _bindings(expanded):
+def _bindings(expanded, spawn=False):
     # Offset of the HI16 instruction, pool byte offset and retail destination.
     yield NAME, 0x0C, 0, "D_800A8ADC"
     if expanded:
         yield EXPIRATION, 0x18, 4, "D_800A8AFC"
         yield EXPIRATION, 0x24, 8, "D_800A8B00"
+    if spawn:
+        yield SPAWN, 0xD0, 12, "D_800A8AB0"
+        yield SPAWN, 0xD8, 16, "D_800A8AB4"
+        yield SPAWN, 0x2F8, 20, "D_800A8AD8"
 
 
 def _sections(data):
@@ -65,16 +75,18 @@ def verify(path, owner_manifest=None):
     if len(pools) != 1:
         raise ValueError("Expected exactly one compiler literal section")
     pool_index, pool = pools[0]
-    if pool[1] != 1 or pool[2] != 2 or pool[5] != len(LITERAL):
-        raise ValueError("Expected allocated, non-writable 16-byte literal pool")
     manifest_path = (Path(owner_manifest) if owner_manifest is not None
                      else Path(__file__).parent / "experiments" / MANIFEST)
     manifest = json.loads(manifest_path.read_bytes())
     profile = manifest.get("literal_profile", "proximity")
-    if profile not in ("proximity", "proximity_and_expiration"):
+    if profile not in ("proximity", "proximity_and_expiration", SPAWN_PROFILE):
         raise ValueError("Unknown literal profile")
-    expanded = profile == "proximity_and_expiration"
-    if chunk(pool[4], pool[5]) != (EXPANDED_POOL if expanded else LITERAL):
+    spawn = profile == SPAWN_PROFILE
+    expanded = profile != "proximity"
+    expected_pool = SPAWN_POOL if spawn else (EXPANDED_POOL if expanded else LITERAL)
+    if pool[1] != 1 or pool[2] != 2 or pool[5] != len(expected_pool):
+        raise ValueError("Unexpected size or attributes for the read-only literal pool")
+    if chunk(pool[4], pool[5]) != expected_pool:
         raise ValueError("Literal bits, order, or zero alignment changed")
     if any(s[1] in (4, 9) and s[7] == pool_index and s[5]
            for _, _, s in sections):
@@ -103,7 +115,7 @@ def verify(path, owner_manifest=None):
     pool_refs = {at: rows for at, rows in relocations.items()
                  if any(name == ".rodata" for _, name in rows)}
     expected_refs = {}
-    for name, offset, addend, _ in _bindings(expanded):
+    for name, offset, addend, _ in _bindings(expanded, spawn):
         at = functions[name]["value"] + offset
         expected_refs[at] = [("R_MIPS_HI16", ".rodata")]
         expected_refs[at + 4] = [("R_MIPS_LO16", ".rodata")]
@@ -113,8 +125,11 @@ def verify(path, owner_manifest=None):
     if pool_refs != expected_refs:
         raise ValueError("Unexpected literal ownership or reference positions")
     if expanded:
-        return dict(verified=True, literal_bytes=12, discarded_zero_alignment_bytes=4,
-                    retail_symbols=[b[3] for b in _bindings(True)],
+        symbols = [b[3] for b in _bindings(True, spawn)]
+        size = 4 * len(symbols)
+        return dict(verified=True, literal_bytes=size,
+                    discarded_zero_alignment_bytes=len(expected_pool) - size,
+                    retail_symbols=symbols,
                     complete_owner_pinned=True)
     return dict(function=NAME, verified=True, body_words=108,
                 literal_bytes=4, discarded_zero_alignment_bytes=12,
@@ -128,7 +143,8 @@ def bind_assembly(path, owner_manifest=None):
     raw, functions, original_refs = parse_object(path)
     text = bytearray(raw)
     refs = {at: list(rows) for at, rows in original_refs.items()}
-    for owner, offset, _, symbol in _bindings(result["literal_bytes"] == 12):
+    for owner, offset, _, symbol in _bindings(result["literal_bytes"] >= 12,
+                                              result["literal_bytes"] == 24):
         at = functions[owner]["value"] + offset
         for site in (at, at + 4):
             kind, _ = refs[site][0]
