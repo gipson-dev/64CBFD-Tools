@@ -1,4 +1,4 @@
-"""Check the projected tilt, upper angle limit and slot 13 against US code."""
+"""Check the projected tilt, upper angle limit and slots 13 and 16 against US code."""
 import csv
 import math
 import struct
@@ -62,17 +62,18 @@ def model(case, mode):
 
 
 class TiltGuest(EndpointGuest):
-    def __init__(self, body, case, view, mode, phase, caller):
+    def __init__(self, body, case, view, mode, phase, caller, variant):
         super().__init__(body, (*case[:4], (0., 0., 0.)), view, mode, phase, caller,
-                         entry=ENTRY, index=13)
-        self.trig, self.coords = model(case, mode)
+                         entry=variant.entry, index=variant.index)
+        factor = case[-1] if variant.fixed_scale is None else variant.fixed_scale
+        self.trig, self.coords = model((*case[:-1], factor), mode)
         self.basis = (0x800DD1E8 + view * 4, 0x800DD1D8 + view * 4)
         if mode:
-            for addr in (*self.basis, 0x800BE9A8, ACTOR + 300, 0x800A8018):
+            for addr in (*self.basis, 0x800BE9A8, ACTOR + 300, variant.limit_address):
                 self.memory.update(dict.fromkeys(range(addr, addr + 4), 0))
             for addr, value in zip((*self.basis, 0x800BE9A8, ACTOR + 300), (*case[4], *case[5:])):
                 self.put(addr, bits(value), 4)
-            self.put(0x800A8018, LIMIT, 4)
+            self.put(variant.limit_address, LIMIT, 4)
         self.events.clear()
 
     def record_call(self, target):
@@ -94,8 +95,8 @@ class TiltGuest(EndpointGuest):
         self.f[0] = self.trig[1 if target == SIN else 2]
 
 
-def check(body, case, view, mode, phase=0, caller=None):
-    vm = TiltGuest(body, case, view, mode, phase, caller)
+def check(body, case, view, mode, phase=0, caller=None, *, variant):
+    vm = TiltGuest(body, case, view, mode, phase, caller, variant)
     try:
         vm.run()
     except WindowBoundary:
@@ -103,7 +104,7 @@ def check(body, case, view, mode, phase=0, caller=None):
         assert vm.f[20:] == vm.saved_f
     else:
         assert not caller
-    assert vm.calls == (([ENTRY] if caller else []) + [ALLOC] +
+    assert vm.calls == (([variant.entry] if caller else []) + [ALLOC] +
                         ([COPY] * 2 if mode >= 2 else []) + ([SIN, COS] if mode else []))
     assert vm.r[2] == (BUFFER if mode else 0)
     main, alternate = [bytearray([0xAD] * 128) for _ in range(2)]
@@ -125,17 +126,22 @@ def check(body, case, view, mode, phase=0, caller=None):
 class TiltedQuadTests(unittest.TestCase):
     entry = ENTRY
     index = 13
+    fixed_scale = None
+    limit_address = 0x800A8018
+    limit_rom = 0x24CAD8
+    words = 221
+    cases = CASES
     owner = 'generated_1BA1D0'
     rom_offset = 0x1BE53C
 
     def run_case(self, case, view, mode, phase=0, caller=None):
-        return check(self.code, case, view, mode, phase, caller)
+        return check(self.code, case, view, mode, phase, caller, variant=self)
 
     @classmethod
     def setUpClass(cls):
         cls.rom = (C/'conker.us.bin').read_bytes()
         cls.elf = (C/'build/conker.us.elf').read_bytes()
-        cls.code = list(struct.unpack_from('>221I', cls.rom, cls.rom_offset))
+        cls.code = list(struct.unpack_from(f'>{cls.words}I', cls.rom, cls.rom_offset))
         cls.caller = list(struct.unpack_from('>10I', cls.rom, 0x16B0B4))
         cls.symbol = f'func_{cls.entry:08X}'
         source = (C/f'src/game/{cls.owner}.c').read_text()
@@ -149,8 +155,9 @@ class TiltedQuadTests(unittest.TestCase):
     def test_linked(self):
         syms = {n: r[1] for _, n, r, _ in symbol_rows(self.elf) if n}
         self.assertEqual(syms[self.symbol], self.entry)
-        pos = elf_slot_offset(self.elf, self.entry, 884)
-        self.assertEqual(self.elf[pos:pos+884], self.rom[self.rom_offset:self.rom_offset+884])
+        size = self.words * 4
+        pos = elf_slot_offset(self.elf, self.entry, size)
+        self.assertEqual(self.elf[pos:pos+size], self.rom[self.rom_offset:self.rom_offset+size])
         data, refs = payload(C/f'build/src/game/{self.owner}.c.o', self.symbol)
         self.assertEqual(bound_blob(data, refs, syms), self.code)
         self.assertEqual(len(refs), 13)
@@ -164,24 +171,24 @@ class TiltedQuadTests(unittest.TestCase):
                          (0x920D0073, 0x3C198009, 0x00062C00, 0x000D6080, 0x032CC821,
                           0x8F399E1C, 0x00055C03, 0x01602825, 0x0320F809, 0x02002025))
 
-        limit = elf_slot_offset(self.elf, 0x800A8018, 4)
+        limit = elf_slot_offset(self.elf, self.limit_address, 4)
         self.assertEqual(self.elf[limit:limit+4], struct.pack('>I', LIMIT))
-        self.assertEqual(self.rom[0x24CAD8:0x24CADC], struct.pack('>I', LIMIT))
+        self.assertEqual(self.rom[self.limit_rom:self.limit_rom+4], struct.pack('>I', LIMIT))
 
     def test_paths(self):
         visited = set()
-        for case in CASES:
+        for case in self.cases:
             for mode in range(4):
                 for view in (range(4) if mode else (-32768, -1, 0, 32767)):
                     for phase in (0, 8):
                         direct = self.run_case(case, view, mode, phase)
                         self.run_case(case, view, mode, phase, self.caller)
                         visited.update(direct.visits)
-        self.assertEqual(len(visited), 221)
+        self.assertEqual(len(visited), self.words)
 
     def test_native(self):
         rows = []
-        for case in CASES:
+        for case in self.cases:
             width, height, start, end, basis, scale, tilt = case
             for mode in range(4):
                 view = mode if mode else -1
@@ -191,7 +198,8 @@ class TiltedQuadTests(unittest.TestCase):
                 rows.append((view, mode, values, model.trig, coords))
         source = '#include <ultra64.h>\n#include "structs.h"\n#include <string.h>\n'
         source += 'void func_151D5D60(void *, s16, s32, Vtx **, u8 *); f32 sqrtf(f32);\n'
-        source += self.fragment+"""
+        source += self.fragment
+        harness = """
 static const struct Row {
     s16 view;
     int mode;
@@ -201,7 +209,7 @@ static const struct Row {
 static const struct Row *row;
 static u8 actor[320] __attribute__((aligned(8)));
 static Vtx vertices[8], other[8];
-f32 D_800DD1E8[4], D_800DD1D8[4], D_800BE9A8, D_800A8018;
+f32 D_800DD1E8[4], D_800DD1D8[4], D_800BE9A8, ANGLE_LIMIT;
 static int stage, failed, calls;
 static f32 number(u32 v) { union {u32 u; f32 f;} x={v}; return x.f; }
 f32 sqrtf(f32 v) { __asm__("sqrtss %1,%0" : "=x"(v) : "x"(v)); return v; }
@@ -247,7 +255,7 @@ static int run(void) {
             D_800DD1D8[row->view]=number(row->inputs[9]);
             D_800BE9A8=number(row->inputs[10]);
             *(f32 *)(actor+300)=number(row->inputs[11]);
-            D_800A8018=number(0x3FC90FDB);
+            ANGLE_LIMIT=number(0x3FC90FDB);
         }
         Vtx *result=CALLBACK(actor,row->view);
         if(failed || calls!=(row->mode?2:0) || stage!=(row->mode>=2?3:1) || result!=(row->mode?vertices:NULL)) return 1;
@@ -263,6 +271,7 @@ static int run(void) {
     return 0;
 }
 """
+        source += harness.replace('ANGLE_LIMIT', f'D_{self.limit_address:08X}')
         with tempfile.TemporaryDirectory() as temp:
             src, exe = Path(temp)/'quad.c', Path(temp)/'quad'
             src.write_text(source.replace('CALLBACK', self.symbol) + START)
@@ -271,3 +280,19 @@ static int run(void) {
                                       cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, proc.stderr[:1500])
                 self.assertEqual(subprocess.run([str(exe)], timeout=5).returncode, 0, opt)
+
+
+class QuarterTiltQuadTests(TiltedQuadTests):
+    entry = 0x151B14AC
+    index = 16
+    owner = 'generated_1DD500'
+    rom_offset = 0x1DE95C
+    words = 223
+    limit_address = 0x800AA2FC
+    limit_rom = 0x24EDBC
+    fixed_scale = .25
+    # Cross the angle limit in both directions. The actor factor must be ignored.
+    cases = CASES + (
+        (6., 5., (0., 1., 2.), (64., 0., 2.), (1., 0.), 1., 0.),
+        (6., 5., (0., 1., 2.), (-64., 0., 2.), (1., 0.), 1., -2.),
+    )
