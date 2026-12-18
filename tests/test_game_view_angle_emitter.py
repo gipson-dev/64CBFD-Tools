@@ -158,8 +158,8 @@ static int run(void) {
 def execute(source, path, opt, root=ROOT):
     src, exe = path/'emitter.c', path/'emitter'
     body = source[source.index('extern f32 D_800A0754,'):source.index('void func_150CDB6C(')]
-    position = next(line for line in source.splitlines() if line.endswith('} EffectPosition;'))
-    src.write_text('#include <ultra64.h>\n' + position + '\nf32 func_150ADA68(void);\n' + body + HARNESS + native.START)
+    position = next(line for line in source.splitlines() if line == 'typedef vertex EffectPosition;')
+    src.write_text('#include <ultra64.h>\n#include "structs.h"\n' + position + '\nextern f32 D_800BE9A4;\nf32 func_150ADA68(void);\n' + body + HARNESS + native.START)
     cmd = native.native_command(opt)+['-fstrict-aliasing','-mstackrealign','-mincoming-stack-boundary=2',str(src),'-o',str(exe)]
     q = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
     assert q.returncode == 0, q.stderr[:1500]

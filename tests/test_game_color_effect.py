@@ -106,7 +106,7 @@ class ColorEffectTests(unittest.TestCase):
         cls.addClassCleanup(tmp.cleanup)
         cls.path = Path(tmp.name)
         src = (ROOT/'conker/src/game/generated_FA360.c').read_text()
-        start = src.index('typedef struct { f32 x, y, z; } EffectPosition;')
+        start = src.index('typedef vertex EffectPosition;')
         end = src.index('\n}', src.index('void *func_150CCEB0('))+2
         cls.fixture = """typedef unsigned char u8;
 typedef signed short s16;
@@ -115,6 +115,7 @@ typedef int s32;
 typedef unsigned int u32;
 typedef float f32;
 #define NULL 0
+typedef struct { f32 x, y, z; } vertex;
 """ + src[start:end] + '\n'
         cls.words = struct.unpack('>179I', (ROOT/'conker/conker.us.bin').read_bytes()[0xFA360:0xFA62C])
 
@@ -188,9 +189,9 @@ void *func_1513D524(void *p, u8 kind, u8 mode, u8 first, u8 setup, u8 variant,
 void *memcpy(void *out, const void *src, u32 n) {
     const ColorEffectMotion *m = src;
     f32 values[] = {m->direction.v[0], m->direction.v[1], m->direction.v[2],
-        m->scale, m->field10, m->spin.x, m->spin.y, m->spin.z,
-        m->rotation.x, m->rotation.y, m->rotation.z, m->field30, m->field34,
-        m->field38, m->field3C};
+        m->verticalAcceleration, m->damping, m->spin.x, m->spin.y, m->spin.z,
+        m->rotation.x, m->rotation.y, m->rotation.z, m->phase, m->phaseRate,
+        m->angleRange, m->minimumYVelocity};
     copies++;
     if (!success || requests != 1 || out != storage+0x110 || n != 64) error = 3;
     for (int i = 0; i < 15; i++) if (word(values[i]) != want[seed][3+i]) error = 4;
