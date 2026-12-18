@@ -552,9 +552,40 @@
       }
     },
     "func_1514A6A0": {
-      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
-      "size": 12,
-      "relocations": {}
+      "body_sha256": "a8da68f8f187353252c39ec690cdde618ed59e1e0fed684f834df8865f6ca7aa",
+      "size": 1212,
+      "relocations": {
+        "64": [
+          [
+            "R_MIPS_26",
+            "func_151D5D60"
+          ]
+        ],
+        "120": [
+          [
+            "R_MIPS_26",
+            "memcpy"
+          ]
+        ],
+        "144": [
+          [
+            "R_MIPS_26",
+            "memcpy"
+          ]
+        ],
+        "240": [
+          [
+            "R_MIPS_HI16",
+            "D_800DBFF0"
+          ]
+        ],
+        "252": [
+          [
+            "R_MIPS_LO16",
+            "D_800DBFF0"
+          ]
+        ]
+      }
     },
     "func_1514AB5C": {
       "body_sha256": "18761d6e96385ee9547d61df16d44461cdb7309ffb85d0afa3f7a24d560b59cd",

@@ -1,4 +1,4 @@
-"""Check both endpoint callbacks through their own US dispatch table slots."""
+"""Check endpoint callbacks through their own US dispatch table slots."""
 import csv
 import math
 import struct
@@ -37,11 +37,18 @@ def single(x):
 
 
 def vertices(case):
-    width, scale, start, target, camera = case
+    width, scale, start, target, camera = case[:5]
     start, target, camera = [list(map(single, v)) for v in (start, target, camera)]
     end = [single(x + single(single(y - x) * single(scale))) for x, y in zip(start, target)]
     for a, b in ((start, end), (end, start)):
         d = [single(y - x) for x, y in zip(a, b)]
+        if len(case) > 5:
+            threshold = single(case[5])
+            x, y, z = (single(v * v) for v in d)
+            length2 = single(single(x + y) + z)
+            if length2 < single(threshold * threshold):
+                weight = single(1 - single(single(math.sqrt(length2)) / threshold))
+                d = [single(v + single(v * weight)) for v in d]
         ray = [single(x - y) for x, y in zip(a, camera)]
         cross = [single(single(d[i] * ray[j]) - single(ray[i] * d[j]))
                  for i, j in ((1, 2), (2, 0), (0, 1))]
@@ -58,7 +65,7 @@ class EndpointGuest(QuadGuest):
         self.callback = entry
         slot = TABLE + 4 * index
         memory = {}
-        for address, size in ((STACK - 192, 224), (ACTOR, 288), (CAMERA, 4 * 0x9A0),
+        for address, size in ((STACK - 208, 240), (ACTOR, 288), (CAMERA, 4 * 0x9A0),
                               (BUFFER, 128), (OTHER, 128), (slot, 4), (VIEWS, 4)):
             memory.update(dict.fromkeys(range(address, address + size), 0xAD))
         links = {entry + 4 * i: v for i, v in enumerate(body)} if caller else {}
@@ -69,9 +76,11 @@ class EndpointGuest(QuadGuest):
         self.put(VIEWS, CAMERA, 4)
         self.put(slot, entry, 4)
         self.put(ACTOR + 115, index, 1)
-        width, scale, start, end, camera = case
+        width, scale, start, end, camera = case[:5]
         for i, value in enumerate((width, scale, *start, *end)):
             self.put(ACTOR + 44 + i * 4, bits(value), 4)
+        if len(case) > 5:
+            self.put(ACTOR + 76, bits(case[5]), 4)
         if mode:
             for i, value in enumerate(camera):
                 self.put(CAMERA + 0x9A0 * view + 0x2F8 + 4 * i, bits(value), 4)
@@ -125,6 +134,8 @@ def check(body, case, view, mode, phase=0, caller=None, *, entry, index):
 
 
 class EndpointQuadTests(unittest.TestCase):
+    cases = CASES
+    words = 273
     entry = 0x15197C10
     index = 9
     owner = 'generated_1C2C60'
@@ -138,22 +149,22 @@ class EndpointQuadTests(unittest.TestCase):
     def setUpClass(cls):
         cls.rom = (C/'conker.us.bin').read_bytes()
         cls.elf = (C/'build/conker.us.elf').read_bytes()
-        cls.code = list(struct.unpack_from('>273I', cls.rom, cls.rom_offset))
+        cls.code = list(struct.unpack_from(f'>{cls.words}I', cls.rom, cls.rom_offset))
         cls.caller = list(struct.unpack_from('>10I', cls.rom, 0x16B0B4))
         cls.symbol = f'func_{cls.entry:08X}'
         source = (C/f'src/game/{cls.owner}.c').read_text()
         pos = source.index(f'Vtx *{cls.symbol}(')
         cls.fragment = source[source.rindex('extern struct108 *D_800DBFF0;', 0, pos):source.index('\n}', pos)+2]
 
-    def test_no_guards(self):
+    def test_word_guards(self):
         with (C/'retail_word_patches.us.csv').open() as ledger:
             self.assertFalse(any(r['function'] == self.symbol for r in csv.DictReader(ledger)))
 
     def test_linked(self):
         syms = {n: r[1] for _, n, r, _ in symbol_rows(self.elf) if n}
         self.assertEqual(syms[self.symbol], self.entry)
-        pos = elf_slot_offset(self.elf, self.entry, 1092)
-        self.assertEqual(self.elf[pos:pos+1092], self.rom[self.rom_offset:self.rom_offset+1092])
+        pos = elf_slot_offset(self.elf, self.entry, self.words * 4)
+        self.assertEqual(self.elf[pos:pos+self.words * 4], self.rom[self.rom_offset:self.rom_offset+self.words * 4])
         data, refs = payload(C/f'build/src/game/{self.owner}.c.o', self.symbol)
         self.assertEqual(bound_blob(data, refs, syms), self.code)
         self.assertEqual(len(refs), 5)
@@ -169,31 +180,33 @@ class EndpointQuadTests(unittest.TestCase):
 
     def test_paths(self):
         visited = set()
-        for case in CASES:
+        for case in self.cases:
             for mode in range(4):
                 for view in (range(4) if mode else (-32768, -1, 0, 32767)):
                     for phase in (0, 8):
                         direct = self.run_case(case, view, mode, phase)
                         self.run_case(case, view, mode, phase, self.caller)
                         visited.update(direct.visits)
-        self.assertEqual(len(visited), 273)
+        self.assertEqual(len(visited), self.words)
 
     def test_native(self):
         rows = []
-        for case in CASES:
-            width, scale, start, end, camera = case
+        for case in self.cases:
+            width, scale, start, end, camera = case[:5]
             for mode in range(4):
                 view = mode if mode else -1
                 model = self.run_case(case, view, mode)
                 values = [bits(v) for v in (width, scale, *start, *end, *camera)]
+                values.append(bits(case[5] if len(case) > 5 else 0))
                 coords = [model.get(BUFFER+16*i+2*j, 2) for i in range(4) for j in range(4)]
                 rows.append((view, mode, values, coords))
         source = '#include <ultra64.h>\n#include "structs.h"\n#include <string.h>\n'
+        source += 'void func_151D5D60(void *, s16, s32, Vtx **, u8 *);\n'
         source += self.fragment+"""
 static const struct Row {
     s16 view;
     int mode;
-    u32 inputs[11];
+    u32 inputs[12];
     u16 coords[16];
 } rows[] = """+array(rows)+""";
 static const struct Row *row;
@@ -229,6 +242,7 @@ static int run(void) {
         for(int i=0;i<128;i++) ((u8 *)vertices)[i]=((u8 *)other)[i]=0xAD;
         for(int i=0;i<64;i++) actor[192+i]=i+1;
         for(int i=0;i<8;i++) ((f32 *)(actor+44))[i]=number(row->inputs[i]);
+        ((f32 *)(actor+44))[8]=number(row->inputs[11]);
         if(row->mode){
             cameras[row->view].unk2F8=number(row->inputs[8]);
             cameras[row->view].unk2FC=number(row->inputs[9]);
@@ -263,3 +277,35 @@ class DualPointEndpointQuadTests(EndpointQuadTests):
     index = 6
     owner = 'generated_1BA1D0'
     rom_offset = 0x1BBFC0
+
+
+class ShortSegmentQuadTests(EndpointQuadTests):
+    entry = 0x1514A6A0
+    index = 4
+    owner = 'generated_176A00'
+    rom_offset = 0x177B50
+    words = 303
+    cases = tuple(row + (threshold,) for row in CASES for threshold in (0., 5., 64.)) + (
+        CASES[0] + (-10.,),
+        # Rounding after normalization changes Y from 2 to 1 with the adjustment.
+        (2., 1., (0., 0., 0.), (1., 0., 0.), (0., 0., 13.), 64.),
+    )
+
+    def test_word_guards(self):
+        with (C/'retail_word_patches.us.csv').open() as ledger:
+            rows = [r for r in csv.DictReader(ledger) if r['function'] == self.symbol]
+        self.assertEqual(len(rows), 11)
+        raw = self.code.copy()
+        for row in rows:
+            i = int(row['offset'], 0) // 4
+            self.assertEqual(self.code[i], int(row['replacement'], 0))
+            self.assertEqual((row['expected_relocations'], row['replacement_relocations']), ('-', '-'))
+            raw[i] = int(row['expected'], 0)
+        self.assertEqual(raw[93:95], [0xE7B40068, 0xE7B60064])
+        self.assertEqual(self.code, raw[:93] + raw[95:105] + raw[93:95] + raw[105:])
+        # The intervening FP arithmetic cannot write memory, f20 or f22.
+        for op in raw[95:105]:
+            if op:
+                self.assertEqual(op >> 21, 0x230)
+                self.assertIn(op & 63, (0, 1, 2, 3))
+                self.assertNotIn(op >> 6 & 31, (20, 22))
