@@ -85,6 +85,8 @@ class ScriptQueryTests(unittest.TestCase):
 
     def test_native(self):
         src=(ROOT/'conker/src/game/generated_CCD00.c').read_text()
+        # Compile only the callback exercised by this harness.
+        src=src.replace('s32 func_1509F850(', 'static inline s32 func_1509F850(')
         harness=r'''
 u8 flags[2]={0,4}, *D_800D2E4C=flags;
 s32 D_800BE9F0,D_800BE9F8,D_800E9D00,D_800D3840;
