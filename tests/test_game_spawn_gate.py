@@ -112,8 +112,8 @@ s32 func_150A6360(u8 *camera,f32 matrix[4][4],f32 x,f32 y,f32 z,f32 a,f32 b,f32 
        a!=150 || b!=150 || c!=20000)bad=1;
     return visible && !k;
 }
-s32 func_15082A44(IndexRecord15083E0C *p,int i,int a,int b,int c){
-    if(p!=records+i || i!=5 || a || b || c)bad=1;
+s32 func_15082A44(u8 *p,int i,int a,int b,int c){
+    if(p!=(u8 *)(records+i) || i!=5 || a || b || c)bad=1;
     return 13;
 }
 static int run(void){
