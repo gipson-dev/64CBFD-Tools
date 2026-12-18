@@ -17,12 +17,12 @@ def verify(path,manifest_path=None):
     if s[1]!=1 or s[2]&1 or not s[2]&2:raise ValueError('Literal section must be allocated and non-writable')
     manifest=json.loads((Path(manifest_path)if manifest_path else Path(__file__).parent/'experiments/game_radial_burst_1514ab5c_pool_manifest.json').read_bytes())
     pool=data[s[4]:s[4]+s[5]]
-    if len(pool)!=80 or hashlib.sha256(pool).hexdigest()!=manifest['pool_sha256']:raise ValueError('Radial burst literal values/order/alignment changed')
+    if len(pool)!=112 or hashlib.sha256(pool).hexdigest()!=manifest['pool_sha256']:raise ValueError('Radial burst literal values/order/alignment changed')
     text,fns,rs=parse_object(path);identities={n:dict(body_sha256=hashlib.sha256(text[f['value']:f['value']+f['size']]).hexdigest(),size=f['size'],relocations={str(a-f['value']):[list(x)for x in v]for a,v in rs.items()if f['value']<=a<f['value']+f['size']})for n,f in fns.items()}
     if identities!=manifest['raw_identities']:raise ValueError('Complete radial burst owner body or bindings changed; requalify before binding')
-    # Only the first seven floats use the radial burst anchor. The following
-    # ten floats bind individually through the effect payload ledger entries.
-    owners = {NAME: 14, 'func_1514B8E4': 20}
+    # Only the first seven floats use the radial burst anchor. The next nine spray floats and
+    # ten payload floats bind individually through the effect payload ledger entries.
+    owners = {NAME: 14, 'func_1514B034': 18, 'func_1514B8E4': 20}
     for symbol, count in owners.items():
         fn = fns[symbol]
         start = fn['value']
@@ -31,10 +31,10 @@ def verify(path,manifest_path=None):
                 count -= sum(target == '.rodata' for _, target in entries)
         if count:
             raise ValueError(f'Unexpected literal references in {symbol}')
-    if sum(target == '.rodata' for entries in rs.values() for _, target in entries) != 34:
+    if sum(target == '.rodata' for entries in rs.values() for _, target in entries) != 52:
         raise ValueError('Unexpected literal pool owner')
     return dict(verified=True, function=NAME, body_words=144, literal_bytes=28,
-                effect_literal_bytes=40, checked_pool_bytes=80,
+                effect_literal_bytes=40, spray_literal_bytes=36, checked_pool_bytes=112,
                 unchanged_owner_functions=len(identities), neighbor_functions=len(identities)-1,
                 pool_sha256=manifest['pool_sha256'])
 def main():
