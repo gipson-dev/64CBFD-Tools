@@ -1,0 +1,50 @@
+"""Verify the actor burst, three point samples and optional trace."""
+import csv
+from pathlib import Path
+import struct
+import unittest
+
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+from tools.experiments.game_paired_ground_constructor_match import payload
+
+
+class BurstTraceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[2] / 'conker'
+        cls.image = (cls.root / 'build/conker.us.elf').read_bytes()
+        obj = cls.root / 'build/src/game/generated_12C1E0.c.o'
+        cls.raw, cls.refs = payload(obj, 'func_150FF840')
+
+    def linked(self, address, size):
+        start = elf_slot_offset(self.image, address, size)
+        return self.image[start:start + size]
+
+    def test_slot_and_constants(self):
+        self.assertEqual(len(self.raw), 812)
+        with (self.root / 'conker.us.bin').open('rb') as rom:
+            rom.seek(0x12CCF0)
+            self.assertEqual(self.linked(0x150FF840, 812), rom.read(812))
+            rom.seek(0x246C30)
+            self.assertEqual(self.linked(0x800A2170, 44), rom.read(44))
+
+    def test_constant_relocations_only(self):
+        with (self.root / 'retail_word_patches.us.csv').open(newline='') as f:
+            rows = [r for r in csv.reader(f) if r[1] == 'func_150FF840']
+        self.assertEqual(len(rows), 14)
+        for row in rows:
+            kind, symbol = row[6].split(':')
+            self.assertEqual(row[5], kind + ':.rodata')
+            self.assertEqual(int(row[3], 16) & 0xffff0000, int(row[4], 16))
+            self.assertEqual(self.refs[int(row[2], 16)], [(kind, symbol)])
+
+    def test_callers_and_effect_order(self):
+        for site in (0x15071458, 0x15071494, 0x150714D0):
+            self.assertEqual(self.linked(site, 4), struct.pack('>I', 0x0D43FE10))
+        self.assertEqual(len(self.refs), 36)
+        calls = [symbol for off in sorted(self.refs)
+                 for kind, symbol in self.refs[off] if kind == 'R_MIPS_26']
+        self.assertEqual(calls, ['func_' + x for x in (
+            '150FFCC8', '151D5148', '151D3F14', '150ADA68', '150ADA68',
+            '150ADA20', '150ADA20', '150ADA68', '15102B38', '150FFD84',
+            '150FFB6C', '150FFB6C', '150FFB6C', '15081690', '15081E78', '150FFC3C')])
