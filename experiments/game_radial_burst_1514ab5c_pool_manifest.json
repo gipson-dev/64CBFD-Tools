@@ -2,10 +2,10 @@
   "function": "func_1514AB5C",
   "body_words": 144,
   "frame": 208,
-  "pool_bytes": 32,
-  "pool_sha256": "8f8353fd05c7765c4a0fe985be681c5d2b9cdc3eddc8281d764ab33644ea2389",
+  "pool_bytes": 80,
+  "pool_sha256": "88482fbef48d152f5625aa7fe02e6445cbecc4b18fac9d48959f6bc7f0ace555",
   "original_literal_bytes": 28,
-  "alignment_bytes_not_bound": 4,
+  "alignment_bytes_not_bound": 12,
   "retail_anchor": "D_800A57B0",
   "raw_identities": {
     "func_15149550": {
@@ -973,9 +973,160 @@
       "relocations": {}
     },
     "func_1514B8E4": {
-      "body_sha256": "293758dd0db5ed3f81caafb837d632c157a6c509c51d793368f77ac9422e1d4d",
-      "size": 12,
-      "relocations": {}
+      "body_sha256": "a7e7e02822b742118eedcadf63674cf7db4a1905b259437ef07e024a7b54fa40",
+      "size": 804,
+      "relocations": {
+        "100": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "104": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "108": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "112": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "120": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "132": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "156": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "188": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "192": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "196": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "204": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "208": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "212": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "248": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "252": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "276": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "280": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "296": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "300": [
+          [
+            "R_MIPS_HI16",
+            ".rodata"
+          ]
+        ],
+        "316": [
+          [
+            "R_MIPS_LO16",
+            ".rodata"
+          ]
+        ],
+        "640": [
+          [
+            "R_MIPS_26",
+            "func_150ADA20"
+          ]
+        ],
+        "688": [
+          [
+            "R_MIPS_HI16",
+            "D_800A4AA0"
+          ]
+        ],
+        "716": [
+          [
+            "R_MIPS_LO16",
+            "D_800A4AA0"
+          ]
+        ],
+        "744": [
+          [
+            "R_MIPS_26",
+            "func_1513D2F0"
+          ]
+        ],
+        "772": [
+          [
+            "R_MIPS_26",
+            "memcpy"
+          ]
+        ]
+      }
     },
     "func_1514BC08": {
       "body_sha256": "f9328f7e962ca1a7ff5753003df506d7fec61f313c7bf89cf0ab6f2cfe0645c4",
@@ -1494,5 +1645,13 @@
         "func_15149550"
       ]
     ]
+  },
+  "effect_payload": {
+    "function": "func_1514B8E4",
+    "body_words": 201,
+    "frame": 248,
+    "pool_offset": 28,
+    "literal_bytes": 40,
+    "retail_anchor": "D_800A5860"
   }
 }
