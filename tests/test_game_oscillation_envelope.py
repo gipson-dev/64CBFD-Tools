@@ -38,7 +38,6 @@ class OscillationEnvelopeTests(unittest.TestCase):
 
     def test_retail_call_and_constants(self):
         with (self.root / 'conker.us.bin').open('rb') as rom:
-            # The caller still differs in the production ELF.
             rom.seek(0x15047C)
             self.assertEqual(struct.unpack('>2I', rom.read(8)), (0x0D44B660, 0x02002025))
             rom.seek(0x2481B0)
