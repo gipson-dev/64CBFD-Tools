@@ -195,9 +195,10 @@ extern void *D_800DBE80;
             rows = [r for r in csv.DictReader(f) if r['function'] == NAME]
         changes = [22, 24, 26, 140, 141, 142, 143, 144, 145, 146]
         self.assertEqual([i for i, w in enumerate(self.raw) if w != self.gold[i]], changes)
-        self.assertEqual([int(r['offset'], 0) // 4 for r in rows], changes)
+        pool_loads = [28, 35, 83]
+        self.assertEqual([int(r['offset'], 0) // 4 for r in rows], changes + pool_loads)
         patched = bytearray(self.data)
-        for row in rows:
+        for row in rows[:len(changes)]:
             at = int(row['offset'], 0)
             self.assertEqual(row['filename'], 'generated_13D350')
             self.assertEqual(struct.unpack_from('>I', patched, at)[0], int(row['expected'], 0))
@@ -206,6 +207,23 @@ extern void *D_800DBE80;
             self.assertEqual((row['insert_after'], row['omit']), ('', 'false'))
             struct.pack_into('>I', patched, at, int(row['replacement'], 0))
         self.assertEqual(bound_blob(patched, self.refs, SYMBOLS), self.gold)
+        # The shared object places 66 switch entries and six floats before
+        # these constants. Retail also reserves one intervening float.
+        base = 0x800A2E00
+        prefix = (66 + 6) * 4
+        self.assertEqual(base + prefix + 4, POOL)
+        for row in rows[len(changes):]:
+            at = int(row['offset'], 0)
+            word = struct.unpack_from('>I', patched, at)[0] + prefix
+            self.assertEqual(row['filename'], 'generated_13D350')
+            self.assertEqual(':'.join(self.refs[at][0]), 'R_MIPS_LO16:.rodata')
+            for key in ('expected_relocations', 'replacement_relocations'):
+                self.assertEqual(row[key], 'R_MIPS_LO16:.rodata')
+            self.assertEqual((row['insert_after'], row['omit']), ('', 'false'))
+            self.assertEqual(int(row['expected'], 0), word)
+            self.assertEqual(int(row['replacement'], 0), word + 4)
+            struct.pack_into('>I', patched, at, word + 4)
+        self.assertEqual(bound_blob(patched, self.refs, {**SYMBOLS, '.rodata': base}), self.gold)
         elf = (ROOT/'conker/build/conker.us.elf').read_bytes()
         for address, expected in ((ENTRY, self.rom), (POOL, CONSTANTS)):
             at = elf_slot_offset(elf, address, len(expected))
