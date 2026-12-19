@@ -1,4 +1,4 @@
-"""Verify modes 3 and 4 region emission with deterministic clock and random draws."""
+"""Verify modes 0, 3 and 4 region emission with deterministic clock and random draws."""
 
 import random
 import struct
@@ -22,6 +22,7 @@ def words(*values):
     return struct.pack(">" + "I" * len(values), *values)
 
 
+MODELS_ZERO = (72, 73, 74, 75, 76, 78, 79, 80, 81)
 MODELS = (118, 119, 120, 121, 83, 62, 61, 57, 2, 3, 78, 79, 80, 81)
 
 
@@ -51,7 +52,10 @@ def cases(mode=3):
             model = 83
             if mode == 4:
                 model = MODELS[((draws[9][0] * draws[9][1]) & 0xFFFFFFFF) % 14]
-            scale = fp(fp(unit[-1] * 0.25) + (1 if mode == 3 else 0.5))
+            if mode == 0:
+                model = MODELS_ZERO[((draws[9][0] * draws[9][1]) & 0xFFFFFFFF) % 9]
+            small = mode == 4 or (mode == 0 and model in (72, 75, 78, 79, 80, 81))
+            scale = fp(fp(unit[-1] * 0.25) + (0.5 if small else 1))
             if model == 57:
                 scale = fp(scale * fp(0.35))
             values = [
@@ -80,6 +84,9 @@ def cases(mode=3):
 
 
 class RegionEmissionTests(unittest.TestCase):
+    def test_mode_zero(self):
+        self.check_mode(0)
+
     def test_mode_three(self):
         self.check_mode(3)
 
@@ -87,7 +94,11 @@ class RegionEmissionTests(unittest.TestCase):
         self.check_mode(4)
 
     def check_mode(self, mode):
-        entry = 0x1500D3AC if mode == 3 else 0x1500D8C8
+        entry, start, end = {
+            0: (0x1500C2F0, 0x397A0, 0x39D80),
+            3: (0x1500D3AC, 0x3A85C, 0x3AD78),
+            4: (0x1500D8C8, 0x3AD78, 0x3B338),
+        }[mode]
         draws_per_row = 10 if mode == 3 else 11
         seen = set()
         try:
@@ -119,10 +130,8 @@ class RegionEmissionTests(unittest.TestCase):
             p = elf_slot_offset(elf, addr, n)
             return elf[p : p + n]
 
-        code = linked(entry, 1308 if mode == 3 else 1472)
-        self.assertEqual(
-            code, rom[0x3A85C:0x3AD78] if mode == 3 else rom[0x3AD78:0x3B338]
-        )
+        code = linked(entry, end - start)
+        self.assertEqual(code, rom[start:end])
         self.assertEqual(linked(0x80082F28 + mode * 4, 4), words(entry))
         cpu = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_BIG_ENDIAN)
         cpu.mem_map(0, 0x220000)
@@ -137,10 +146,16 @@ class RegionEmissionTests(unittest.TestCase):
             self.assertEqual(table, struct.pack(">14H", *MODELS))
             cpu.mem_write(0x96104, table)
 
+        if mode == 0:
+            cpu.mem_write(0x96120, linked(0x80096120, 28))
+            table = linked(0x800960F0, 18)
+            self.assertEqual(table, struct.pack(">9H", *MODELS_ZERO))
+            cpu.mem_write(0x960F0, table)
+
         def observe(u, pc, size, data):
             args = [u.reg_read(UC_MIPS_REG_A0 + j) for j in range(4)]
             sp = u.reg_read(UC_MIPS_REG_SP)
-            self.assertEqual(sp, SP - (280 if mode == 3 else 312))
+            self.assertEqual(sp, SP - (280 if mode != 4 else 312))
             events.append(pc)
             if pc == MEASURE:
                 self.assertEqual(args[0], REGION)
@@ -160,12 +175,13 @@ class RegionEmissionTests(unittest.TestCase):
                 self.assertEqual(args[:2], [int(v) & 0xFFFFFFFF for v in point[:2]])
                 u.reg_write(UC_MIPS_REG_V0, 0x123400)
             elif pc == EMIT:
-                self.assertEqual(args, [sp + (148 if mode == 3 else 180), 3, 255, 0])
+                self.assertEqual(args, [sp + (148 if mode != 4 else 180), 3, 255, 0])
                 self.assertEqual(u.mem_read(sp + 16, 8), words(255, 1))
                 block = u.mem_read(args[0], 120)
                 self.assertEqual(block[:80], words(*map(bits, values)))
                 self.assertEqual(
-                    block[80:89], struct.pack(">IHHB", 19776, 300, model, 0)
+                    block[80:89],
+                    struct.pack(">IHHB", 23872 if mode == 0 else 19776, 300, model, 0),
                 )
                 seen.add(model)
                 self.assertEqual(
@@ -199,3 +215,5 @@ class RegionEmissionTests(unittest.TestCase):
 
         if mode == 4:
             self.assertEqual(seen, set(MODELS))
+        if mode == 0:
+            self.assertEqual(seen, set(MODELS_ZERO))
