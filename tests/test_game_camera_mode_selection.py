@@ -15,7 +15,7 @@ class CameraModeSelection(unittest.TestCase):
     def test_camera_mode_selection(self):
         root = Path(__file__).resolve().parents[2]
         text = (root / "conker/src/game/generated_15BD90.c").read_text()
-        body = text[text.index("void func_1512FE00("):]
+        body = text[text.rindex("void func_1512FE00("):]
         prefix = """
 #include <ultra64.h>
 #include <functions.h>
