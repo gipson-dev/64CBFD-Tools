@@ -23,7 +23,7 @@ class CameraBlendTransition(unittest.TestCase):
 #define sqrtf __builtin_sqrtf
 void func_151287E0(struct108 *, f32 *, f32 *);
 void func_15123568(struct108 *);
-s32 func_15124C38(s32, s32);
+void func_15124C38(struct108 *, f32 *);
 """
         suffix = r"""
 f32 D_800A35A0 = 999, D_800A35A4 = 0.01745329238f, D_800A35A8 = 999;
@@ -51,12 +51,11 @@ void func_15123568(struct108 *c) {
     *trace++ = 0x15123568;
     c->unk374 = 51;
 }
-/* Isolate the transition from the unrecovered target-height calculation. */
-s32 func_15124C38(s32 address, s32 target) {
-    if (address != (s32)&cam || target != (s32)&FIELD(f32, 0x808)) __builtin_trap();
+/* Isolate the transition from the target-height calculation. */
+void func_15124C38(struct108 *address, f32 *target) {
+    if (address != &cam || target != &FIELD(f32, 0x808)) __builtin_trap();
     *trace++ = 0x15124c38;
-    *(f32 *)target = height;
-    return 0;
+    *target = height;
 }
 f32 func_15048720(f32 t, f32 x, f32 y) {
     *trace++ = 0x15048720;
