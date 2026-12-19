@@ -75,24 +75,47 @@ class HudHelperTests(unittest.TestCase):
             words = struct.unpack(f'>{count}I', data)
             if addr == HUD:
                 cls.retail = words
+                offset = elf_slot_offset(elf, HUD, len(data))
+                cls.installed = struct.unpack('>209I', elf[offset:offset + len(data)])
             else:
                 offset = elf_slot_offset(elf, addr, len(data))
                 assert elf[offset:offset + len(data)] == data
                 cls.helpers.update({addr + i * 4: w for i, w in enumerate(words)})
 
-    def simulate(self, words, seed, flag, phase=0):
+    def simulate(self, words, seed, flag, phase=0, rows=None):
         memory = dict(enumerate(self.table, TABLE))
         memory.update(dict(enumerate(seed.to_bytes(8, 'big'), SEED)))
         memory.update(dict.fromkeys(range(ROWS, ROWS + 100), 0))
         memory.update(dict(enumerate(struct.pack('>I', 1), 0x800BE9E4)))
         memory[0x800CC37D] = 1
         memory.update(dict(enumerate(struct.pack('>H', 240), 0x800CC382)))
+        if rows is not None:
+            memory.update(dict(enumerate(rows, ROWS)))
         machine = HudMachine(words, memory, phase=phase, entry=HUD, arguments=(),
                              connected=self.helpers)
         sp = machine.r[29]
         machine.memory.update(dict.fromkeys(range(sp - 256, sp), 0))
         machine.memory.update(dict(enumerate(flag.to_bytes(4, 'big'), sp - 12)))
         return machine.run()
+
+    def test_installed_update(self):
+        self.assertEqual(self.installed, self.retail)
+        # Idle, growing, rising, expired, cleanup and unknown state.
+        rows = b''.join(struct.pack('>6h4B', 252, 96, 250, 1600, 1280, timer,
+                                    31, kind, 253, 250)
+                        for kind, timer in ((0, 0), (1, 10), (2, 5), (2, 1),
+                                            (3, 0), (4, 0)))
+        for flag in (0, 1, 0x800BE9D0, 0xFFFFFFFF):
+            for phase in (0, 8):
+                m = self.simulate(self.installed, 1, flag, phase, rows)
+                self.assertEqual([m.get(ROWS + i * 16 + 13, 1) for i in range(6)],
+                                 [int(bool(flag)), 2, 2, 3, 0, 4])
+                self.assertEqual(m.get(ROWS + 16 + 6, 2), 0x666)
+                self.assertEqual(m.get(ROWS + 32 + 2, 2), 94)
+                self.assertEqual(m.get(ROWS + 32 + 6, 2), 1625)
+                self.assertEqual(m.get(ROWS + 32 + 14, 2), 0x0204)
+                self.assertEqual(m.get(ROWS + 48 + 10, 2), 6)
+                self.assertEqual(m.get(SEED, 8), next_seed(1) if flag else 1)
 
     def test_one_spawn_per_frame(self):
         # Bits 1..8 of these seeds drive every possible low-byte phase.
