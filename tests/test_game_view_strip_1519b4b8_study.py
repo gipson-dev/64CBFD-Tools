@@ -1,4 +1,4 @@
-"""Private selector 12 view strip regression. Run test_owner under WSL before guest-only runs."""
+"""Selector 12 view strip regression. Run test_owner under WSL before guest-only runs."""
 import hashlib
 from pathlib import Path
 import struct
@@ -11,190 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-view-strip-1519B4B8-study'
 ENTRY = 0x1519B4B8
 CALLER = 0x15147C4C
-BOUND = '624953532f60b793fa7747144945b1903c90bf94fc2d6441df284a4273f708ee'
-CANDIDATE = r'''
-extern u8 D_800BE616, *D_800BE628, D_800D9C10[], D_80091064[];
-extern f32 D_800A8AF4;
-extern u32 D_800A4AC8[];
-f32 *func_15144B34(s32);
-f32 fabsf(f32);
-#pragma intrinsic (fabsf)
-s32 func_150A6360(void *, void *, f32, f32, f32, f32, f32, f32);
-
-/* Draw a view-facing strip through the active points, splitting texture wraps. */
-Gfx *func_1519B4B8(u8 *owner, Gfx *output, s16 view) {
-    u8 *profile;
-    KinematicVector position, previousPosition;
-    s32 index, previous;
-    RingPoint15199A10 *entries, *entry, *prior;
-    f32 *eye;
-    f32 dx, dy, dz, eyeX, eyeY, eyeZ;
-    f32 normalX, normalY, normalZ;
-    f32 lengthSquared;
-    u8 sync, alpha, previousAlpha;
-    f32 width, previousWidth;
-    f32 textureU, previousU;
-    Vtx *cursor;
-    f32 scale;
-
-    if (*(s8 *)(owner + 0x2C) < 2) return output;
-    profile = *(u8 **)(owner + 0x98);
-    entries = *(RingPoint15199A10 **)(owner + 0x94);
-    if ((profile[0x150] & 0x20) && !D_800BE616 && (profile[0x150] & 0x10)) return output;
-    if (profile[0x150] & 1) {
-        f32 dx, dy, dz, width;
-        s32 last, first;
-        last = *(s8 *)(owner + 0x2E) - 1;
-        first = *(s8 *)(owner + 0x2D);
-        if (last < 0) last = owner[0x25] - 1;
-        entry = &entries[last];
-        prior = &entries[first];
-        dx = entry->position.x - prior->position.x;
-        dz = entry->position.z - prior->position.z;
-        dy = entry->position.y - prior->position.y;
-        width = *(f32 *)(profile + 0x2C);
-        if (!func_150A6360(D_800BE628 + view * 0x180, D_800D9C10 + view * 64,
-                (prior->position.x + entry->position.x) * 0.5f,
-                (prior->position.y + entry->position.y) * 0.5f,
-                (prior->position.z + entry->position.z) * 0.5f,
-                sqrtf(dx * dx + dz * dz), fabsf(dy) + (width + width), D_800A8AF4)) return output;
-    }
-    func_151D5D60(owner + 0x84, view, owner[0x25] * 32 + 160, &cursor, NULL);
-    if (cursor == NULL) return output;
-    eye = func_15144B34(view);
-    sync = 1;
-    output = func_15142E24(output, D_80091064, 0, 0, 0, 0, 107, 0, NULL, &sync, 3);
-    output = func_15142B7C(output, 0x200005, 0x1F0600);
-    output = func_1513F4E4(output, 76, &sync);
-    output = func_15142FBC(output, D_800D2C9C | 0x80000 | 0x2CA0, D_800A4AC8[6] | D_800A4AC8[7], &sync);
-    if (*(u16 *)(owner + 0x1E) & 2) {
-        index = *(s8 *)(owner + 0x2E) - 1;
-        if (index < 0) index = owner[0x25] - 1;
-        previousPosition = *(KinematicVector *)(owner + 0x10);
-        previousWidth = *(f32 *)(profile + 0x2C);
-        previousU = *(f32 *)(profile + 0x144);
-        previousAlpha = profile[0x3A];
-    } else {
-        previous = *(s8 *)(owner + 0x2E) - 1;
-        if (previous < 0) previous = owner[0x25] - 1;
-        index = previous - 1;
-        if (index < 0) index = owner[0x25] - 1;
-        prior = entries + previous;
-        previousPosition = prior->position;
-        previousWidth = prior->width;
-        previousU = prior->textureU;
-        previousAlpha = prior->opacity;
-    }
-    entry = entries + index;
-    position = entry->position;
-    width = entry->width;
-    textureU = entry->textureU;
-    alpha = entry->opacity;
-    eyeX = previousPosition.x - eye[0];
-    eyeY = previousPosition.y - eye[1];
-    eyeZ = previousPosition.z - eye[2];
-    dy = previousPosition.y - position.y;
-    dz = previousPosition.z - position.z;
-    dx = previousPosition.x - position.x;
-    normalX = dy * eyeZ - eyeY * dz;
-    normalY = dz * eyeX - eyeZ * dx;
-    normalZ = dx * eyeY - eyeX * dy;
-    lengthSquared = normalX * normalX + normalY * normalY + normalZ * normalZ;
-    if (0.0f != lengthSquared) {
-        scale = previousWidth / sqrtf(lengthSquared);
-        normalX *= scale;
-        normalY *= scale;
-        normalZ *= scale;
-    } else {
-        normalX = normalY = normalZ = 0.0f;
-    }
-    cursor->v.ob[0] = (s32)(previousPosition.x + normalX);
-    cursor->v.ob[1] = (s32)(previousPosition.y + normalY);
-    cursor->v.ob[2] = (s32)(previousPosition.z + normalZ);
-    cursor->v.tc[0] = (s32)previousU;
-    cursor->v.tc[1] = 0x47C0;
-    cursor->v.cn[0] = 255;
-    cursor->v.cn[1] = 255;
-    cursor->v.cn[2] = 255;
-    cursor->v.cn[3] = previousAlpha;
-    cursor->v.flag = 0;
-    cursor++;
-    cursor->v.ob[0] = (s32)(previousPosition.x - normalX);
-    cursor->v.ob[1] = (s32)(previousPosition.y - normalY);
-    cursor->v.ob[2] = (s32)(previousPosition.z - normalZ);
-    cursor->v.tc[0] = (s32)previousU;
-    cursor->v.tc[1] = 0x4000;
-    cursor->v.cn[0] = 255;
-    cursor->v.cn[1] = 255;
-    cursor->v.cn[2] = 255;
-    cursor->v.cn[3] = previousAlpha;
-    cursor->v.flag = 0;
-    cursor++;
-    do {
-        eyeX = position.x - eye[0];
-        eyeY = position.y - eye[1];
-        eyeZ = position.z - eye[2];
-        dy = previousPosition.y - position.y;
-        dz = previousPosition.z - position.z;
-        dx = previousPosition.x - position.x;
-        normalX = dy * eyeZ - eyeY * dz;
-        normalY = dz * eyeX - eyeZ * dx;
-        normalZ = dx * eyeY - eyeX * dy;
-        lengthSquared = normalX * normalX + normalY * normalY + normalZ * normalZ;
-        if (0.0f != lengthSquared) {
-            scale = width / sqrtf(lengthSquared);
-            normalX *= scale;
-            normalY *= scale;
-            normalZ *= scale;
-        } else {
-            normalX = normalY = normalZ = 0.0f;
-        }
-        cursor->v.ob[0] = (s32)(position.x + normalX);
-        cursor->v.ob[1] = (s32)(position.y + normalY);
-        cursor->v.ob[2] = (s32)(position.z + normalZ);
-        cursor->v.tc[0] = (s32)textureU;
-        cursor->v.tc[1] = 0x47C0;
-        cursor->v.cn[0] = 255;
-        cursor->v.cn[1] = 255;
-        cursor->v.cn[2] = 255;
-        cursor->v.cn[3] = alpha;
-        cursor->v.flag = 0;
-        cursor++;
-        cursor->v.ob[0] = (s32)(position.x - normalX);
-        cursor->v.ob[1] = (s32)(position.y - normalY);
-        cursor->v.ob[2] = (s32)(position.z - normalZ);
-        cursor->v.tc[0] = (s32)textureU;
-        cursor->v.tc[1] = 0x4000;
-        cursor->v.cn[0] = 255;
-        cursor->v.cn[1] = 255;
-        cursor->v.cn[2] = 255;
-        cursor->v.cn[3] = alpha;
-        cursor->v.flag = 0;
-        cursor++;
-        gSPVertex(output++, cursor - 4, 4, 0);
-        gSP1Triangle(output++, 0, 1, 2, 0);
-        gSP1Triangle(output++, 1, 3, 2, 0);
-        if (textureU < previousU) {
-            memcpy(cursor, cursor - 2, sizeof(Vtx) * 2);
-            cursor[-2].v.tc[0] -= 0x8000;
-            cursor++;
-            cursor[-2].v.tc[0] -= 0x8000;
-            cursor++;
-        }
-        previous = index--;
-        if (index < 0) index = owner[0x25] - 1;
-        prior = entries + previous;
-        entry = entries + index;
-        previousPosition = prior->position;
-        position = entry->position;
-        width = entry->width;
-        previousU = prior->textureU;
-        textureU = entry->textureU;
-        alpha = entry->opacity;
-    } while (previous != *(s8 *)(owner + 0x2D));
-    return output;
-}
-'''
+BOUND = '603f84d50e128bd75869591a46d23f7ccb3e52e6767a11e896275eef9e6b7e84'
 
 
 def retail(rom, pc, size):
@@ -210,25 +27,28 @@ class ViewStripStudy(unittest.TestCase):
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
-        for pc, expected in ((CALLER, retail(rom, CALLER, 208)),
+        for pc, expected in ((ENTRY, retail(rom, ENTRY, 601 * 4)),
+                             (CALLER, retail(rom, CALLER, 208)),
                              (0x8008A2D4, struct.pack('>I', ENTRY))):
             start = elf_slot_offset(elf, pc, len(expected))
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
         stub = 's32 func_1519B4B8() {\n    return 0;\n}'
-        self.assertEqual(source.count(stub), 1)
-        control, _ = compile_owner(ROOT, OUT, source, 'control')
-        source = source.replace('f32 value18;\n    u8 retained1C[0x0C];',
-                                'f32 width;\n    u8 retained1C[4];\n    u8 opacity, reserved21[3];\n    f32 textureU;')
-        source = source.replace('point->value18 +=', 'point->width +=')
-        obj, _ = compile_owner(ROOT, OUT, source.replace(stub, CANDIDATE), 'trial')
+        first = source.index('extern u8 D_800BE616, *D_800BE628')
+        last = source.index('\n}', source.index('Gfx *func_1519B4B8(', first)) + 2
+        baseline = source[:first] + stub + source[last:]
+        baseline = baseline.replace('f32 width;\n    u8 retained1C[4];\n    u8 opacity, reserved21[3];\n    f32 textureU;',
+                                    'f32 value18;\n    u8 retained1C[0x0C];')
+        baseline = baseline.replace('point->width +=', 'point->value18 +=')
+        control, _ = compile_owner(ROOT, OUT, baseline, 'control')
+        obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_1519B4B8'
         text, functions, relocs = parse_object(obj)
         self.assertEqual(same_functions(control, obj, (name,)), 68)
         start = functions[name]['value']
         size = functions[name]['size']
-        self.assertEqual(size, 597 * 4)
+        self.assertEqual(size, 601 * 4)
         body = bytearray(text[start:start + size])
         for offset, refs in relocs.items():
             if start <= offset < start + size:
@@ -240,11 +60,11 @@ class ViewStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 601 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 152)
-        for code, seam in ((body, 526), (target, 530)):
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 223)
+        for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfec8'))
             self.assertEqual([i for i, (word,) in enumerate(struct.iter_unpack('>I', code)) if word >> 26 == 3],
-                             [100, 114, 121, 140, 147, 151, 164, seam])
+                             [100, 114, 121, 140, 147, 151, 164, 530])
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_paths(self):
@@ -254,8 +74,8 @@ class ViewStripStudy(unittest.TestCase):
         self.assertEqual(compare_paths(target, body), [125, 16])
         # Each case changes one gate, helper, floating operation, delay slot or restore.
         for index, mask in ((24, 4), (85, 1), (91, 1), (100, 1), (114, 1), (121, 1),
-                            (191, 1), (267, 14), (272, 1), (404, 14), (409, 1), (521, 14),
-                            (526, 1), (581, 1), (582, 4), (588, 8)):
+                            (191, 1), (268, 14), (273, 1), (407, 14), (412, 1), (525, 14),
+                            (530, 1), (585, 1), (586, 4), (589, 8)):
             changed = bytearray(body)
             word, = struct.unpack_from('>I', body, index * 4)
             struct.pack_into('>I', changed, index * 4, word ^ mask)
@@ -400,11 +220,11 @@ class ViewStripStudy(unittest.TestCase):
 # Map the two stack layouts at the helper boundaries and at the loop header.
 # Timing, floating exceptions and unused stack padding are outside this model.
 SAVED = (16, 17, 18, 19, 31, *range(52, 64, 2))
-ARITY = {100: 8, 114: 5, 121: 1, 140: 11, 147: 3, 151: 3, 164: 4, 530: 3, 526: 3}
+ARITY = {100: 8, 114: 5, 121: 1, 140: 11, 147: 3, 151: 3, 164: 4, 530: 3}
 
 
 def trace(code, retail, decisions, loop=False, visited=None):
-    start, back = (369, 585) if retail else (366, 581)
+    start, back = (369, 585)
     cursor, sync = (200, 227) if retail else (196, 219)
     roles = (4, 7, 8, 9, 16, 17, 18, 19)
     slots = (*range(48, 96, 8), *range(100, 120, 4), *range(284, 308, 4), cursor,
