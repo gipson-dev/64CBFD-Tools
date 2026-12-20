@@ -6,7 +6,7 @@ BUILD='conker/build/game-oriented-strip-1513FAB4-study'
 SOURCE='conker/src/game_169510.c'
 FUNCTION='func_1513FAB4'
 ENTRY,ROM,WORDS,FRAME=0x1513FAB4,0x16CF64,336,152
-RAW_SHA256='320855fc65d79b3559702794d729a0e2708542a9c4c3bdf156844cf710200e87'
+RAW_SHA256='bf0a51041506e47df6713da405d0e934d6e86cf8b3e058139a9b6ffde28370bf'
 CANDIDATE = r'''
 /* Build the view-facing strip between the scaled endpoints. */
 Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
@@ -82,7 +82,7 @@ Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
         vertex->v.ob[2] = (s32)(end.z - midpoint.z);
         vertex = cursor + 3;
         cursor = vertex;
-        vertex->v.flag = 0;
+        cursor->v.flag = 0;
         vertex->v.ob[0] = (s32)(end.x + midpoint.x);
         vertex->v.ob[1] = (s32)(end.y + midpoint.y);
         vertex->v.ob[2] = (s32)(end.z + midpoint.z);
