@@ -2,7 +2,10 @@
 import hashlib
 from pathlib import Path
 import random
+import subprocess
 import struct
+import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -11,6 +14,8 @@ OUT = ROOT / 'conker/build/game-quad-15166268-study'
 NAME = 'func_15166268'
 ENTRY = 0x15166268
 BOUND_HASH = '542b6b9dc73d20bdd317cc958121a3fe2b4d4a811899eb681b6a6dfc7b187fb0'
+# Retail MIPS output in case order, 64 command bytes then the entire 168-byte record.
+OUTPUT_HASH = 'fa5058f4d80416d1ddb590d3531d5ae8874c9c1168e091074302f84bff77500d'
 CANDIDATE = r"""
 typedef struct {
     u8 pad[16];
@@ -19,6 +24,7 @@ typedef struct {
     u8 life, total, mode, plane;
     s16 step, x, y, z, radius;
     u8 pitch, yaw;
+    u8 tail[6]; /* Both constructors allocate 0xA8 bytes. */
 } Quad193430;
 
 typedef struct { f32 x, y, z; } Point193430;
@@ -97,9 +103,10 @@ Gfx *func_15166268(Gfx *dl, Quad193430 *q, s16 unused) {
                     temp = cy * pt->x - sy * tz;
                     pt->z = cy * tz + sy * pt->x;
                     pt->x = temp;
-                    q->v[D_800BE9C0][i].v.ob[0] = pt->x + x;
-                    q->v[D_800BE9C0][i].v.ob[1] = pt->y + y;
-                    q->v[D_800BE9C0][i].v.ob[2] = pt->z + z;
+                    /* Retail truncates to a word before storing the low half. */
+                    q->v[D_800BE9C0][i].v.ob[0] = (s16)(s32)(pt->x + x);
+                    q->v[D_800BE9C0][i].v.ob[1] = (s16)(s32)(pt->y + y);
+                    q->v[D_800BE9C0][i].v.ob[2] = (s16)(s32)(pt->z + z);
                 }
             }
         }
@@ -118,6 +125,21 @@ def retail(pc, size):
     with (ROOT / 'conker/conker.us.bin').open('rb') as rom:
         rom.seek(pc - 0x15000000 + 0x2D4B0)
         return rom.read(size)
+
+
+def records():
+    rng = random.Random(1093)
+    for i in range(4096 + 65536):
+        buf = bytearray(rng.randbytes(168))
+        buf[146] = (0, 1, 4, 8, 15, 16, 22, 255)[i // 8 % 8]
+        buf[147] = (20, 0, 255, 1)[i // 64 % 4]
+        buf[149] = (0, 1, 2, 255)[i // 2 % 4]
+        buf[160:162] = bytes((i // 8 % 256, (i // 8 * 73) % 256))
+        if i >= 4096:
+            buf[146] = 1 + i % 255
+            buf[149] = 2
+            buf[160:162] = struct.pack('>H', i - 4096)
+        yield buf
 
 
 class QuadLayout(unittest.TestCase):
@@ -187,24 +209,14 @@ class QuadLayout(unittest.TestCase):
             cpu.mem_write(ENTRY, body)
             cpu.mem_write(0x150489B0, helpers)
             cpu.mem_write(0x9A220, table)
-            rng = random.Random(1093)
 
             def record(machine, pc, size, data):
                 trace.append((pc, machine.reg_read(reg.UC_MIPS_REG_A0) & 255))
 
             for pc in (0x15048A40, 0x150489B0):
                 cpu.hook_add(uc.UC_HOOK_CODE, record, begin=pc, end=pc)
-            for i in range(4096 + 65536):
+            for i, buf in enumerate(records()):
                 trace = []
-                buf = bytearray(rng.randbytes(168))
-                buf[146] = (0, 1, 4, 8, 15, 16, 22, 255)[i // 8 % 8]
-                buf[147] = (20, 0, 255, 1)[i // 64 % 4]
-                buf[149] = (0, 1, 2, 255)[i // 2 % 4]
-                buf[160:162] = bytes((i // 8 % 256, (i // 8 * 73) % 256))
-                if i >= 4096:
-                    buf[146] = 1 + i % 255
-                    buf[149] = 2
-                    buf[160:162] = struct.pack('>H', i - 4096)
                 cpu.mem_write(0xBE9C0, bytes([i % 2]))
                 cpu.mem_write(0x101000, bytes(buf))
                 cpu.mem_write(0x100000, b'X' * 64)
@@ -227,10 +239,34 @@ class QuadLayout(unittest.TestCase):
                     self.assertEqual(dl[15], buf[146] * 255 // fade if buf[146] < fade else 255)
                 yield dl, bytes(cpu.mem_read(0x101000, 168)), trace
 
+        digest = hashlib.sha256()
         reference = simulate(retail(ENTRY, 1616))
         for i, pair in enumerate(zip(reference, simulate(trial), strict=True)):
+            digest.update(pair[0][0] + pair[0][1])
             self.assertEqual(*pair, msg=f'quad case {i}')
         self.assertEqual(i + 1, 69632)
+        self.assertEqual(digest.hexdigest(), OUTPUT_HASH)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Needs 32-bit Linux GCC and i386 execution')
+    def test_native(self):
+        rom = (ROOT / 'conker/conker.us.bin').read_bytes()
+        pos = 0x2275E0 + 0x9A220 - 0x82B20
+        table = struct.pack('<65I', *struct.unpack_from('>65I', rom, pos))
+        payload = table + b''.join(records())
+        source = '#include <ultra64.h>\n' + CANDIDATE + NATIVE
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / 'quad'
+            for opt in ('-O0', '-O2'):
+                cmd = ['gcc', opt, '-m32', '-mstackrealign', '-mincoming-stack-boundary=2',
+                       '-msse2', '-mfpmath=sse', '-fno-strict-aliasing', '-fno-stack-protector',
+                       '-no-pie', '-nostdlib', '-static', '-fno-builtin', '-fsanitize=float-cast-overflow',
+                       '-fsanitize-undefined-trap-on-error', '-Iconker/include', '-Iconker/include/2.0L',
+                       '-D_LANGUAGE_C', '-DF3DEX_GBI_2', '-D_MIPS_SZLONG=32', '-x', 'c', '-', '-o', exe]
+                build = subprocess.run(cmd, cwd=ROOT, input=source.encode(), capture_output=True)
+                self.assertEqual(build.returncode, 0, build.stderr.decode()[-1200:])
+                result = subprocess.check_output([exe], input=payload)
+                self.assertEqual(len(result), 69632 * 232)
+                self.assertEqual(hashlib.sha256(result).hexdigest(), OUTPUT_HASH, opt)
 
     def test_z_dispatch(self):
         """Run the original type-4 list walk with controlled live-in registers."""
@@ -309,3 +345,73 @@ class QuadLayout(unittest.TestCase):
         reference = list(simulate(retail(ENTRY, 1616)))
         self.assertEqual(len(reference), 40)
         self.assertEqual(list(simulate(trial)), reference)
+
+NATIVE = r"""
+u8 D_800BE9C0;
+static f32 table[65];
+f32 func_150489B0(u8 angle) {
+    if (angle <= 64) return table[angle];
+    if (angle <= 128) return -table[128 - angle];
+    if (angle <= 192) return -table[angle - 128];
+    return table[256 - angle];
+}
+f32 func_15048A40(u8 angle) { return func_150489B0((u8)(angle - 64)); }
+
+static void transfer(int op, void *data, int size) {
+    u8 *p = data;
+    while (size > 0) {
+        int n;
+        __asm__ volatile("int $0x80" : "=a"(n) : "0"(op), "b"(op == 4), "c"(p), "d"(size) : "memory");
+        if (n <= 0) __builtin_trap();
+        p += n;
+        size -= n;
+    }
+}
+
+/* Flip only the halfword fields consumed or written by this callback. */
+static void swap_quad(Quad193430 *q) {
+    for (int bank = 0; bank < 2; bank++)
+        for (int v = 0; v < 4; v++)
+            for (int j = 0; j < 3; j++) {
+                s16 *coord = &q->v[bank][v].v.ob[j];
+                *coord = __builtin_bswap16(*coord);
+            }
+    q->step = __builtin_bswap16(q->step);
+    q->x = __builtin_bswap16(q->x);
+    q->y = __builtin_bswap16(q->y);
+    q->z = __builtin_bswap16(q->z);
+    q->radius = __builtin_bswap16(q->radius);
+}
+
+void _start(void) {
+    static Quad193430 batch[256];
+    static struct { Gfx dl[8]; Quad193430 q; } out[256];
+    _Static_assert(sizeof(out[0]) == 232 && sizeof(Quad193430) == 168, "quad ABI");
+    transfer(3, table, sizeof(table));
+    for (int base = 0; base < 69632; base += 256) {
+        transfer(3, batch, sizeof(batch));
+        for (int j = 0; j < 256; j++) {
+            Quad193430 *q = &out[j].q;
+            Gfx *dl = out[j].dl;
+            *q = batch[j];
+            swap_quad(q);
+            D_800BE9C0 = j & 1;
+            for (int n = 0; n < 8; n++)
+                dl[n].words.w0 = dl[n].words.w1 = 0x58585858;
+            Gfx *end = func_15166268(dl, q, 0);
+            if (end != dl + (q->life ? 5 : 0)) __builtin_trap();
+            if (q->life) {
+                /* Rebase the emitted pointer without changing its buffer offset. */
+                dl[2].words.w1 += 0x80101000U - (u32)q;
+            }
+            for (int n = 0; n < 8; n++) {
+                dl[n].words.w0 = __builtin_bswap32(dl[n].words.w0);
+                dl[n].words.w1 = __builtin_bswap32(dl[n].words.w1);
+            }
+            swap_quad(q);
+        }
+        transfer(4, out, sizeof(out));
+    }
+    __asm__ volatile("int $0x80" :: "a"(1), "b"(0));
+}
+"""
