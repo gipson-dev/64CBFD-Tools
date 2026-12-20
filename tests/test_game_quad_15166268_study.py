@@ -13,7 +13,7 @@ SOURCE = ROOT / 'conker/src/game/generated_193430.c'
 OUT = ROOT / 'conker/build/game-quad-15166268-study'
 NAME = 'func_15166268'
 ENTRY = 0x15166268
-BOUND_HASH = '542b6b9dc73d20bdd317cc958121a3fe2b4d4a811899eb681b6a6dfc7b187fb0'
+BOUND_HASH = '0f1a1597d273aef3beec6f5eeb7357170e3bea051924bdf839887edc9da9f930'
 # Retail MIPS output in case order, 64 command bytes then the entire 168-byte record.
 OUTPUT_HASH = 'fa5058f4d80416d1ddb590d3531d5ae8874c9c1168e091074302f84bff77500d'
 CANDIDATE = r"""
@@ -37,7 +37,8 @@ Gfx *func_15166268(Gfx *dl, Quad193430 *q, s16 unused) {
     s32 life, x, y, z, r, alpha, half, fade, dx, dz, i;
     Point193430 p[4];
     f32 sx;
-    volatile f32 cx, sy; /* Experimental spills across the angle calls. */
+    enum { SIN_YAW, COS_PITCH };
+    f32 trig[2];
     f32 cy, temp, tz;
 
     life = q->life;
@@ -88,21 +89,21 @@ Gfx *func_15166268(Gfx *dl, Quad193430 *q, s16 unused) {
              * The scratch integer becomes the vertex index after the calls. */
             temp = func_15048A40(q->yaw);
             i = q->pitch;
-            sy = temp;
+            trig[SIN_YAW] = temp;
             tz = func_150489B0(i);
             i = q->yaw;
-            cx = tz;
+            trig[COS_PITCH] = tz;
             cy = func_150489B0(i);
             {
                 Point193430 *pt;
                 for (i = 0, pt = p; pt < p + 4; i++, pt++) {
-                    temp = cx * pt->y - sx * pt->z;
-                    tz = sx * pt->y + cx * pt->z;
-                    pt->y = temp;
-                    pt->z = tz;
-                    temp = cy * pt->x - sy * tz;
-                    pt->z = cy * tz + sy * pt->x;
-                    pt->x = temp;
+                    /* Carry the pitched depth into both yaw expressions. */
+                    temp = trig[COS_PITCH];
+                    tz = temp * pt->z + sx * pt->y;
+                    pt->y = temp * pt->y - sx * pt->z;
+                    temp = trig[SIN_YAW];
+                    pt->z = cy * tz + temp * pt->x;
+                    pt->x = cy * pt->x - temp * tz;
                     /* Retail truncates to a word before storing the low half. */
                     q->v[D_800BE9C0][i].v.ob[0] = (s16)(s32)(pt->x + x);
                     q->v[D_800BE9C0][i].v.ob[1] = (s16)(s32)(pt->y + y);
@@ -183,7 +184,14 @@ class QuadLayout(unittest.TestCase):
         # The two cosine calls now spill the prior results in their delay slots.
         self.assertEqual(words[223:232], original[223:232])
         self.assertEqual((words[228], words[231]), (0xE7A00078, 0xE7A0007C))
-        self.assertEqual(len(diff), 119)
+        # Track the remaining gap to retail's two pre-loop coefficient loads.
+        def coefficient_loads(code):
+            return [(i, w & 0xFFFF) for i, w in enumerate(code)
+                    if w >> 26 == 0x31 and (w >> 21) & 31 == 29 and (w & 0xFFFF) in (120, 124)]
+
+        self.assertEqual(coefficient_loads(original), [(239, 120), (240, 124)])
+        self.assertEqual(coefficient_loads(words), [(249, 124), (263, 120), (304, 124), (318, 120)])
+        self.assertEqual(len(diff), 116)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_HASH)
         (OUT / 'bound.bin').write_bytes(body)
 
