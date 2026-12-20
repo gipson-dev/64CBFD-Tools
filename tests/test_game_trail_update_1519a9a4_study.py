@@ -456,7 +456,7 @@ class TrailUpdateStudy(unittest.TestCase):
 
         fixtures = bytearray()
 
-        def simulate(body):
+        def simulate(body, force_miss=False):
             cpu = uc.Uc(uc.UC_ARCH_MIPS, uc.UC_MODE_BIG_ENDIAN | uc.UC_MODE_MIPS32)
             cpu.mem_map(0, 0x200000)
             cpu.mem_map(0x15000000, 0x200000)
@@ -477,6 +477,28 @@ class TrailUpdateStudy(unittest.TestCase):
 
             def value(u):
                 return struct.unpack('>f', struct.pack('>I', u))[0]
+
+            # Track the update frame independently of the initial poison.
+            # Helpers read request and motion through the Python API, so
+            # those input spans also need explicit initialization checks.
+            written = set()
+
+            # Memory hooks raised a guest exception on the Windows runner.
+            # Observe sb, sh, sw and swc1 at their instruction addresses.
+            words = struct.unpack('>709I', body)
+            widths = {40: 1, 41: 2, 43: 4, 57: 4}
+
+            def store(machine, pc, size, user):
+                word = words[(pc - ENTRY) // 4]
+                base = cpu.reg_read(reg.UC_MIPS_REG_0 + ((word >> 21) & 31))
+                addr = base + (word & 65535) - ((word & 32768) << 1)
+                if 0x6FC00 <= addr < 0x70000:
+                    written.update(range(addr, addr + widths[word >> 26]))
+
+            for index, word in enumerate(words):
+                if word >> 26 in widths:
+                    pc = ENTRY + index * 4
+                    cpu.hook_add(uc.UC_HOOK_CODE, store, begin=pc, end=pc)
 
             def helper(machine, pc, size, user):
                 nonlocal serial, children
@@ -502,6 +524,18 @@ class TrailUpdateStudy(unittest.TestCase):
                     self.assertEqual((value(args[1]), value(c)), (16383.0, -16384.0))
                     f = (value(args[0]) + 16384.0) % 32768.0 - 16384.0
                 elif pc in (0x150ADA68, 0x150ADA20):
+                    site = (cpu.reg_read(reg.UC_MIPS_REG_RA) - ENTRY) // 4 - 2
+                    if site == 320:
+                        # Exclude earlier trace, clipping and wrap temporaries.
+                        written.clear()
+                    if site == 482 + int(body is trial):
+                        for offset in (220, 236):
+                            self.assertTrue(written.issuperset(range(sp + offset, sp + offset + 12)),
+                                            f'unwritten interpolation vector at sp+{offset}')
+                        coverage.add(('interpolated', body is trial))
+                    if site == 597 + int(body is trial):
+                        # Each allocator call must set all eight stack arguments.
+                        written.difference_update(range(sp + 16, sp + 48))
                     serial += 1
                     args = (serial,)
                     result = ((i + 5) * 1664525 + serial * 1013904223) & 0xffffffff
@@ -511,6 +545,13 @@ class TrailUpdateStudy(unittest.TestCase):
                     args = (a, b, c)
                     cpu.mem_write(d, struct.pack('>3f', value(c), a * 0.25, (b & 127) * 0.5))
                 elif pc == 0x1513D2F0:
+                    self.assertEqual(a, sp + 308)
+                    self.assertTrue(written.issuperset(range(sp + 16, sp + 48)))
+                    self.assertTrue(written.issuperset(range(a, a + 6)))
+                    self.assertTrue(written.issuperset(range(a + 8, a + 76)))
+                    if body is trial:
+                        self.assertTrue(written.issuperset(range(sp + 128, sp + 132)))
+                        self.assertEqual(read(sp + 128, 4), struct.pack('>I', b))
                     tail = struct.unpack('>8I', read(sp + 16, 32))
                     self.assertEqual((b, c, d, *tail[:2], *tail[3:]), (0x800A4AA0, 31, 34, 0, 26, 0, 0, 44, 7, 9))
                     self.assertIn(tail[2], (2, 3))
@@ -522,6 +563,8 @@ class TrailUpdateStudy(unittest.TestCase):
                     coverage.add(('allocated', bool(result)))
                 elif pc == 0x10022EC0:
                     self.assertEqual((a, c), (child + children * 512 + 272, 44))
+                    self.assertEqual(b, sp + 264)
+                    self.assertTrue(written.issuperset(range(b, b + c)))
                     args = (a, read(b, c))
                     cpu.mem_write(a, args[1])
                     result = a
@@ -533,7 +576,7 @@ class TrailUpdateStudy(unittest.TestCase):
                     args = (a,)
                     if i % 4 == 0:
                         cpu.mem_write(profile + 336, bytes([2]))
-                if body is not trial:
+                if body is not trial and not force_miss:
                     fixtures.extend(struct.pack('<I', pc))
                     if pc == 0x15143E64:
                         fixtures.extend(struct.pack('<4f', *args, f))
@@ -559,7 +602,7 @@ class TrailUpdateStudy(unittest.TestCase):
 
             for pc in helpers:
                 cpu.hook_add(uc.UC_HOOK_CODE, helper, begin=pc, end=pc)
-            for i in range(512):
+            for i in ((2,) if force_miss else range(512)):
                 preset = (i - 320) % 4 if i >= 320 else None
                 calls, serial, children = [], 0, 0
                 capacity = 4 + i % 6
@@ -587,6 +630,8 @@ class TrailUpdateStudy(unittest.TestCase):
                 if preset is not None:
                     desc[:] = profiles[preset][1]
                     struct.pack_into('>f', desc, 308, (0.0, 1.25, 2.5)[(i // 8) % 3])
+                if force_miss:
+                    struct.pack_into('>f', desc, 132, 2.0)
                 callback = callbacks[desc[53]] if desc[53] != 255 else None
                 cpu.mem_write(actor, bytes(obj))
                 cpu.mem_write(profile, bytes(desc))
@@ -600,7 +645,7 @@ class TrailUpdateStudy(unittest.TestCase):
                         x = (age + 1) * limit / (6 + (i // 4) % 11)
                     cpu.mem_write(points + j * 40, struct.pack('>8fB3xf', x, -x * 0.25, x * 0.5,
                                                                j + 1, j - 3, j * 2, j + 1, 0, 127, 0))
-                if body is not trial:
+                if body is not trial and not force_miss:
                     fixtures.extend(bytes(obj) + bytes(desc) + read(points, capacity * 40))
                 cpu.mem_write(child, b'X' * 6656)
                 cpu.mem_write(0x6FC00, (b'\xA5' if body is trial else b'\x5A') * 1024)
@@ -612,6 +657,7 @@ class TrailUpdateStudy(unittest.TestCase):
                     cpu.reg_write(register, 0x42200000 + j)
                 before = [cpu.reg_read(register) for register in saved]
                 cpu.reg_write(reg.UC_MIPS_REG_A0, actor)
+                written.clear()
                 cpu.emu_start(CALLER, 0x15001000, count=30000)
                 self.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_PC), 0x15001000, i)
                 self.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_SP), 0x70000)
@@ -647,13 +693,14 @@ class TrailUpdateStudy(unittest.TestCase):
                 if count >= 2:
                     self.assertIn(0x15143E64, [pc for pc, _ in calls])
                 self.assertEqual(sum(pc == callback for pc, _ in calls), int(callback is not None))
-                if body is not trial:
+                if body is not trial and not force_miss:
                     fixtures.extend(read(actor, 160) + read(profile, 340) + read(points, capacity * 40))
                 yield calls, read(actor, 160), read(profile, 340), read(points, capacity * 40), read(child, 6656)
 
         for i, (original, candidate) in enumerate(zip(simulate(retail(rom, ENTRY, 709 * 4)), simulate(trial))):
             for index, (left, right) in enumerate(zip(original, candidate)):
                 self.assertEqual(left, right, (i, index))
+        self.assertTrue({('interpolated', False), ('interpolated', True)} <= coverage)
         self.assertTrue({('children', n) for n in range(3)} <= coverage)
         self.assertTrue({('clipped', False), ('clipped', True)} <= coverage)
         self.assertIn(("zero_segment", True), coverage)
@@ -663,4 +710,9 @@ class TrailUpdateStudy(unittest.TestCase):
         self.assertTrue(set(helpers[:-1]) <= coverage)
         self.assertTrue({('allocated', False), ('allocated', True)} <= coverage)
         self.assertEqual(hashlib.sha256(fixtures).hexdigest(), FIXTURE_SHA256)
+        # A target twice the available length deliberately violates the
+        # four presets' range. Stop before any uninitialized vector is used.
+        for body in (retail(rom, ENTRY, 709 * 4), trial):
+            with self.assertRaisesRegex(AssertionError, 'unwritten interpolation vector at sp[+]220'):
+                next(simulate(body, force_miss=True))
         (OUT / 'trail-fixtures.bin').write_bytes(fixtures)
