@@ -11,7 +11,7 @@ OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
 NAME = 'func_1507C3E0'
 ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
-BOUND_HASH = '566fbab4e868e9cd33c9316618f082c0128d0ac2dd5211a58b9f047dbf879837'
+BOUND_HASH = '0011b08374f14c8a8bad05ac3582e5d6e1eec8d129c7a53db2e608e2fa26a8cb'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
 SITES = (0x1503625C, 0x1503A538, 0x15044680, 0x1505CDCC, 0x1507C3AC,
          0x15085618, 0x150AB2BC, 0x1511A194, 0x1511E4C8, 0x15124E64,
@@ -107,8 +107,9 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
                 camera = (DimensionCameraA9260 *)arg0->camera;
                 if (((camera != NULL) && (camera->unk73C != 0)) ||
                     (state->unk197 != 0) || (state->unk1B3 != 0)) {
+                    /* Both radii double from 60 without reloading the stack slot. */
                     dims[BASE_RADIUS] = radius + radius;
-                    radius = dims[BASE_RADIUS];
+                    radius += 60.0f;
                 }
                 height += (f32)state->unk1A6;
             }
@@ -283,6 +284,17 @@ class DimensionLayout(unittest.TestCase):
         for index, target in ((140, 166), (144, 150), (147, 156), (150, 156), (153, 159)):
             self.assertEqual(words[index] & 0xFC00FFFF, retail[index] & 0xFC00FFFF)
             self.assertEqual(index + 1 + (words[index] & 0xFFFF), target)
+        # The two taken delay slots and the fallthrough compute the same sum.
+        # A second add feeds the expanded radius before the base store.
+        for code in (retail, words):
+            self.assertEqual(code[148], code[155])
+            self.assertEqual(code[151], code[155])
+            for insn in code[155:157]:
+                self.assertEqual(insn & 0xFFE0003F, 0x46000000)
+                self.assertEqual((insn >> 16) & 31, (insn >> 11) & 31)
+            self.assertEqual(code[155] >> 11, code[156] >> 11)
+            self.assertNotEqual(code[155], code[156])
+            self.assertEqual(code[157], 0xE7A00098 | ((code[155] >> 6) & 31) << 16)
         # Five early exits and the unscaled path converge at the retail output block.
         for index in (18, 26, 45, 54, 68, 277):
             self.assertEqual(words[index] >> 26, 4)
