@@ -89,6 +89,32 @@ static int check(void){
     D_8008FEFC=150;
     func_151DE8F0();
     if(action[0]!=16 || D_8008FEFC!=120 || alpha!=192)return 8;
+    /* Compare every signed timer at a one-tick step with an independent
+       piecewise opacity calculation. A negative sentinel detects no draw. */
+    for(int button=0;button<3;button++){
+        D_800BE930[0]=button==0 ? 0 : button==1 ? 0x8000 : 0x1000;
+        for(int start=-32768;start<=32767;start++){
+            int remaining=start>0 ? start-1 : start;
+            int expected=remaining;
+            int draw=-1;
+            if(remaining>60){
+                int level=remaining<=180 ? 8*(remaining-60) : 255-8*(remaining-180);
+                if(level<0)level=0;
+                if(level>255)level=255;
+                draw=(3*level+3)/4;
+                if(remaining<=180){
+                    if(button)expected=120;
+                    else if(remaining>120)expected=140;
+                }
+            }
+            D_8008FEFC=start;
+            alpha=-1;
+            func_151DE8F0();
+            if(D_8008FEFC!=expected)return 11;
+            if(alpha!=draw)return 12;
+        }
+    }
+    D_8008FEFC=0;
     D_800BE930[0]=0x1000;
     menu[62]=1;
     for(int i=0;i<6;i++){
@@ -121,4 +147,4 @@ def check(source,conker):
 if __name__=='__main__':
     tools=Path(__file__).resolve().parents[1]
     check(tools/'experiments/game_title_input_151de8f0_candidate.c',tools.parent/'conker')
-    print('Multi-frame title input passed at -O0 and -O2')
+    print('Multi-frame title input and 196608 timer cases passed at -O0 and -O2')

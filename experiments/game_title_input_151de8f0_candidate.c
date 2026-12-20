@@ -145,22 +145,22 @@ shiftRoster:
     }
 
     /* Fade the timed message and shorten its hold on confirm. */
-    if (D_8008FEFC > 0) {
-        D_8008FEFC -= D_800BE9E4;
-        countdown = D_8008FEFC;
+    countdown = D_8008FEFC;
+    if (countdown > 0) {
+        countdown -= D_800BE9E4;
+        D_8008FEFC = countdown;
         if (countdown > 60) {
             if (countdown > 180) {
-                ticks = countdown - 180;
-                alpha = 255 - (ticks << 3);
+                alpha = 255 - ((countdown - 180) << 3);
                 if (alpha < 0) alpha = 0;
             } else {
                 ticks = countdown - 60;
                 alpha = ticks << 3;
                 if (alpha > 255) alpha = 255;
-                if (alpha == 255 && countdown > 120) D_8008FEFC = 140;
+                if (alpha == 255 && D_8008FEFC > 120) D_8008FEFC = 140;
                 if (TITLE_ACTIONS(0) & 0x10) D_8008FEFC = 120;
             }
-            func_1504332C(255, 50, 50, alpha - (alpha / 4));
+            func_1504332C(255, 50, 50, alpha - (alpha >> 2));
             func_15042D94(148, 192, 129, D_800E0BD8[143]);
         }
     }
