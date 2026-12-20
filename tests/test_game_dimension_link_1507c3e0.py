@@ -21,3 +21,12 @@ class DimensionLink(PrivateOwnerLink, unittest.TestCase):
         table = elf_slot_offset(linked, study.TABLE, 488)
         rom = (study.ROOT / 'conker/conker.us.bin').read_bytes()
         self.assertEqual(linked[table:table + 488], rom[study.ROM_TABLE:study.ROM_TABLE + 488])
+
+
+class OutputBranchLink(DimensionLink):
+    """Verify the alternate output layout against its own unguarded bytes."""
+
+    body_hash = study.OUTPUT_HASH
+
+    def proposed_source(self):
+        return study.proposed(study.SOURCE.read_text(), study.output_candidate())

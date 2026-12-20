@@ -196,26 +196,57 @@ publish:
 }""".strip()
 
 
-def proposed(source):
+def output_candidate():
+    """Isolate the output branch placement without replacing the closer register match."""
+    prefix = CANDIDATE.split('publish:')[0]
+    prefix = prefix.replace('CLEAR_SLOT = 11, BASE_RADIUS = 24, HEIGHT = 25',
+                            'CLEAR_SLOT = 9, BASE_RADIUS = 22, HEIGHT = 23')
+    prefix = prefix.replace('dims[26]', 'dims[24]').replace(
+        'u16 *volatile baseOutput = arg2;', 'u16 *heightAddress = arg1;')
+    return prefix + """publish:
+    {
+        u16 **heightOutput = &arg1;
+        u16 **baseOutput = &arg2;
+        u16 **radiusOutput = &arg3;
+        if (*heightOutput != NULL) *heightAddress = (u16)(s32)dims[HEIGHT];
+        if (*baseOutput != NULL) **baseOutput = (u16)(s32)dims[BASE_RADIUS];
+        {
+            u16 *volatile expanded = *radiusOutput;
+            if (expanded != NULL) *expanded = (u16)(s32)radius;
+        }
+    }
+}"""
+
+
+OUTPUT_HASH = '6b8b8d2fa7da7fef3e8bff2771b0c69ad1bd6bf9b52e65315c7700d492adc270'
+
+
+def proposed(source, candidate=None):
     signature = CANDIDATE.split(' {', 1)[0]
     if source.count(signature) != 2 or source.count(signature + ';') != 1:
         raise ValueError('Unexpected dimension helper declaration or definition')
     start = source.index(signature + ' {')
     end = source.index('\n}', start) + 2
-    return source[:start] + CANDIDATE + source[end:]
+    return source[:start] + (CANDIDATE if candidate is None else candidate) + source[end:]
 
 
 class DimensionLayout(unittest.TestCase):
     def test_retail_switch_tables(self):
+        self.check_layout(CANDIDATE, OUT, BOUND_HASH)
+
+    def test_output_branch_layout(self):
+        self.check_layout(output_candidate(), OUT / 'outputs', OUTPUT_HASH)
+
+    def check_layout(self, candidate, out, digest):
         from tools.experiments.game_remaining_donor_candidates import compile_owner
         from tools.pad_generated_object import parse_object
         from tools.experiments.game_actor_state_tick_integration import same_functions, elf_slot_offset
 
-        OUT.mkdir(parents=True, exist_ok=True)
+        out.mkdir(parents=True, exist_ok=True)
         original = SOURCE.read_bytes()
         source = original.decode().replace('\r\n', '\n')
-        control, _ = compile_owner(ROOT, OUT, source, 'control')
-        obj, _ = compile_owner(ROOT, OUT, proposed(source), 'trial')
+        control, _ = compile_owner(ROOT, out, source, 'control')
+        obj, _ = compile_owner(ROOT, out, proposed(source, candidate), 'trial')
         self.assertGreater(same_functions(control, obj, (NAME,)), 0)
         text, functions, relocations = parse_object(obj)
         start = functions[NAME]['value']
@@ -257,10 +288,13 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack('>317I', body)
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 131)
+        outputs = digest == OUTPUT_HASH
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 92 if outputs else 131)
+        base_index, scratch = (2, 7) if outputs else (4, 8)
+        self.assertEqual(words[base_index] >> 16, 0x27A0 | scratch)
+        displacement = words[base_index] & 0xFFFF
         # These four paths transfer 90.0f to two different FPRs and store
         # the first one in the branch delay slot at sp + 0x98.
-        self.assertEqual(words[4] >> 16, 0x27A8)  # addiu t0, sp, frame offset
         for index in (131, 192, 199, 237):
             self.assertEqual(words[index - 1], 0x3C0142B4)
             for pos in (index, index + 1):
@@ -269,13 +303,16 @@ class DimensionLayout(unittest.TestCase):
             self.assertNotEqual(first, words[index + 1] >> 11 & 31)
             self.assertEqual(words[index + 2], retail[index + 2])
             store = words[index + 3]
-            self.assertEqual(store >> 16, 0xE500 | first)
-            self.assertEqual((words[4] & 0xFFFF) + (store & 0xFFFF), 0x98)
+            self.assertEqual(store >> 16, 0xE400 | scratch << 5 | first)
+            self.assertEqual(displacement + (store & 0xFFFF), 0x98)
 
         # Camera and state 4 publish height first. Type 5 reverses the
         # stores, but still reads the signed height before the radius.
-        self.assertEqual(words[60:62], retail[60:62])
-        for code, reg, offset in ((retail, 29, 0), (words, 8, words[4] & 0xFFFF)):
+        if outputs:
+            self.assertEqual(words[60:62], (0x849900E6, 0x848800E4))
+        else:
+            self.assertEqual(words[60:62], retail[60:62])
+        for code, reg, offset in ((retail, 29, 0), (words, scratch, displacement)):
             for index, field in ((23, 0x960), (24, 0x95C)):
                 self.assertEqual(code[index] >> 26, 0x31)  # lwc1
                 self.assertEqual(code[index] & 0xFFFF, field)
@@ -287,7 +324,7 @@ class DimensionLayout(unittest.TestCase):
 
         # The scaled path reads each scale once. Both radii consume the
         # same horizontal scale register, even when the attachment is active.
-        for code, base_reg, offset in ((retail, 29, 0), (words, 8, words[4] & 0xFFFF)):
+        for code, base_reg, offset in ((retail, 29, 0), (words, scratch, displacement)):
             for index, reg, disp in ((279, 4, 0x150), (280, 4, 0x14C),
                                      (281, base_reg, 0x98 - offset)):
                 self.assertEqual(code[index] & 0xFFE0FFFF, 0xC4000000 | reg << 21 | disp)
@@ -310,9 +347,16 @@ class DimensionLayout(unittest.TestCase):
         expected_branches = branches(retail)
         actual_branches = branches(words)
         self.assertEqual({i for i, _, _ in expected_branches - actual_branches},
-                         {287, 290, 298, 306})
+                         {287, 306} if outputs else {287, 290, 298, 306})
         self.assertEqual({i for i, _, _ in actual_branches - expected_branches},
-                         {291, 300, 309})
+                         {308} if outputs else {291, 300, 309})
+        if outputs:
+            # Taken branches fetch the next pointer even when this destination is NULL.
+            for index, dst, offset in ((290, 298, 168), (298, 306, 172)):
+                self.assertIn((index, 20, dst), actual_branches)
+                self.assertEqual(words[index + 1], words[dst - 1])
+                self.assertEqual(words[index + 1] & 0xFFE0FFFF, 0x8FA00000 | offset)
+                self.assertEqual(words[dst - 2] >> 26, 0x29)  # sh
         # The camera and two state flags share a radius-doubling path.
         for index, target in ((140, 166), (144, 150), (147, 156), (150, 156), (153, 159)):
             self.assertEqual(words[index] & 0xFC00FFFF, retail[index] & 0xFC00FFFF)
@@ -333,19 +377,25 @@ class DimensionLayout(unittest.TestCase):
             self.assertEqual(words[index] >> 26, 4)
             self.assertEqual(index + 1 + (words[index] & 0xFFFF), 289)
             self.assertEqual(words[index] & 0xFC00FFFF, retail[index] & 0xFC00FFFF)
-        self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_HASH)
+        self.assertEqual(hashlib.sha256(body).hexdigest(), digest)
         self.assertEqual(SOURCE.read_bytes(), original)
-        (OUT / 'bound.bin').write_bytes(body)
+        (out / 'bound.bin').write_bytes(body)
 
     def test_z_guest_outputs(self):
+        self.check_guest(OUT, BOUND_HASH)
+
+    def test_z_guest_output_branches(self):
+        self.check_guest(OUT / 'outputs', OUTPUT_HASH)
+
+    def check_guest(self, out, digest):
         try:
             import unicorn as uc
             from unicorn import mips_const as reg
         except ImportError:
             self.skipTest('Run this method with Unicorn after the IDO layout check')
         rom = (ROOT / 'conker/conker.us.bin').read_bytes()
-        candidate = (OUT / 'bound.bin').read_bytes()
-        self.assertEqual(hashlib.sha256(candidate).hexdigest(), BOUND_HASH)
+        candidate = (out / 'bound.bin').read_bytes()
+        self.assertEqual(hashlib.sha256(candidate).hexdigest(), digest)
 
         def execute(code):
             machine = uc.Uc(uc.UC_ARCH_MIPS, uc.UC_MODE_MIPS32 | uc.UC_MODE_BIG_ENDIAN)
