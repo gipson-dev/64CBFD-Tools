@@ -14,7 +14,7 @@ HELPERS = (0x15144CEC, 0x15144B34, 0x151D5D60, 0x10022EC0, 0x151028AC, 0x151C96D
 def case_group(i):
     if i < 512:
         return i % 32, i // 32
-    return 32 + i % 8, (i - 512) // 8
+    return 32 + (i - 512) // 128 * 8 + i % 8, (i % 128) // 8
 
 
 def replay(rom, code):
@@ -66,7 +66,7 @@ def replay(rom, code):
         put(address, 'I', 0x03E00008)
         cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address, user_data=j)
 
-    for i in range(640):
+    for i in range(768):
         case, group = case_group(i)
         view, frame, fresh = group % 4, (group >> 2) & 1, group >> 3
         selector = (i % 3) if case == 0 else (i + group) % 4 - 1
@@ -90,7 +90,14 @@ def replay(rom, code):
         end = (4, 5, 6) if case == 8 else (4, 5, 506) if case >= 16 else (7, 6, 10)
         put(ACTOR + 0x40, 'fff', *end)
         eye = (4, 45, 6) if case == 9 else (24, 16, -100 if case in (10, 15, 22) else 100 + i)
-        if case >= 32:
+        if case >= 40:
+            # Force first-use normalization for signed, vertical and degenerate axes.
+            direction = ((-3, 0, -4), (-1, 0, 0), (0, 1, 0), (0, -1, 0),
+                         (0, 0, -1), (3, -4, 0), (0, 0, 0), (0, 0, -1))[case - 40]
+            put(ACTOR + 0x58, 'I', flags & ~4)
+            put(ACTOR + 0x34, '6f', -8, 16, -32, direction[0] - 8, direction[1] + 16, direction[2] - 32)
+            eye = (-48, 96 if case == 42 else -64, 40 if case in (46, 47) else -104)
+        elif case >= 32:
             # Use an origin of zero so the single-precision threshold survives subtraction.
             put(ACTOR + 0x34, '6f', 0, 0, 0, 0, 0, 500)
             eye = ((0, 5, 0.0001), (0, 5, 0.000101), (0.0001, 5, 0.0001),
@@ -129,7 +136,7 @@ def compare(rom, candidate):
         if a != b:
             raise AssertionError(f'Case {i} differs in fields {[j for j in range(5) if a[j] != b[j]]}')
         count += bool(a[0])
-    print(f'640 cases, {count} quads, {len(candidate) // 4} words')
+    print(f'768 cases, {count} quads, {len(candidate) // 4} words')
 
 
 def make_candidate(source):
@@ -225,12 +232,18 @@ class BillboardTest(unittest.TestCase):
         rom = ROM.read_bytes()
         self.assertEqual(rom[0x22E8E0:0x22E8E4], struct.pack('>I', ENTRY))
         rows = list(replay(rom, rom[0x16DD54:0x16E654]))
-        self.assertEqual(len(rows), 640)
+        self.assertEqual(len(rows), 768)
         for i, (result, calls, actor, mesh, attachment) in enumerate(rows):
             case, group = case_group(i)
             view = group % 4
             frame = group // 4 % 2
-            expected = case not in (*range(8), 9, 10, 11, 32, 34, 36, 38)
+            expected = case not in (*range(8), 9, 10, 11, 32, 34, 36, 38, 47)
+            if case >= 40:
+                self.assertTrue(actor[0x5B] & 4)
+                x, y, z = struct.unpack_from('>3f', actor, 0x40)
+                self.assertAlmostEqual((x + 8)**2 + (y - 16)**2 + (z + 32)**2, 500**2, delta=0.1)
+                if case == 46:
+                    self.assertEqual((x, y, z), (-8, 16, 468))
             self.assertEqual(result, MESH + frame * 64 if expected else 0, i)
             self.assertEqual(calls.count(3), 2 if group >= 8 and case >= 8 else 0)
             if expected:
@@ -244,7 +257,7 @@ class BillboardTest(unittest.TestCase):
             return struct.pack('>I', row[0]) + b''.join(row[1:])
 
         trace = b''.join(map(pack, rows[:512]))
-        edges = b''.join(map(pack, rows[512:]))
+        edges = b''.join(map(pack, rows[512:640]))
         self.assertEqual(hashlib.sha256(edges).hexdigest(), 'e9de5e97d5b57f29dab42a1d5623a6a503f15624d539688f81a212cfa3114461')
         self.assertEqual(hashlib.sha256(trace).hexdigest(), 'ad1c506db924bacf2c70dec2946b4a9c533ce9a6d5be3510721f4ddaabed6a42')
 

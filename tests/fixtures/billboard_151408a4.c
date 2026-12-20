@@ -1,7 +1,7 @@
 /* Controlled camera and allocator for the 32-bit native billboard replay. */
 static union { u32 words[128]; u8 bytes[512]; } actor;
 static u8 cameras[4 * 0x180] __attribute__((aligned(4)));
-static u8 attachment[64], trace[140000];
+static u8 attachment[64], trace[768 * 200];
 static Vtx mesh[8];
 static f32 eye[3];
 static int n, group, scenario, fresh, indexOut;
@@ -64,13 +64,13 @@ void func_151D5D60(void *slots, s16 view, s32 size, Vtx **out, u8 *created) {
 
 void _start(void) {
     D_800BE628 = (s32)cameras;
-    for (n = 0; n < 640; n++) {
-        group = n < 512 ? n / 32 : (n - 512) / 8;
+    for (n = 0; n < 768; n++) {
+        group = n < 512 ? n / 32 : (n % 128) / 8;
         int view = group % 4;
         u8 *a = actor.bytes;
         u8 *cam = cameras + view * 0x180;
         BillboardData *data = (BillboardData *)(a + 0x110);
-        scenario = n < 512 ? n % 32 : 32 + n % 8;
+        scenario = n < 512 ? n % 32 : 32 + (n - 512) / 128 * 8 + n % 8;
         fresh = group / 8;
         D_800BE9C0 = (group / 4) % 2;
         for (int i = 0; i < 512; i++) a[i] = 0;
@@ -92,7 +92,18 @@ void _start(void) {
         data->width = 15; data->height = 20; data->farWidth = 6; data->farHeight = 7;
         data->offset = 0.1f; data->farOffset = 0.02f; data->alpha = 1; data->farAlpha = 0.4f;
         data->falloff = scenario == 11 ? 1 : 0.0005f;
-        if (scenario >= 32) {
+        if (scenario >= 40) {
+            static const f32 direction[8][3] = {
+                {-3, 0, -4}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0},
+                {0, 0, -1}, {3, -4, 0}, {0, 0, 0}, {0, 0, -1}
+            };
+            *(u32 *)(a + 0x58) &= ~4u;
+            pos[0] = -8; pos[1] = 16; pos[2] = -32;
+            for (int j = 0; j < 3; j++) pos[3 + j] = pos[j] + direction[scenario - 40][j];
+            eye[0] = -48;
+            eye[1] = scenario == 42 ? 96 : -64;
+            eye[2] = scenario >= 46 ? 40 : -104;
+        } else if (scenario >= 32) {
             static const f32 edges[8][3] = {
                 {0, 5, 0.0001f}, {0, 5, 0.000101f}, {0.0001f, 5, 0.0001f},
                 {0.000101f, 5, 0.0001f}, {0, 0, 64}, {0, 0, 63}, {1, 0, 0}, {1, 0, 0}
