@@ -14,6 +14,9 @@ from tools.experiments.game_actor_state_tick_integration import (
 class PrivateOwnerLink:
     """Check one replacement using production inputs and a temporary object."""
 
+    def proposed_source(self):
+        return self.study.proposed(self.study.SOURCE.read_text())
+
     def test_private_link(self):
         study = self.study
         conker = study.ROOT / 'conker'
@@ -39,7 +42,7 @@ class PrivateOwnerLink:
                 (mirror / item).symlink_to(conker / item)
             for item in ('ido', 'tools'):
                 (root / item).symlink_to(study.ROOT / item)
-            (mirror / src).write_text(study.proposed(study.SOURCE.read_text()))
+            (mirror / src).write_text(self.proposed_source())
             result = subprocess.run(
                 ['make', '--no-print-directory', *self.make_args,
                  obj.as_posix()], cwd=mirror, env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'),

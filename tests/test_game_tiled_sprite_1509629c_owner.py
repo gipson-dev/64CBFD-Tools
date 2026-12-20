@@ -109,6 +109,13 @@ Gfx *func_1509629C(Gfx *output, structC1D70Source *texture,
 """.strip()
 
 
+# Preserve the exact-length draft while exploring the missing outer-loop move.
+DIVISION = (CANDIDATE.replace("(unit * 1024.0f)", "4194304.0f")
+            .replace("firstHeight * scaleY / 4096.0f", "firstHeight * scaleY / unit")
+            .replace("(columns - 1) * width", "(columns - 1) * fullWidth")
+            .replace("tile.unk8 += 2;", "tile.unk8 = firstHeight + 2;"))
+DIVISION_SHA256 = "ea49821d1dcb108a571a9d1d52b8874ee88d87e2e7916e2a478b402829d8bed4"
+
 NATIVE = r"""
 static Gfx dl[128];
 static u32 buf[4096*200], n;
@@ -147,15 +154,21 @@ void _start(void){
 """
 
 
-def proposed(source):
+def proposed(source, candidate=CANDIDATE):
     start = source.index("Gfx *" + NAME + "(")
     end = source.index("\n}", start) + 2
     if source[start:end] != CANDIDATE.split(" {", 1)[0] + " {\n    return 0;\n}":
         raise ValueError("Unexpected sprite stub or signature")
-    return source[:start] + CANDIDATE + source[end:]
+    return source[:start] + candidate + source[end:]
 
 
 class SpriteOwner(unittest.TestCase):
+    candidate = CANDIDATE
+    digest = BOUND_SHA256
+    length = 422
+    direct = 189
+    filename = "bound.bin"
+
     def test_owner(self):
         from tools.experiments.game_actor_state_tick_integration import same_functions
         from tools.experiments.game_player_status_accessor_match import alloc_pools
@@ -166,7 +179,7 @@ class SpriteOwner(unittest.TestCase):
         source = SOURCE.read_text()
         OUT.mkdir(parents=True, exist_ok=True)
         control, _ = compile_owner(ROOT, OUT, source, "control")
-        obj, _ = compile_owner(ROOT, OUT, proposed(source), "candidate")
+        obj, _ = compile_owner(ROOT, OUT, proposed(source, self.candidate), self.filename[:-4])
         self.assertEqual(same_functions(control, obj, (NAME,)), 18)
         old, new = alloc_pools(control), alloc_pools(obj)
         # Only the general and floating-point register masks may grow.
@@ -181,28 +194,31 @@ class SpriteOwner(unittest.TestCase):
 
         text, functions, refs = parse_object(obj)
         start = functions[NAME]["value"]
-        self.assertEqual(functions[NAME]["size"], 422 * 4)
-        body = bytearray(text[start:start + 422 * 4])
+        self.assertEqual(functions[NAME]["size"], self.length * 4)
+        body = bytearray(text[start:start + self.length * 4])
         self.assertEqual({p - start: r for p, r in refs.items() if start <= p < start + len(body)},
                          {1080: [("R_MIPS_26", "func_15094F70")]})
         self.assertEqual(struct.unpack_from(">I", body, 1080)[0], 0x0C000000)
         struct.pack_into(">I", body, 1080, 0x0C000000 | ((tiled_sprite_trace.LOAD_TILE >> 2) & 0x3FFFFFF))
-        self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_SHA256)
+        self.assertEqual(hashlib.sha256(body).hexdigest(), self.digest)
         rom = (ROOT / "conker/conker.us.bin").read_bytes()
         retail = struct.unpack_from(">422I", rom, 0xC374C)
-        words = struct.unpack(">422I", body)
+        words = struct.unpack(f">{self.length}I", body)
         self.assertEqual(words[0], 0x27BD0000 | ((-344) & 0xFFFF))
         self.assertEqual(words[270], retail[270])
-        self.assertEqual(sum(x == y for x, y in zip(words, retail)), 189)
+        self.assertEqual(sum(x == y for x, y in zip(words, retail)), self.direct)
         # The two clipping paths and the command stores share the retail
         # instruction sequence. The S increment is still allocated to t3.
         self.assertEqual(words[281:325], retail[281:325])
         self.assertEqual(words[326:392], retail[326:392])
         self.assertEqual(words[325], 0x000B1400)  # sll v0,t3,16
         self.assertEqual(retail[325], 0x000D1400)  # sll v0,t5,16
-        self.assertEqual(words[402:], retail[402:])
+        self.check_loop(words, retail)
         self.assertEqual(SOURCE.read_bytes(), original)
-        (OUT / "bound.bin").write_bytes(body)
+        (OUT / self.filename).write_bytes(body)
+
+    def check_loop(self, words, retail):
+        self.assertEqual(words[402:], retail[402:])
 
     def test_native(self):
         source = SOURCE.read_text()
@@ -226,13 +242,13 @@ class SpriteOwner(unittest.TestCase):
                 return hashlib.sha256(trace).hexdigest()
 
         for opt in ("-O0", "-O2"):
-            self.assertEqual(digest(CANDIDATE, opt), tiled_sprite_trace.REFERENCE)
+            self.assertEqual(digest(self.candidate, opt), tiled_sprite_trace.REFERENCE)
         for old, new in (("tile.unk8 = firstHeight;", "tile.unk8 = fullHeight;"),
                          ("tile.unk0++;", "tile.unk0 += 2;"),
                          ("if (flags & 4)", "if (flags & 2)"),
                          ("s += textureOffsetX;", "s -= textureOffsetX;")):
-            self.assertEqual(CANDIDATE.count(old), 1)
-            self.assertNotEqual(digest(CANDIDATE.replace(old, new), "-O2"),
+            self.assertEqual(self.candidate.count(old), 1)
+            self.assertNotEqual(digest(self.candidate.replace(old, new), "-O2"),
                                 tiled_sprite_trace.REFERENCE)
 
     def test_z_trace(self):
@@ -240,7 +256,26 @@ class SpriteOwner(unittest.TestCase):
             import unicorn
         except ImportError:
             self.skipTest("Run with Unicorn after the IDO owner build")
-        body = (OUT / "bound.bin").read_bytes()
-        self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_SHA256)
+        body = (OUT / self.filename).read_bytes()
+        self.assertEqual(hashlib.sha256(body).hexdigest(), self.digest)
         rom = (ROOT / "conker/conker.us.bin").read_bytes()
         tiled_sprite_trace.check(rom[0xC374C:0xC3DE4], body)
+
+
+class DivisionOwner(SpriteOwner):
+    candidate = DIVISION
+    digest = DIVISION_SHA256
+    length = 421
+    direct = 200
+    filename = "division.bin"
+
+    def check_loop(self, words, retail):
+        # Single-precision divisions for the four step choices, two screen
+        # offsets, two row sizes, column size and subpixel adjustments.
+        def divides(code):
+            return [i for i, w in enumerate(code) if w & 0xFFE0003F == 0x46000003]
+
+        self.assertEqual(divides(words), [39, 50, 61, 72, 103, 119, 158, 185, 191, 239, 392])
+        self.assertEqual(len(divides(retail)), len(divides(words)))
+        self.assertEqual(words[394] & 0xFC00FFFF, retail[394] & 0xFC00FFFF)
+        self.assertEqual(words[401:], retail[402:])

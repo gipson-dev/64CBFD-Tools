@@ -9,6 +9,7 @@ class SpriteLink(PrivateOwnerLink, unittest.TestCase):
     study = sprite
     entry = sprite.tiled_sprite_trace.ENTRY
     neighbors = 18
+    direct = 189
     old_size = 28
     slot_size = body_size = 422 * 4
     body_hash = sprite.BOUND_SHA256
@@ -23,4 +24,13 @@ class SpriteLink(PrivateOwnerLink, unittest.TestCase):
         rom = (sprite.ROOT / "conker/conker.us.bin").read_bytes()
         retail = rom[0xC374C:0xC3DE4]
         self.assertEqual(body[1080:1084], retail[1080:1084])
-        self.assertEqual(sum(body[i:i+4] == retail[i:i+4] for i in range(0, len(body), 4)), 189)
+        self.assertEqual(sum(body[i:i+4] == retail[i:i+4] for i in range(0, self.body_size, 4)), self.direct)
+
+
+class DivisionLink(SpriteLink):
+    body_size = 421 * 4
+    body_hash = sprite.DIVISION_SHA256
+    direct = 200
+
+    def proposed_source(self):
+        return sprite.proposed(sprite.SOURCE.read_text(), sprite.DIVISION)

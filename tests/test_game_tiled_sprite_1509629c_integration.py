@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 import unittest
 
-from tools.tests.test_game_tiled_sprite_1509629c_owner import BOUND_SHA256, OUT
+from tools.tests.test_game_tiled_sprite_1509629c_owner import BOUND_SHA256, DIVISION_SHA256, OUT
 from tools.experiments.tiled_sprite_trace import ENTRY, LOAD_TILE
 
 DRAW = 0x15169A48
@@ -119,8 +119,7 @@ class SpriteIntegration(unittest.TestCase):
             self.skipTest("Requires Unicorn and the private IDO owner build")
         rom = (Path(__file__).resolve().parents[2] / "conker/conker.us.bin").read_bytes()
         retail = rom[0xC374C:0xC3DE4]
-        candidate = (OUT / "bound.bin").read_bytes()
-        self.assertEqual(hashlib.sha256(candidate).hexdigest(), BOUND_SHA256)
+
         from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
         elf = (OUT.parent / "conker.us.elf").read_bytes()
         for lo, hi in ((DRAW, 0x15169C70), (LOAD_TILE, 0x15094FE8), (0x15095060, 0x1509563C)):
@@ -129,6 +128,13 @@ class SpriteIntegration(unittest.TestCase):
         jal = 0x0C000000 | ((ENTRY >> 2) & 0x3FFFFFF)
         self.assertEqual([BASE + 4*i for i, (word,) in enumerate(
             struct.iter_unpack(">I", rom[0x2D4B0:0x22D4B0])) if word == jal], [0x15169C48])
+        for file, digest in (("bound.bin", BOUND_SHA256), ("division.bin", DIVISION_SHA256)):
+            with self.subTest(file=file):
+                candidate = (OUT / file).read_bytes()
+                self.assertEqual(hashlib.sha256(candidate).hexdigest(), digest)
+                self.check_renderer(rom, retail, candidate)
+
+    def check_renderer(self, rom, retail, candidate):
         total = 0
         for case, (expected, actual) in enumerate(zip(sprite_cases(rom, retail),
                                                       sprite_cases(rom, candidate), strict=True)):
