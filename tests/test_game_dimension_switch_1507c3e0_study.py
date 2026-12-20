@@ -11,7 +11,7 @@ OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
 NAME = 'func_1507C3E0'
 ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
-BOUND_HASH = '94a9212123031532391e7b8254f623b1bbcfaaa8821f1e3e1ee7531de85c3923'
+BOUND_HASH = 'fe948a662ad04128fc0b200bfbe95e4487e2e2067455f71f3bcf09e473ba82b4'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
 SITES = (0x1503625C, 0x1503A538, 0x15044680, 0x1505CDCC, 0x1507C3AC,
          0x15085618, 0x150AB2BC, 0x1511A194, 0x1511E4C8, 0x15124E64,
@@ -24,9 +24,9 @@ def rom_offset(pc):
 
 CANDIDATE = r"""
 void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
-    enum { CLEAR_SLOT = 14, BASE_RADIUS = 27, HEIGHT = 28 };
+    enum { CLEAR_SLOT = 11, BASE_RADIUS = 24, HEIGHT = 25 };
     /* Layout probe only. The three slots map to sp+0x64, 0x98 and 0x9C. */
-    volatile f32 dims[29];
+    volatile f32 dims[26];
     f32 height;
     DimensionStateA9260 *state;
     DimensionCameraA9260 *camera;
@@ -171,9 +171,12 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
     }
     dims[HEIGHT] = height;
     if (scaled) {
-        dims[HEIGHT] = height * arg0->y_scale;
-        dims[BASE_RADIUS] *= arg0->xz_scale;
-        radius *= arg0->xz_scale;
+        f32 xz = arg0->xz_scale;
+        f32 y = arg0->y_scale;
+        f32 base = dims[BASE_RADIUS];
+        dims[HEIGHT] = height * y;
+        dims[BASE_RADIUS] = base * xz;
+        radius *= xz;
     }
 
 publish:
@@ -254,7 +257,7 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack('>317I', body)
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 130)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 131)
         # These four paths transfer 90.0f to two different FPRs and store
         # the first one in the branch delay slot at sp + 0x98.
         self.assertEqual(words[4] >> 16, 0x27A8)  # addiu t0, sp, frame offset
@@ -281,6 +284,21 @@ class DimensionLayout(unittest.TestCase):
                                       (67, 24, 0x98), (69, 23, 0x9C)):
                 fpr = (code[load] >> 16) & 31
                 self.assertEqual(code[index], 0xE4000000 | reg << 21 | fpr << 16 | (slot - offset))
+
+        # The scaled path reads each scale once. Both radii consume the
+        # same horizontal scale register, even when the attachment is active.
+        for code, base_reg, offset in ((retail, 29, 0), (words, 8, words[4] & 0xFFFF)):
+            for index, reg, disp in ((279, 4, 0x150), (280, 4, 0x14C),
+                                     (281, base_reg, 0x98 - offset)):
+                self.assertEqual(code[index] & 0xFFE0FFFF, 0xC4000000 | reg << 21 | disp)
+            self.assertEqual(code[283], 0)
+            for index, scale in ((282, 279), (284, 280), (286, 280)):
+                self.assertEqual(code[index] & 0xFFE0003F, 0x46000002)  # mul.s
+                self.assertEqual(code[index] >> 16 & 31, code[scale] >> 16 & 31)
+            self.assertEqual(code[284] >> 11 & 31, code[281] >> 16 & 31)
+            self.assertEqual(code[286] >> 11 & 31, code[286] >> 6 & 31)
+            self.assertEqual(code[288], 0xE4000000 | base_reg << 21 |
+                             (code[284] >> 6 & 31) << 16 | (0x98 - offset))
 
         # Compare branch locations, primary opcodes and targets independently
         # of the remaining register allocation differences.
@@ -376,6 +394,14 @@ class DimensionLayout(unittest.TestCase):
             machine.hook_add(uc.UC_HOOK_CODE, record_path,
                              begin=ENTRY, end=ENTRY + 316 * 4)
 
+            scale_reads = []
+
+            def observe_scale(emu, access, address, size, value, data):
+                scale_reads.append((address - (actor & 0xFFFFFF), size))
+
+            scale_hook = machine.hook_add(uc.UC_HOOK_MEM_READ, observe_scale,
+                                          begin=0x11014C, end=0x110153)
+
             results = []
             for k in range(32):
                 put(actor, (1, 0, 45, 4, 44, 1)[k - 26] if k >= 26 else 1)
@@ -417,7 +443,6 @@ class DimensionLayout(unittest.TestCase):
                                       0x0C000000 | ((ENTRY >> 2) & 0x3FFFFFF), 0,
                                       0x08000000 | ((stop >> 2) & 0x3FFFFFF), 0xF7B40008))
                     writes = []
-
                     def observe_output(emu, access, address, size, value, data):
                         writes.append((address & 0xFFFFFF, size, value & 0xFFFF))
 
@@ -437,15 +462,19 @@ class DimensionLayout(unittest.TestCase):
                             if slot:
                                 expected.append((pointer & 0xFFFFFF, 2, value))
                                 result[slot - 1] = value
+                        scale_reads.clear()
                         writes.clear()
                         machine.emu_start(shim, stop, count=500)
                         self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_PC), stop)
                         self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
                         self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_RA), shim + 12)
                         self.assertEqual(machine.mem_read((stack & 0xFFFFFF) + 8, 8), sentinel)
+                        self.assertEqual(scale_reads, [(0x14C, 4), (0x150, 4),
+                                                       (0x150, 4), (0x14C, 4)], slots)
                         self.assertEqual(writes, expected, slots)
                         self.assertEqual(machine.mem_read(0x140000, 6), struct.pack('>3H', *result))
                     machine.hook_del(hook)
+                    machine.hook_del(scale_hook)
             # Isolate the three independent doubling triggers without attachment
             # or scale adjustments. A missing camera must suppress only its flag.
             put(actor, 1)
