@@ -13,6 +13,15 @@ ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
 BOUND_HASH = 'fabe71ed2bbb43b1a674aa050e69c9405193ca71f1d1928f7f8137502a1c0bf6'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
+SITES = (0x1503625C, 0x1503A538, 0x15044680, 0x1505CDCC, 0x1507C3AC,
+         0x15085618, 0x150AB2BC, 0x1511A194, 0x1511E4C8, 0x15124E64,
+         0x1512A3EC, 0x151C8850, 0x151D4220)
+HEIGHT_CALLER = 0x15044660
+
+
+def rom_offset(pc):
+    return pc - 0x15000000 + 0x2D4B0
+
 CANDIDATE = r"""
 void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
     enum { CLEAR_SLOT = 14, BASE_RADIUS = 27, HEIGHT = 28 };
@@ -205,6 +214,12 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(body[:4], bytes.fromhex('27bdff60'))
         rom = (ROOT / 'conker/conker.us.bin').read_bytes()
         elf = (ROOT / 'conker/build/conker.us.elf').read_bytes()
+        jal = struct.pack('>I', 0x0C000000 | ((ENTRY >> 2) & 0x3FFFFFF))
+        self.assertEqual(tuple(pc for pc in range(0x15000000, 0x15200000, 4)
+                               if rom.startswith(jal, rom_offset(pc))), SITES)
+        for pc, span in [(p, 8) for p in SITES] + [(HEIGHT_CALLER, 0x270)]:
+            pos = elf_slot_offset(elf, pc, span)
+            self.assertEqual(elf[pos:pos + span], rom[rom_offset(pc):rom_offset(pc) + span])
         caller = elf_slot_offset(elf, ENTRY - 0x70, 0x70)
         self.assertEqual(elf[caller:caller + 0x70], rom[0xA9820:0xA9890])
         data = subprocess.check_output(['mips-linux-gnu-objcopy', '-O', 'binary',
@@ -453,6 +468,84 @@ class DimensionLayout(unittest.TestCase):
                     self.assertEqual(entries, expected_calls, (count, mask))
                     for address, expected in expected_memory:
                         self.assertEqual(machine.mem_read(address, 10), expected, (count, mask))
+            # Exercise each real call and its delay slot with controlled live-ins.
+            # Only the list and height callers run from entry through return.
+            for pc in SITES:
+                off = rom_offset(pc)
+                machine.mem_write(pc, rom[off:off + 12])
+                machine.ctl_remove_cache(pc, pc + 12)
+                for interaction, h, r in ((0, 180, 60), (44, 160, 80)):
+                    put(actor, interaction)
+                    entries.clear()
+                    output = state + 0x114
+                    machine.mem_write(output & 0xFFFFFF, bytes(6))
+                    machine.reg_write(reg.UC_MIPS_REG_SP, stack)
+                    for n, arg in enumerate((actor, output, output + 2, output + 4)):
+                        machine.reg_write(reg.UC_MIPS_REG_A0 + n, arg)
+                    machine.reg_write(reg.UC_MIPS_REG_V0, state)
+                    machine.reg_write(reg.UC_MIPS_REG_S0, actor)
+                    machine.reg_write(reg.UC_MIPS_REG_S5, output + 4)
+                    put(actor + 976, actor)
+                    put(stack + 88, actor)
+                    put(stack + 74, 0xFFFF, 2)
+                    omitted = pc in (0x1505CDCC, 0x151D4220)
+                    machine.emu_start(pc, pc + 8, count=500)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_PC), pc + 8)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
+                    radius_ptr = stack + 74 if pc == 0x1511A194 else output + 4
+                    self.assertEqual(entries, [(actor, output, output + 2, 0 if omitted else radius_ptr)])
+                    self.assertEqual(machine.mem_read(output & 0xFFFFFF, 6),
+                                     struct.pack('>HHH', h, r, r if not omitted and radius_ptr == output + 4 else 0))
+                    if not omitted:
+                        self.assertEqual(machine.mem_read(radius_ptr & 0xFFFFFF, 2), struct.pack('>H', r))
+
+            off = rom_offset(HEIGHT_CALLER)
+            machine.mem_write(HEIGHT_CALLER, rom[off:off + 0x270])
+            machine.ctl_remove_cache(HEIGHT_CALLER, HEIGHT_CALLER + 0x270)
+            put(0x8FD8C, 1, 1)
+            put(actors + 0x318, camera)
+            put(actors + 0x31C, 0)
+            put(actors + 0x13C, 0, 1)
+            put(actors + 0xE6, 50, 2)
+            put(actors + 0xE4, 30, 2)
+            put_float(actors + 0x18, 10)
+            put_float(actors + 0x28, 0)
+            put_float(actors + 0x14C, 1)
+            put_float(actors + 0x150, 1)
+            put_float(camera + 0x960, 88.75)
+            put_float(camera + 0x95C, 77.25)
+            put(0xBE616, 0, 1)
+            for interaction, subtype, kind, water, height in (
+                    (44, 0, 0, 0, 160), (45, 0, 0, 0, 88), (46, 0x9A, 0, 0, 60),
+                    (1, 0x9A, 5, 0, 100), (1, 0, 0, 1, 180), (1, 0x53, 0, 0, 250),
+                    (1, 0x28, 0, 0, 100), (1, 0x25, 0, 0, 70), (1, 0x9A, 0, 0, 60)):
+                put(actors, interaction)
+                put(actors + 4, subtype, 1)
+                put(actors + 5, kind, 1)
+                put(actors + 0xAD, water, 1)
+                for y in (-3.5, 10.0, 17.25):
+                    entries.clear()
+                    machine.reg_write(reg.UC_MIPS_REG_SP, stack)
+                    machine.reg_write(reg.UC_MIPS_REG_RA, stop)
+                    machine.reg_write(reg.UC_MIPS_REG_A0, actors)
+                    machine.reg_write(reg.UC_MIPS_REG_A2, int.from_bytes(struct.pack('>f', y), 'big'))
+                    machine.mem_write(0xCBDD8, b'\xCD' * 8)
+                    machine.emu_start(HEIGHT_CALLER, stop, count=800)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_PC), stop)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
+                    self.assertEqual(entries, [(actors, stack - 2, stack - 4, stack - 6)])
+                    full = height if interaction in (44, 45, 46) else int(height + abs(y - 10))
+                    upper, center = full, full // 2
+                    if kind == 5:
+                        center = 0
+                    elif subtype == 0x28:
+                        upper = full - 20
+                        center = 20 + upper * 0.5
+                    elif subtype == 0x25:
+                        upper = full - full // 2
+                        center = full // 2 + upper * 0.5
+                    self.assertEqual(machine.mem_read(0xCBDD8, 8), struct.pack('>ff', upper, center),
+                                     (interaction, subtype, kind, water, y))
             return results
 
         retail = execute(rom[0xA9890:0xA9D90])
