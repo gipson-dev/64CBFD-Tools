@@ -154,11 +154,14 @@ void _start(void){
 """
 
 
+STUB = CANDIDATE.split(" {", 1)[0] + " {\n    return 0;\n}"
+
+
 def proposed(source, candidate=CANDIDATE):
     start = source.index("Gfx *" + NAME + "(")
     end = source.index("\n}", start) + 2
-    if source[start:end] != CANDIDATE.split(" {", 1)[0] + " {\n    return 0;\n}":
-        raise ValueError("Unexpected sprite stub or signature")
+    if source[start:end] not in (STUB, DIVISION):
+        raise ValueError("Unexpected sprite renderer or signature")
     return source[:start] + candidate + source[end:]
 
 
@@ -178,7 +181,7 @@ class SpriteOwner(unittest.TestCase):
         original = SOURCE.read_bytes()
         source = SOURCE.read_text()
         OUT.mkdir(parents=True, exist_ok=True)
-        control, _ = compile_owner(ROOT, OUT, source, "control")
+        control, _ = compile_owner(ROOT, OUT, proposed(source, STUB), "control")
         obj, _ = compile_owner(ROOT, OUT, proposed(source, self.candidate), self.filename[:-4])
         self.assertEqual(same_functions(control, obj, (NAME,)), 18)
         old, new = alloc_pools(control), alloc_pools(obj)
