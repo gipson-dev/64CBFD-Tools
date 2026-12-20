@@ -11,25 +11,25 @@ OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
 NAME = 'func_1507C3E0'
 ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
-BOUND_HASH = 'dab85ac2a981b715ed72ed875c4991e1192a2a51c6583d87831d5da1e5eb9cfb'
+BOUND_HASH = 'fabe71ed2bbb43b1a674aa050e69c9405193ca71f1d1928f7f8137502a1c0bf6'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
 CANDIDATE = r"""
-void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
-    enum { CLEAR_SLOT = 15, BASE_RADIUS = 28, HEIGHT = 29 };
-    /* Layout probe only. Slots 15, 28 and 29 map to sp+0x64, 0x98 and 0x9C. */
-    volatile f32 dims[30];
+void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
+    enum { CLEAR_SLOT = 14, BASE_RADIUS = 27, HEIGHT = 28 };
+    /* Layout probe only. The three slots map to sp+0x64, 0x98 and 0x9C. */
+    volatile f32 dims[29];
     f32 height;
     DimensionStateA9260 *state;
     DimensionCameraA9260 *camera;
 
     f32 radius;
     s32 scaled = 1;
+    u16 *volatile baseOutput = arg2;
 
     dims[CLEAR_SLOT] = 0.0f;
     if (arg0->interaction_state == 0) {
-        radius = 60.0f;
+        radius = dims[BASE_RADIUS] = 60.0f;
         dims[HEIGHT] = 180.0f;
-        dims[BASE_RADIUS] = radius;
         goto publish;
     }
     if (arg0->interaction_state == 0x2D) {
@@ -160,17 +160,16 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
 
 publish:
     {
-        u16 *volatile *baseOutput = &arg2;
         u16 *volatile heightOutput = arg1;
-
+        u16 **radiusOutput = &arg3;
         if (heightOutput != NULL) {
             *heightOutput = (u16)(s32)dims[HEIGHT];
         }
-        if (*baseOutput != NULL) {
-            **baseOutput = (u16)(s32)dims[BASE_RADIUS];
+        if (baseOutput != NULL) {
+            *baseOutput = (u16)(s32)dims[BASE_RADIUS];
         }
-        if (arg3 != NULL) {
-            *arg3 = (u16)(s32)radius;
+        if (*radiusOutput != NULL) {
+            **radiusOutput = (u16)(s32)radius;
         }
     }
 }
@@ -179,22 +178,25 @@ publish:
 
 def proposed(source):
     signature = CANDIDATE.split(' {', 1)[0]
-    old = signature.replace('*volatile arg2', '*arg2')
-    if source.count(old) != 2 or source.count(old + ';') != 1:
+    if source.count(signature) != 2 or source.count(signature + ';') != 1:
         raise ValueError('Unexpected dimension helper declaration or definition')
-    start = source.index(old + ' {')
+    start = source.index(signature + ' {')
     end = source.index('\n}', start) + 2
-    return source[:start].replace(old + ';', signature + ';') + CANDIDATE + source[end:]
+    return source[:start] + CANDIDATE + source[end:]
 
 
 class DimensionLayout(unittest.TestCase):
     def test_retail_switch_tables(self):
         from tools.experiments.game_remaining_donor_candidates import compile_owner
         from tools.pad_generated_object import parse_object
+        from tools.experiments.game_actor_state_tick_integration import same_functions, elf_slot_offset
 
         OUT.mkdir(parents=True, exist_ok=True)
         original = SOURCE.read_bytes()
-        obj, _ = compile_owner(ROOT, OUT, proposed(original.decode().replace('\r\n', '\n')), 'trial')
+        source = original.decode().replace('\r\n', '\n')
+        control, _ = compile_owner(ROOT, OUT, source, 'control')
+        obj, _ = compile_owner(ROOT, OUT, proposed(source), 'trial')
+        self.assertGreater(same_functions(control, obj, (NAME,)), 0)
         text, functions, relocations = parse_object(obj)
         start = functions[NAME]['value']
         size = functions[NAME]['size']
@@ -202,6 +204,9 @@ class DimensionLayout(unittest.TestCase):
         body = bytearray(text[start:start + size])
         self.assertEqual(body[:4], bytes.fromhex('27bdff60'))
         rom = (ROOT / 'conker/conker.us.bin').read_bytes()
+        elf = (ROOT / 'conker/build/conker.us.elf').read_bytes()
+        caller = elf_slot_offset(elf, ENTRY - 0x70, 0x70)
+        self.assertEqual(elf[caller:caller + 0x70], rom[0xA9820:0xA9890])
         data = subprocess.check_output(['mips-linux-gnu-objcopy', '-O', 'binary',
                                         '--only-section=.rodata', str(obj), '/dev/stdout'])
         offsets = struct.unpack_from('>122I', data)
@@ -226,7 +231,7 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack('>317I', body)
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 119)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 122)
         # Compare branch locations, primary opcodes and targets independently
         # of the remaining register allocation differences.
         def branches(body):
@@ -237,9 +242,9 @@ class DimensionLayout(unittest.TestCase):
         expected_branches = branches(retail)
         actual_branches = branches(words)
         self.assertEqual({i for i, _, _ in expected_branches - actual_branches},
-                         {11, 287, 290, 298, 306})
+                         {287, 290, 298, 306})
         self.assertEqual({i for i, _, _ in actual_branches - expected_branches},
-                         {10, 292, 301, 309})
+                         {291, 300, 309})
         # The camera and two state flags share a radius-doubling path.
         for index, target in ((140, 166), (144, 150), (147, 156), (150, 156), (153, 159)):
             self.assertEqual(words[index] & 0xFC00FFFF, retail[index] & 0xFC00FFFF)
@@ -295,11 +300,14 @@ class DimensionLayout(unittest.TestCase):
                 self.assertEqual(machine.mem_read(frame + 0x64, 4), bytes(4))
                 return frame
 
+            entries = None
             visited = set()
             observed = set()
 
             def record_path(emu, address, size, data):
                 index = (address - ENTRY) // 4
+                if index == 0 and entries is not None:
+                    entries.append(tuple(emu.reg_read(reg.UC_MIPS_REG_A0 + n) for n in range(4)))
                 visited.add(index)
                 if 101 <= index <= 139:
                     observed.add(index)
@@ -402,6 +410,49 @@ class DimensionLayout(unittest.TestCase):
             # a zero-extending halfword load were not reached in these fixtures.
             self.assertEqual(set(range(317)) - visited,
                              {28, 47, 70, 124, 135, 162, 163, 164, 235})
+            # Execute the complete original list walker with sparse state pointers.
+            caller = ENTRY - 0x70
+            machine.mem_write(caller, rom[0xA9820:0xA9890])
+            actors = 0x800CC2D0
+            expected_rows = ((180, 60, 60), (160, 80, 80), (60, 45, 45), (140, 135, 135))
+            entries = []
+
+            for count in (-1, 0, 1, 2, 3, 4):
+                for mask in range(16):
+                    entries.clear()
+                    put(0x8FD8C, count, 1)
+                    expected_calls = []
+                    expected_memory = []
+                    for i, row in enumerate(expected_rows):
+                        obj = actors + i * 0x32C
+                        record = state + i * 0x400
+                        put(obj, (0, 0x2C, 1, 1)[i])
+                        put(obj + 4, (0, 0, 0x9A, 0x25)[i], 1)
+                        put(obj + 5, 0, 1)
+                        put(obj + 0x13C, 0, 1)
+                        put_float(obj + 0x14C, 1.5)
+                        put_float(obj + 0x150, 2.0)
+                        put(obj + 0x31C, record if mask & (1 << i) else 0)
+                        base = record + 0x114
+                        machine.mem_write((base & 0xFFFFFF) - 2, b'\xA5' * 10)
+                        active = i < count and mask & (1 << i)
+                        if active:
+                            expected_calls.append((obj, base, base + 2, base + 4))
+                        payload = struct.pack('>HHH', *row) if active else b'\xA5' * 6
+                        expected_memory.append(((base & 0xFFFFFF) - 2, b'\xA5' * 2 + payload + b'\xA5' * 2))
+                    machine.reg_write(reg.UC_MIPS_REG_SP, stack)
+                    machine.reg_write(reg.UC_MIPS_REG_RA, stop)
+                    machine.reg_write(reg.UC_MIPS_REG_S0, 0x12345678)
+                    machine.reg_write(reg.UC_MIPS_REG_S1, 0x23456789)
+                    machine.emu_start(caller, stop, count=2500)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_PC), stop)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_RA), stop)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_S0), 0x12345678)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_S1), 0x23456789)
+                    self.assertEqual(entries, expected_calls, (count, mask))
+                    for address, expected in expected_memory:
+                        self.assertEqual(machine.mem_read(address, 10), expected, (count, mask))
             return results
 
         retail = execute(rom[0xA9890:0xA9D90])
