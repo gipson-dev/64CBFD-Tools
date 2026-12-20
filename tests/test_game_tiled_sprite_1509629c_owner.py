@@ -112,9 +112,9 @@ Gfx *func_1509629C(Gfx *output, structC1D70Source *texture,
 # Preserve the exact-length draft while exploring the missing outer-loop move.
 DIVISION = (CANDIDATE.replace("(unit * 1024.0f)", "4194304.0f")
             .replace("firstHeight * scaleY / 4096.0f", "firstHeight * scaleY / unit")
-            .replace("(columns - 1) * width", "(columns - 1) * fullWidth")
+            .replace("(columns - 1) * width", "(col - 1) * fullWidth")
             .replace("tile.unk8 += 2;", "tile.unk8 = firstHeight + 2;"))
-DIVISION_SHA256 = "ea49821d1dcb108a571a9d1d52b8874ee88d87e2e7916e2a478b402829d8bed4"
+DIVISION_SHA256 = "c67fcee8068b1a12b50c929db9988f7a050dbd2b43f930d136f47de911b97267"
 
 NATIVE = r"""
 static Gfx dl[128];
@@ -266,7 +266,7 @@ class DivisionOwner(SpriteOwner):
     candidate = DIVISION
     digest = DIVISION_SHA256
     length = 421
-    direct = 200
+    direct = 202
     filename = "division.bin"
 
     def check_loop(self, words, retail):
@@ -277,5 +277,11 @@ class DivisionOwner(SpriteOwner):
 
         self.assertEqual(divides(words), [39, 50, 61, 72, 103, 119, 158, 185, 191, 239, 392])
         self.assertEqual(len(divides(retail)), len(divides(words)))
+        # The updated index equals the column count on the final column.
+        # IDO spills a1 at the same two sites as retail, but the live values
+        # differ: firstHeight in this draft and the incremented index in retail.
+        for i in (227, 398):
+            self.assertEqual(words[i], retail[i])
+        self.assertEqual(words[167], 0x2479FFFF)  # addiu t9,v1,-1
         self.assertEqual(words[394] & 0xFC00FFFF, retail[394] & 0xFC00FFFF)
         self.assertEqual(words[401:], retail[402:])

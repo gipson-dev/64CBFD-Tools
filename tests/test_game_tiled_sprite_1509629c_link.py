@@ -30,7 +30,7 @@ class SpriteLink(PrivateOwnerLink, unittest.TestCase):
 class DivisionLink(SpriteLink):
     body_size = 421 * 4
     body_hash = sprite.DIVISION_SHA256
-    direct = 200
+    direct = 202
 
     def proposed_source(self):
         return sprite.proposed(sprite.SOURCE.read_text(), sprite.DIVISION)
