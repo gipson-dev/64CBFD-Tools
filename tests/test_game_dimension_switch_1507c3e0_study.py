@@ -11,10 +11,10 @@ OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
 NAME = 'func_1507C3E0'
 ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
-BOUND_HASH = 'b070d584d785fffdbbd0d554de3b0361124c73ffc1f8f0f87bba770e620a2303'
+BOUND_HASH = 'ff1eacc4b3096361c3506664ba9ce225182df00ed38480db32d79dfeba45bcef'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
 CANDIDATE = r"""
-void func_1507C3E0(struct127 *arg0, u16 *volatile arg1, u16 *arg2, u16 *arg3) {
+void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
     /* Layout probe only. Slots 17, 30 and 31 map to sp+0x64, 0x98 and 0x9C. */
     volatile f32 dims[32];
     f32 height;
@@ -26,29 +26,34 @@ void func_1507C3E0(struct127 *arg0, u16 *volatile arg1, u16 *arg2, u16 *arg3) {
 
     dims[17] = 0.0f;
     if (arg0->interaction_state == 0) {
+        radius = 60.0f;
         dims[31] = 180.0f;
-        radius = dims[30] = 60.0f;
+        dims[30] = radius;
         goto publish;
     }
     if (arg0->interaction_state == 0x2D) {
         camera = (DimensionCameraA9260 *)arg0->camera;
-        dims[31] = camera->unk960;
+        height = camera->unk960;
         radius = dims[30] = camera->unk95C;
+        dims[31] = height;
         goto publish;
     }
     if (arg0->interaction_state == 4) {
-        dims[31] = (f32)arg0->unkE6 * 6.0f;
+        height = (f32)arg0->unkE6 * 6.0f;
         radius = dims[30] = (f32)arg0->unkE4 * 3.0f;
+        dims[31] = height;
         goto publish;
     }
     if (arg0->interaction_state == 0x2C) {
-        dims[31] = 160.0f;
+        height = 160.0f;
         radius = dims[30] = 80.0f;
+        dims[31] = height;
         goto publish;
     }
     if (arg0->unk5 == 5) {
-        dims[31] = (f32)arg0->unkE6 + (f32)arg0->unkE6;
+        height = (f32)arg0->unkE6 + (f32)arg0->unkE6;
         radius = dims[30] = (f32)arg0->unkE4;
+        dims[31] = height;
         goto publish;
     }
 
@@ -173,7 +178,7 @@ publish:
 
 def proposed(source):
     signature = CANDIDATE.split(' {', 1)[0]
-    old = signature.replace('*volatile arg1', '*arg1')
+    old = signature.replace('*volatile arg2', '*arg2')
     if source.count(old) != 2 or source.count(old + ';') != 1:
         raise ValueError('Unexpected dimension helper declaration or definition')
     start = source.index(old + ' {')
@@ -220,7 +225,7 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack('>317I', body)
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 68)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 89)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_HASH)
         self.assertEqual(SOURCE.read_bytes(), original)
         (OUT / 'bound.bin').write_bytes(body)
