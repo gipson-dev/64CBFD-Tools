@@ -87,6 +87,9 @@ def cases():
         for skip in (0,1,3,7,8,15):
             yield dict(init=init,skip=skip)
         yield dict(init=init,exit=1)
+    for skip in range(16):
+        for fade in (0.0,0.5,1.0):
+            yield dict(skip=skip,fade=fade,check_roster=True)
     for mode in (0,1,2,255):
         for selection in (0,1,2,3,4,5,6,7,255):
             for fade in (0.0,0.49,0.5,0.75,1.0,1.125):
@@ -189,7 +192,7 @@ if __name__=='__main__':
     moved=[j for (j,_),(k,_) in zip(expected,actual) if j!=k]
     assert set(moved)<={53,94}
     exact=sum(raw[j:j+4]==retail[j:j+4] for j in range(0,len(raw),4))
-    assert exact>=342
+    assert exact>=348
     print('Direct word matches',exact,'of 563, displaced retail calls',moved)
     ref=Runner(rom,retail,rom[0x250420:0x250450])
     test=Runner(rom,raw,table)
@@ -201,6 +204,19 @@ if __name__=='__main__':
             for j,(x,y) in enumerate(zip(result[n],actual[n])) if x!=y][:8])
         if 'centered' in case:
             assert actual[2][0xdc]==case['mask'] & ~(1 << case['centered']),case
+        if case.get('check_roster'):
+            skip=case['skip']
+            ids=bytearray(range(16))
+            paired=bytearray(range(32,48))
+            if skip < 8:
+                ids[skip:16-skip]=ids[2*skip:]
+                paired[skip:16-skip]=paired[2*skip:]
+            if case['fade'] < 0.5:
+                ids=bytes([0]+[255]*15)
+                paired=bytes(16)
+            assert actual[2][0x70]==0,case
+            assert actual[2][0x144:0x154]==ids,case
+            assert actual[3][0x200:0x210]==paired,case
         seen.update(pc for pc,args in result[0])
     assert seen==set(ARGC)
     # A press must enter the shared action set even when the stick is idle.

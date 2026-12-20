@@ -57,7 +57,7 @@ void func_151DE8F0(void) {
     s32 alpha;
     s32 opacity;
     s16 ticks;
-    s32 rosterSource;
+    s32 rosterIndex;
     s16 countdown;
 
     if (D_8008FDA4 >= 5) goto ready;
@@ -87,9 +87,9 @@ checkExit:
 shiftRoster:
     if (D_8008FD70) {
         for (i = D_8008FD70; i < 16 - D_8008FD70; i++) {
-            rosterSource = i + D_8008FD70;
-            D_8008FE44[i] = D_8008FE44[rosterSource];
-            D_800E0C00[i] = D_800E0C00[rosterSource];
+            rosterIndex = i + D_8008FD70;
+            D_8008FE44[i] = D_8008FE44[rosterIndex];
+            D_800E0C00[i] = D_800E0C00[rosterIndex];
         }
         D_8008FD70 = 0;
     }
@@ -206,8 +206,9 @@ shiftRoster:
             D_8008FE40 = 1;
             D_8008FE44[0] = 0;
             D_8008FE2C = 0;
-            for (i = 1; i < 16; i++) D_8008FE44[i] = -1;
-            for (i = 0; i < 16; i++) D_800E0C00[i] = 0;
+            /* Keep the first roster slot active and clear all paired state. */
+            for (rosterIndex = 1; rosterIndex < 16; rosterIndex++) D_8008FE44[rosterIndex] = -1;
+            for (rosterIndex = 0; rosterIndex < 16; rosterIndex++) D_800E0C00[rosterIndex] = 0;
             D_8008FE34 = 0;
             D_8008FE38 = 0.0f;
             D_8008FE3C = 0.0f;
