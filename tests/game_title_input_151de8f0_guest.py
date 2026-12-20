@@ -5,6 +5,7 @@ import sys
 import tempfile
 
 from unicorn import Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
+from unicorn import UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_READ, UC_MEM_WRITE
 from unicorn.mips_const import *
 
 CALL, STOP = 0x151e5294, 0x151e52b4
@@ -82,6 +83,44 @@ class Runner:
         assert u.reg_read(UC_MIPS_REG_PC)==STOP and u.reg_read(UC_MIPS_REG_SP)==SP
         return (self.calls,u.mem_read(MENU,96),u.mem_read(0x8fd00,512),
                 u.mem_read(0xe0a00,768),u.mem_read(0x210000,128))
+
+
+def check_input_trace(rom,code,table):
+    """Check the gate before sampling each port, including discarded reads."""
+    runner=Runner(rom,code,table)
+    events=[]
+
+    def record(u,kind,address,size,value,data):
+        events.append((kind,address,size,value if kind==UC_MEM_WRITE else None))
+
+    # Keep hooks scoped to data. Action reads include the final port-zero copy.
+    for first,last in ((0xbe918,0xbe937),(0xe0b96,0xe0b96),(MENU+34,MENU+41)):
+        runner.u.hook_add(UC_HOOK_MEM_READ|UC_HOOK_MEM_WRITE,record,
+                          begin=first,end=last)
+    for lock in range(256):
+        events.clear()
+        case={'lock':lock,'mask':0xff}
+        if lock:
+            # Nonzero inputs and history must be ignored when locked.
+            for port in range(4):
+                case[port]=(80,-80,0xffff,-51,51,50,50)
+        result=runner.run(case)
+        expected=[]
+        for port in range(4):
+            expected.append((UC_MEM_WRITE,MENU+34+2*port,2,0))
+            expected.append((UC_MEM_READ,0xe0b96,1,None))
+            if not lock:
+                # Neutral sticks reach both threshold checks on each axis.
+                x=0xbe918+6*port+2
+                y=x+1
+                expected.extend((UC_MEM_READ,addr,1,None) for addr in (y,y,x,x))
+                expected.append((UC_MEM_READ,0xbe930+2*port,2,None))
+                expected.extend((UC_MEM_READ,addr,1,None) for addr in (y,x))
+        expected.append((UC_MEM_READ,MENU+34,2,None))
+        assert events==expected,(lock,events,expected)
+        assert result[1][32:42]==bytes(10),lock
+        assert result[1][46:62]==bytes(16),lock
+        assert result[2][0xdc]==0xf0,lock
 
 
 def cases():
@@ -204,6 +243,9 @@ if __name__=='__main__':
     assert raw[530*4:]==retail[530*4:]
     assert raw[373*4:397*4]==retail[373*4:397*4]
     print('Direct word matches',exact,'of 563, displaced retail calls',moved)
+    check_input_trace(rom,retail,rom[0x250420:0x250450])
+    check_input_trace(rom,raw,table)
+    print('All 256 input lock traces passed for retail and candidate')
     ref=Runner(rom,retail,rom[0x250420:0x250450])
     test=Runner(rom,raw,table)
     seen=set()
@@ -260,6 +302,21 @@ if __name__=='__main__':
         for flag in (0,1,2):
             case={0:(0,0,0x8000,0,0,0,0),'demo':flag,'ticks':1349,'timer':150}
             assert (wrong.run(case)==ref.run(case)) == (flag!=2),case
-    print(i,'title input cases passed, button, dispatch and demo mutations detected')
+        # An extra sample can preserve all outputs while violating the lock.
+        gate='} else {\n            TITLE_MENU->stickX[i] = 0;'
+        assert original.count(gate)==1
+        extra='(void)*(volatile s8 *)&D_800BE918[i].stick_x;'
+        mutant.write_text(original.replace(gate,gate+'\n            '+extra))
+        code,pool=compile_candidate(source.parents[2]/'conker',mutant)
+        locked={'lock':1,0:(80,-80,0xffff,-51,51,50,50)}
+        assert Runner(rom,code,pool).run(locked)==ref.run(locked)
+        try:
+            check_input_trace(rom,code,pool)
+        except AssertionError as error:
+            lock,observed,_=error.args[0]
+            assert lock==1 and (UC_MEM_READ,0xbe91a,1,None) in observed
+        else:
+            raise AssertionError('locked stick read escaped trace checks')
+    print(i,'title input cases passed, button, dispatch, demo and read mutations detected')
     print('Raw words:',len(raw)//4,'frame:',65536-int.from_bytes(raw[2:4],'big'),
           'retail slot:',563,'matching credit: 0')
