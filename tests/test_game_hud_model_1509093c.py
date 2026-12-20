@@ -1,7 +1,9 @@
 """Replay the US HUD model updater and compare optional private C/IDO candidates.
 
 Run as a module with --source and --raw to check a full game_BC510.c candidate
-and its relocated, big-endian function bytes. No word patches are applied.
+and its relocated, big-endian function bytes. Add --build to verify an isolated
+Make build against those bytes, or use --build alone with --source to replay
+the padded slot. A successful replay does not establish byte equality.
 """
 import argparse
 import hashlib
@@ -139,6 +141,44 @@ void *allocate_memory(s32,s32,s32,s32);
         return subprocess.check_output([exe])
 
 
+def build_slot(source):
+    """Compile the owner in isolation and reject overflow or changed neighbors."""
+    from tools.experiments.game_actor_state_tick_integration import same_functions, symbol_rows
+    from tools.experiments.game_paired_ground_constructor_match import payload
+    from tools.experiments.game_path_heading_turn_roles import bound_blob
+
+    project = ROOT / 'conker'
+    name = 'func_1509093C'
+    target = 'build/src/game_BC510.c.o'
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        stage = root / 'conker'
+        (stage / 'src').mkdir(parents=True)
+        (stage / 'build/src').mkdir(parents=True)
+        for item in ('include', 'tools', 'retail_layout.us.txt', 'asm', 'Makefile', 'retail_word_patches.us.csv'):
+            (stage / item).symlink_to(project / item)
+        for item in ('ido', 'tools'):
+            (root / item).symlink_to(ROOT / item)
+        (stage / 'src/game_BC510.c').write_text(source)
+        result = subprocess.run(['make', '--no-print-directory', target], cwd=stage,
+                                capture_output=True, text=True)
+        if result.returncode:
+            raise RuntimeError(result.stdout + result.stderr)
+        count = same_functions(project / target, stage / target, (name,))
+        raw, refs = payload(stage / target, name)
+        if any(symbol.startswith('__retail_overflow_') for rows in refs.values() for _, symbol in rows):
+            raise ValueError('HUD updater requires an overflow trampoline')
+        if len(raw) != 0x8B8:
+            raise ValueError(f'Unexpected slot size {len(raw)}')
+        elf = (project / 'build/conker.us.elf').read_bytes()
+        symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
+        words = bound_blob(raw, refs, symbols, elf_order=True)
+        retail = struct.unpack_from('>558I', ROM.read_bytes(), 0xBDDEC)
+        same = sum(a == b for a, b in zip(words, retail, strict=True))
+        print(f'{count} unchanged neighbors, {same}/558 equal words in the padded slot')
+        return struct.pack('>558I', *words)
+
+
 def verify_candidate(source, raw):
     rom = ROM.read_bytes()
     gold = list(replay(rom[0xBDDEC:0xBE6A4], rom))
@@ -152,7 +192,7 @@ def verify_candidate(source, raw):
     for opt in ('-O0', '-O2'):
         if native(body, opt) != data:
             raise AssertionError(f'Native mismatch at {opt}')
-    print(f'{len(gold)} cases, {len(data)} trace bytes, {len(raw) // 4} raw words')
+    print(f'{len(gold)} cases, {len(data)} trace bytes, {len(raw) // 4} words')
 
 
 class HudModelReferenceTest(unittest.TestCase):
@@ -190,6 +230,16 @@ class HudModelReferenceTest(unittest.TestCase):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
-    parser.add_argument('--raw', type=Path, required=True)
+    parser.add_argument('--raw', type=Path)
+    parser.add_argument('--build', action='store_true')
     args = parser.parse_args()
-    verify_candidate(args.source.read_text(), args.raw.read_bytes())
+    if not args.build and not args.raw:
+        parser.error('supply --build, --raw or both')
+    source = args.source.read_text()
+    raw = args.raw.read_bytes() if args.raw else None
+    if args.build:
+        slot = build_slot(source)
+        if raw is not None and raw != slot:
+            raise ValueError('Supplied bytes differ from the isolated Make slot')
+        raw = slot
+    verify_candidate(source, raw)
