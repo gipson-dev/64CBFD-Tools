@@ -56,7 +56,7 @@ void func_151DE8F0(void) {
     s32 i;
     s32 alpha;
     s32 opacity;
-    s32 ticks;
+    s16 ticks;
     s32 rosterSource;
     s16 countdown;
 
@@ -144,11 +144,10 @@ shiftRoster:
 
 timer:
     /* Fade the timed message and shorten its hold on confirm. */
-    countdown = D_8008FEFC;
-    if (countdown > 0) {
-        countdown -= D_800BE9E4;
-        D_8008FEFC = countdown;
-        if (D_8008FEFC > 60) {
+    if (D_8008FEFC > 0) {
+        D_8008FEFC -= D_800BE9E4;
+        countdown = D_8008FEFC;
+        if (countdown > 60) {
             if (countdown > 180) {
                 ticks = countdown - 180;
                 alpha = 255 - (ticks << 3);
@@ -157,7 +156,7 @@ timer:
                 ticks = countdown - 60;
                 alpha = ticks << 3;
                 if (alpha > 255) alpha = 255;
-                if (alpha == 255 && D_8008FEFC > 120) D_8008FEFC = 140;
+                if (alpha == 255 && countdown > 120) D_8008FEFC = 140;
                 if (TITLE_ACTIONS(0) & 0x10) D_8008FEFC = 120;
             }
             func_1504332C(255, 50, 50, alpha - (alpha / 4));
@@ -169,8 +168,8 @@ timer:
     if (D_8008FDD4 && D_8008FDA4 >= 5) {
         TITLE_MENU->previousSubmenu = TITLE_MENU->submenu;
         opacity = (TITLE_MENU->fade + (-0.5f)) * 512.0f;
-        if (opacity > 255) opacity = 255;
-        else if (opacity < 0) opacity = 0;
+        if (opacity < 0) opacity = 0;
+        else if (opacity > 255) opacity = 255;
         D_800E0A94 = opacity;
         /* Allow navigation during the fade, but suppress confirmation. */
         if (TITLE_MENU->fade >= 0.5f) {
