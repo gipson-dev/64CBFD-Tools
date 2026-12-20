@@ -5,6 +5,8 @@ from pathlib import Path
 import struct
 import unittest
 
+from tools.tests.test_game_trail_feed_15199c34_study import before_feed
+
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-trail-update-1519A9A4-study'
@@ -22,6 +24,7 @@ def trail_source(source):
 
 def before_trail(source):
     """Reverse only the action 0 adoption for earlier owner regressions."""
+    source = before_feed(source)
     stub = 's32 func_1519A9A4() {\n    return 0;\n}'
     return source.replace(trail_source(source), stub).replace(
         'f32 width;\n    f32 length;\n    u8 opacity,', 'f32 width;\n    u8 retained1C[4];\n    u8 opacity,')
@@ -182,7 +185,7 @@ class TrailUpdateStudy(unittest.TestCase):
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
         control, _ = compile_owner(ROOT, OUT, before_trail(source), 'control')
-        obj, _ = compile_owner(ROOT, OUT, source, 'trial')
+        obj, _ = compile_owner(ROOT, OUT, before_feed(source), 'trial')
         name = 'func_1519A9A4'
         text, functions, relocs = parse_object(obj)
         self.assertEqual(same_functions(control, obj, (name,)), 68)

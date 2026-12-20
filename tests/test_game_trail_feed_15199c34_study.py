@@ -10,284 +10,19 @@ OUT = CONKER / 'build/game-trail-feed-15199C34-study'
 ENTRY = 0x15199C34
 CALLER = 0x15147740
 BOUND = '182a0a4c6e9ae298dade91ae10d42805e9ca077275547044c7f967c13fe68367'
-CANDIDATE = r'''
-typedef struct {
-    u8 *source;
-    u8 identity, matrix, pad06[2];
-    KinematicVector local, localEnd;
-    f32 acceleration, rate, limit, width, growth;
-    u8 gap34[6], opacity, gap3B[85];
-    KinematicVector localBurst;
-    f32 burstRate, burstRange;
-    s32 count, countRange;
-    s16 lifetime, lifetimeRange;
-    f32 gravity, gravityRange, speed, speedRange, spread, threshold, thresholdRange;
-    s16 alpha, alphaRange, fieldD0, fieldD2;
-    KinematicVector localSprite;
-    f32 spriteRate, spriteRange;
-    s16 duration, durationRange, fade, fadeRange;
-    f32 size, sizeRange, launch, launchRange, radius, drag, dragRange;
-    s16 field10C, field10E;
-    KinematicVector previous, previousEnd;
-    f32 elapsed, pending, field130, field134, bursts, sprites, field140, textureU;
-    u8 gap148[8], flags;
-    s8 timer;
-    s16 countdown;
-} TrailFeed15199C34;
+FIXTURE_SHA256 = '1313e662878c28fbf8b7c9a7efc217fad286bc61e2e65dbecee6f8fcb7a91420'
 
-typedef struct {
-    f32 gravity;
-    KinematicVector velocity;
-    f32 threshold, field14;
-    u8 flags, kind, channel, alpha;
-    s16 field1C, field1E;
-} BurstMotion15199C34;
 
-typedef struct {
-    u32 flags, settings;
-    s16 code, duration;
-    s32 field0C, field10;
-    u8 color[7], fade, field1C, palette;
-    s16 field1E, field20, field22;
-    f32 scale, sizeX, sizeY;
-    KinematicVector position, rotation, velocity;
-    f32 drag;
-    s32 mode, field5C;
-    u8 field60, field61;
-    s8 field62, field63, field64, field65;
-    u8 gap66[2];
-    s16 field68;
-    u8 gap6A[2];
-    f32 coefficient;
-} TrailSprite15199C34;
+def feed_source(source):
+    first = source.rindex('typedef struct {', 0, source.index('} TrailFeed15199C34;'))
+    last = source.index('\n}', source.index('s32 func_15199C34(', first)) + 2
+    return source[first:last]
 
-extern f32 D_800A8AE0, D_800A8AE4;
-void func_15145740(u8 *, KinematicVector *, KinematicVector *, KinematicVector *, f32);
-s32 func_15146078(KinematicVector *, KinematicVector *, KinematicVector *);
-void func_15143874(s16, f32, f32 *, f32 *);
-u8 *func_15130280(void *, u8, void *, s32, u8, s32);
-u8 *func_151D8868(u8 *, s32, u8, s32);
 
-/* Second timer selector 12 feeds the trail ring from an attached actor. */
-s32 func_15199C34(u8 *owner) {
-    u8 *savedOwner = owner;
-    RingPoint15199A10 *points;
-    TrailFeed15199C34 *feed = *(TrailFeed15199C34 **)(savedOwner + 152);
-    KinematicVector start, end, burst, sprite;
-    u8 *actor;
-    struct17 *inputs[4], *outputs[4];
-    points = *(RingPoint15199A10 **)(savedOwner + 148);
-    actor = feed->source;
-    if (!*(s32 *)actor || feed->identity != actor[59]) return 0;
-    if ((actor[116] & 15) == 15) feed->flags |= 16;
-    else feed->flags &= ~16;
-    if (*(u8 **)(actor + 468)) {
-        inputs[0] = (struct17 *)&feed->local;
-        inputs[1] = (struct17 *)&feed->localEnd;
-        inputs[2] = (struct17 *)&feed->localBurst;
-        inputs[3] = (struct17 *)&feed->localSprite;
-        outputs[0] = (struct17 *)&start;
-        outputs[1] = (struct17 *)&end;
-        outputs[2] = (struct17 *)&burst;
-        outputs[3] = (struct17 *)&sprite;
-        func_15145EA4(inputs, outputs, *(u8 **)(actor + 468) + feed->matrix * 64, 4);
-        feed->flags &= ~1;
-    } else {
-        KinematicVector forward, side;
-        f32 length;
-        func_15145740(actor, &forward, &side, NULL, 0.0f);
-        length = D_800A8AE0;
-        start.x = *(f32 *)(actor + 20);
-        start.y = *(f32 *)(actor + 24) + 33.0f;
-        start.z = *(f32 *)(actor + 28);
-        end.x = forward.x * length + start.x;
-        end.y = forward.y * length + start.y;
-        end.z = forward.z * length + start.z;
-        feed->flags |= 1;
-    }
-    *(KinematicVector *)(savedOwner + 16) = start;
-    feed->pending += feed->rate * D_800BE9A4;
-    if (feed->pending > 1) {
-        f32 elapsed, step, inverse;
-        KinematicVector delta, endDelta, current, currentEnd, advance, endAdvance;
-        RingPoint15199A10 *point;
-        inverse = 1 / feed->pending;
-        elapsed = feed->elapsed + D_800BE9A4;
-        step = elapsed * inverse;
-        current = feed->previous;
-        currentEnd = feed->previousEnd;
-        delta.x = start.x - feed->previous.x;
-        delta.y = start.y - feed->previous.y;
-        delta.z = start.z - feed->previous.z;
-        endDelta.x = end.x - feed->previousEnd.x;
-        endDelta.y = end.y - feed->previousEnd.y;
-        endDelta.z = end.z - feed->previousEnd.z;
-        advance.x = delta.x * inverse;
-        advance.y = delta.y * inverse;
-        advance.z = delta.z * inverse;
-        endAdvance.x = endDelta.x * inverse;
-        endAdvance.y = endDelta.y * inverse;
-        endAdvance.z = endDelta.z * inverse;
-        do {
-            point = &points[*(s8 *)(savedOwner + 46)];
-            point->position = current;
-            point->velocity.x = currentEnd.x - current.x;
-            point->velocity.y = currentEnd.y - current.y;
-            point->velocity.z = currentEnd.z - current.z;
-            point->width = feed->width;
-            point->length = 0.0f;
-            point->opacity = feed->opacity;
-            point->textureU = feed->textureU;
-            func_1519BE1C(&point->position, &point->velocity, feed->acceleration, elapsed);
-            point->width += feed->growth * elapsed;
-            if (++*(s8 *)(savedOwner + 46) == savedOwner[37]) savedOwner[46] = 0;
-            ++*(s8 *)(savedOwner + 44);
-            if (*(s8 *)(savedOwner + 45) == *(s8 *)(savedOwner + 46)) {
-                if (++*(s8 *)(savedOwner + 45) == savedOwner[37]) savedOwner[45] = 0;
-                --*(s8 *)(savedOwner + 44);
-            }
-            current.x += advance.x;
-            current.y += advance.y;
-            current.z += advance.z;
-            currentEnd.x += endAdvance.x;
-            currentEnd.y += endAdvance.y;
-            currentEnd.z += endAdvance.z;
-            elapsed -= step;
-            feed->pending -= 1.0f;
-        } while (feed->pending > 1.0f);
-        feed->previous = current;
-        feed->previousEnd = currentEnd;
-        feed->elapsed = elapsed;
-    }
-    if (*(u8 **)(actor + 468) && (actor[116] & 15) != 15) {
-        feed->bursts += (feed->burstRate + func_150ADA68() * feed->burstRange) * D_800BE9A4;
-        if (feed->bursts > 1.0f) {
-            EffectRequest15196438 request;
-            BurstMotion15199C34 motion;
-            ChildRender15198D88 render;
-            KinematicVector direction, side, up;
-            f32 v, u, speed;
-            s32 angle;
-            render.field00 = 0;
-            render.field04 = 0x200005;
-            render.flags = 0x1F0600;
-            render.field0C = 3;
-            render.field10 = 34;
-            render.field14 = 128;
-            render.field18 = 32;
-            render.field1C = 0;
-            render.field1D = 7;
-            request.flags = 21;
-            request.kind = 1;
-            request.gap14 = -1;
-            motion.flags = 104;
-            motion.kind = 10;
-            motion.channel = 255;
-            motion.field14 = D_800A8AE4;
-            motion.field1C = feed->fieldD0;
-            motion.field1E = feed->fieldD2;
-            do {
-                request.count = (u32)func_150ADA20() % (feed->countRange + 1) + feed->count;
-                request.lifetime = (u32)func_150ADA20() % (feed->lifetimeRange + 1) + feed->lifetime;
-                motion.gravity = func_150ADA68() * feed->gravityRange + feed->gravity;
-                request.point = *(EffectPoint15196438 *)&start;
-                direction = burst;
-                direction.x -= request.point.axis[0];
-                direction.y -= request.point.axis[1];
-                direction.z -= request.point.axis[2];
-                if (func_15146078(&direction, &side, &up)) {
-                    speed = func_150ADA68() * feed->speedRange + feed->speed;
-                    angle = func_150ADA20();
-                    func_15143874(angle & 255, func_150ADA68() * feed->spread, &u, &v);
-                    motion.velocity.x = (side.x * u + up.x * v + direction.x) * speed;
-                    motion.velocity.y = (side.y * u + up.y * v + direction.y) * speed;
-                    motion.velocity.z = (side.z * u + up.z * v + direction.z) * speed;
-                    motion.threshold = func_150ADA68() * feed->thresholdRange + feed->threshold;
-                    motion.alpha = func_150ADA68() * feed->alphaRange + feed->alpha;
-                    func_15147DA0(&request, &motion, 0, 1, 0, 0, 0, 0, 0, 0, 0,
-                                  &render, 0, savedOwner[12], savedOwner[1]);
-                }
-                feed->bursts -= 1.0f;
-            } while (feed->bursts > 1.0f);
-        }
-    }
-    if (*(u8 **)(actor + 468) && (actor[116] & 15) != 15) {
-        feed->sprites += (feed->spriteRate + func_150ADA68() * feed->spriteRange) * D_800BE9A4;
-        if (feed->sprites > 1.0f) {
-            TrailSprite15199C34 packet;
-            KinematicVector direction, side, up;
-            f32 v, u, speed;
-            s32 angle;
-            packet.palette = 40;
-            packet.code = 0x2203;
-            packet.settings = 0x1F0600;
-            packet.flags = 0x200005;
-            packet.field0C = packet.field10 = 0;
-            packet.color[0] = 255;
-            packet.color[1] = 255;
-            packet.color[2] = 255;
-            packet.color[3] = 255;
-            packet.color[4] = 255;
-            packet.color[5] = 255;
-            packet.color[6] = 255;
-            packet.position = start;
-            packet.rotation.x = 0.0f;
-            packet.rotation.y = 0.0f;
-            packet.rotation.z = 0.0f;
-            packet.field1E = feed->field10C;
-            packet.field20 = feed->field10E;
-            packet.field22 = 1;
-            packet.scale = 1.0f;
-            packet.mode = 0xC207;
-            packet.field60 = 6;
-            packet.field61 = 8;
-            packet.field62 = packet.field63 = packet.field64 = -1;
-            packet.field65 = 0;
-            do {
-                packet.duration = (u32)func_150ADA20() % (feed->durationRange + 1) + feed->duration;
-                packet.fade = (u32)func_150ADA20() % (feed->fadeRange + 1) + feed->fade;
-                packet.sizeX = packet.sizeY = func_150ADA68() * feed->sizeRange + feed->size;
-                direction = sprite;
-                direction.x -= packet.position.x;
-                direction.y -= packet.position.y;
-                direction.z -= packet.position.z;
-                if (func_15146078(&direction, &side, &up)) {
-                    speed = func_150ADA68() * feed->launchRange + feed->launch;
-                    angle = func_150ADA20();
-                    func_15143874(angle & 255, func_150ADA68() * feed->radius, &u, &v);
-                    packet.velocity.x = (side.x * u + up.x * v + direction.x) * speed;
-                    packet.velocity.y = (side.y * u + up.y * v + direction.y) * speed;
-                    packet.velocity.z = (side.z * u + up.z * v + direction.z) * speed;
-                    packet.drag = func_150ADA68() * feed->dragRange + feed->drag;
-                    func_15130280(&packet, 1, NULL, 0, savedOwner[12], savedOwner[1]);
-                }
-                feed->sprites -= 1.0f;
-            } while (feed->sprites > 1.0f);
-        }
-    }
-    feed->timer += D_800BE9E4;
-    if (feed->timer > 60) {
-        if (feed->source && *(u8 **)(feed->source + 796)) {
-            ++*(s16 *)(*(u8 **)(feed->source + 796) + 426);
-        }
-        feed->timer = 0;
-    }
-    if ((feed->flags & 8) && *(u8 **)(actor + 792)) {
-        feed->countdown -= D_800BE9E4;
-        if (feed->countdown < 0) {
-            struct { u8 type, pad; s16 duration; u8 intensity, mask, index, reserved; } event;
-            event.type = 1;
-            event.duration = (u32)func_150ADA20() % 21 + 20;
-            event.mask = 1 << (*(u8 **)(actor + 792))[573];
-            event.intensity = (u32)func_150ADA20() % 7 + 2;
-            event.index = 255;
-            func_151D8868((u8 *)&event, 0, savedOwner[12], savedOwner[1]);
-            feed->countdown = (u32)func_150ADA20() % 21 + 120;
-        }
-    }
-    return 1;
-}
-'''
+def before_feed(source):
+    """Recreate the owner immediately before the second selector 12 adoption."""
+    stub = 's32 func_15199C34() {\n    return 0;\n}'
+    return source.replace(feed_source(source), stub)
 
 
 def retail(rom, pc, size):
@@ -303,16 +38,14 @@ class TrailFeedStudy(unittest.TestCase):
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
-        for pc, expected in ((CALLER, retail(rom, CALLER, 400)),
+        for pc, expected in ((ENTRY, retail(rom, ENTRY, 860 * 4)),
+                             (CALLER, retail(rom, CALLER, 400)),
                              (0x8008A26C, struct.pack('>I', ENTRY))):
             start = elf_slot_offset(elf, pc, len(expected))
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
-        stub = 's32 func_15199C34() {\n    return 0;\n}'
-        self.assertEqual(source.count(stub), 1)
-        control, _ = compile_owner(ROOT, OUT, source, 'control')
-        source = source.replace(stub, CANDIDATE)
+        control, _ = compile_owner(ROOT, OUT, before_feed(source), 'control')
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_15199C34'
         text, functions, relocs = parse_object(obj)
@@ -324,7 +57,7 @@ class TrailFeedStudy(unittest.TestCase):
         for offset, refs in relocs.items():
             if start <= offset < start + size:
                 ((kind, symbol),) = refs
-                addr = 0x10022EC0 if symbol == 'memcpy' else int(symbol.split('_')[1], 16)
+                addr = int(symbol.split('_')[1], 16)
                 add = {'R_MIPS_HI16': (addr + 32768) >> 16, 'R_MIPS_LO16': addr & 65535,
                        'R_MIPS_26': (addr >> 2) & 0x3FFFFFF}[kind]
                 word, = struct.unpack_from('>I', body, offset - start)
@@ -342,6 +75,26 @@ class TrailFeedStudy(unittest.TestCase):
         for n, ((i, x), (j, y)) in enumerate(zip(calls(body), calls(target))):
             self.assertEqual(x, y)
             self.assertEqual(j - i, {1: 1, 2: 2}.get(n, 0))
+        # The only extra non-stack memory instruction is a second static
+        # copy of the cursor load in the loop-back likely branch delay slot.
+        # On the initial pass the first load executes, on repeats the second.
+        from collections import Counter
+
+        def accesses(code, actor, index):
+            counts = Counter()
+            for word, in struct.iter_unpack('>I', code):
+                opcode, base = word >> 26, word >> 21 & 31
+                if opcode >= 32 and base != 29:
+                    base = {actor: 'owner', index: 'source'}.get(base, base)
+                    counts[opcode, base, word & 65535] += 1
+            return counts
+
+        expected = accesses(target, 18, 17)
+        expected[32, 'owner', 46] += 1
+        self.assertEqual(accesses(body, 17, 18), expected)
+        trial_words = struct.unpack('>860I', body)
+        self.assertEqual(trial_words[185], trial_words[290])
+        self.assertEqual(trial_words[289] & 65535, (186 - 290) & 65535)
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_dispatch(self):
@@ -360,6 +113,42 @@ class TrailFeedStudy(unittest.TestCase):
         helpers = (0x15145EA4, 0x15145740, 0x1519BE1C, 0x150ADA68, 0x150ADA20,
                    0x15146078, 0x15143874, 0x15147DA0, 0x15130280, 0x151D8868, cleanup)
         coverage = set()
+        fixtures = bytearray()
+
+        def native(fmt, data):
+            # Swap typed fields without rounding floating-point payloads.
+            return struct.pack('<' + fmt, *struct.unpack('>' + fmt, data))
+
+        def state(obj, desc, ring):
+            fixtures.extend(native('16s3I120s2I4s', obj))
+            fixtures.extend(native('I4s11I92s7I2H7I4H5I4H7I2H14I10sH', desc))
+            fixtures.extend(native('8I4sI' * (len(ring) // 40), ring))
+
+        def record(pc, args):
+            fixtures.extend(struct.pack('<I', pc))
+            if pc == 0x15145EA4:
+                fixtures.extend(native('12I', b''.join(args)))
+            elif pc == 0x1519BE1C:
+                fixtures.extend(struct.pack('<I', args[0] - points))
+                fixtures.extend(native('8I4sI', args[1]))
+                fixtures.extend(struct.pack('<II', *args[2:]))
+            elif pc == 0x15146078:
+                fixtures.extend(native('3I', args[0]))
+                fixtures.append(args[1])
+            elif pc == 0x15143874:
+                fixtures.extend(struct.pack('<II', *args))
+            elif pc == 0x15147DA0:
+                fixtures.extend(native('3I2HI2s', args[0]))
+                fixtures.extend(native('6I4s2H', args[1]))
+                fixtures.extend(native('7I2s', args[2]))
+            elif pc == 0x15130280:
+                fixtures.extend(native('2I2H2I8s', args[0]))
+                fixtures.extend(native('B3H14I', args[1]))
+                fixtures.extend(args[2])
+            elif pc == 0x151D8868:
+                fixtures.extend(args[0] + native('H3s', args[1]))
+
+        fixtures.extend(native('2I', rom[0x22ED64+0xA8AE0-0x8A2A4:0x22ED64+0xA8AE8-0x8A2A4]))
 
         def simulate(body):
             cpu = uc.Uc(uc.UC_ARCH_MIPS, uc.UC_MODE_BIG_ENDIAN | uc.UC_MODE_MIPS32)
@@ -434,6 +223,15 @@ class TrailFeedStudy(unittest.TestCase):
                 else:
                     self.assertEqual((pc, b, c, d), (0x151D8868, 0, 7, 9))
                     args = (read(a, 1), read(a+2, 5))
+                poison = b'\xA5' if body is trial else b'\x5A'
+                if pc == 0x15147DA0:
+                    self.assertEqual(tail[7] - sp, 384 if body is trial else 392)
+                    self.assertEqual(read(tail[7]+30, 2), poison*2)
+                elif pc == 0x15130280:
+                    self.assertEqual(a - sp, 220 if body is trial else 232)
+                    self.assertEqual(read(a+28, 1) + read(a+92, 4) + read(a+102, 10), poison*15)
+                if body is not trial and pc != cleanup:
+                    record(pc, args)
                 calls.append((pc, args))
                 for j in (*range(1, 16), 24, 25):
                     cpu.reg_write(reg.UC_MIPS_REG_0 + j, 0xA1000000 + j)
@@ -478,6 +276,10 @@ class TrailFeedStudy(unittest.TestCase):
                 ticks = 1 + i % 3
                 cpu.mem_write(0xBE9A4, struct.pack('>f', ticks * 0.5))
                 cpu.mem_write(0xBE9E4, struct.pack('>i', ticks))
+                if body is not trial:
+                    fixtures.extend(bytes((ticks, valid)))
+                    state(obj, desc, b'Q' * (40*capacity))
+                    fixtures.extend(native('I16s3I436sI320s2I', src))
                 cpu.mem_write(owner, bytes(obj))
                 cpu.mem_write(actor, bytes(src))
                 cpu.mem_write(feed, bytes(desc))
@@ -531,6 +333,9 @@ class TrailFeedStudy(unittest.TestCase):
                         self.assertEqual(attempts, 0)
                     self.assertEqual(read(counter+426, 2), struct.pack('>h', 17 + int(i % 11 != 0 and desc[337]+ticks > 60)))
                 self.assertEqual(read(points-8, 8) + read(points+40*capacity, 8), b'Q'*16)
+                if body is not trial:
+                    state(read(owner, 160), read(feed, 340), read(points, capacity*40))
+                    fixtures.extend(native('H', read(counter+426, 2)))
                 yield calls, read(owner, 160), read(feed, 340), read(points, capacity*40), read(counter+426, 2)
 
         for i, pair in enumerate(zip(simulate(retail(rom, ENTRY, 860*4)), simulate(trial), strict=True)):
@@ -539,3 +344,5 @@ class TrailFeedStudy(unittest.TestCase):
         self.assertTrue(set(helpers) <= coverage)
         for key in ('basis', 'overwrite', 'event'):
             self.assertTrue({(key, False), (key, True)} <= coverage)
+        self.assertEqual(hashlib.sha256(fixtures).hexdigest(), FIXTURE_SHA256)
+        (OUT / 'feed.bin').write_bytes(fixtures)
