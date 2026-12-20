@@ -100,13 +100,17 @@ def compile_raw(source, conker, dest):
         assert fn['size'] == 2128
         body = bytearray(text[pos:pos+2128])
         subprocess.run(['mips-linux-gnu-objcopy','-j','.rodata','-O','binary','owner.o','constants.bin'],cwd=p,check=True)
-        assert (p/'constants.bin').read_bytes()[32:40]==struct.pack('>ff',0.81,12000)
+        # Earlier callbacks can add switch tables ahead of these two compact literals.
+        first, = struct.unpack_from('>H',body,968+2)
+        second, = struct.unpack_from('>H',body,976+2)
+        assert second == first+4
+        assert (p/'constants.bin').read_bytes()[first:second+4]==struct.pack('>ff',0.81,12000)
         bindings = {}
         for off, entries in relocs.items():
             if not pos <= off < pos+2128:
                 continue
             ((kind, name),) = entries
-            val = 0x10003c40 if name=="allocate_memory" else 0x800a31e0 if name==".rodata" else int(name.split('_')[1],16)
+            val = 0x10003c40 if name=="allocate_memory" else (0x800a3200-first) if name==".rodata" else int(name.split('_')[1],16)
             delta = {'R_MIPS_HI16':(val+32768)>>16, 'R_MIPS_LO16':val&65535,
                      'R_MIPS_26':(val>>2)&0x3ffffff}[kind]
             value, = struct.unpack_from('>I', body, off-pos)
