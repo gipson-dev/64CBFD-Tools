@@ -1,5 +1,6 @@
-"""Private selector 2 attachment strip. Run test_owner under WSL before guest-only runs."""
+"""Selector 2 attachment strip regression. Run test_owner under WSL before guest-only runs."""
 import hashlib
+import itertools
 from pathlib import Path
 import struct
 import unittest
@@ -10,204 +11,6 @@ OUT = CONKER / 'build/game-attachment-strip-15197148-study'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
 BOUND = '089c68bce317deacdcd85c91be9185f54d26243d393553c74ec2344dad5759e1'
-CANDIDATE = r"""
-typedef struct {
-    u32 texture;
-    u16 width, height;
-    u8 field8, field9, fieldA;
-} EffectTexture15197148;
-typedef struct {
-    u32 *texture;
-    u8 field4, pad5;
-    u16 width, height;
-    u8 fieldA, fieldB;
-} EffectMaterial15197148;
-extern EffectTexture15197148 D_800915B0;
-extern struct108 *D_800DBFF0;
-f32 sqrtf(f32);
-extern u32 D_800D2C9C;
-void func_151D5D60(void *, s16, s32, Vtx **, u8 *);
-Gfx *func_15142E24(Gfx *, void *, s32, s32, s32, s32, s32, u8, u8 *, u8 *, s32);
-Gfx *func_15142B7C(Gfx *, u32, u32);
-Gfx *func_15142C10(Gfx *, s32, s32, s32, s32, u8 *);
-Gfx *func_1513F4E4(Gfx *, u8, u8 *);
-Gfx *func_15142FBC(Gfx *, u32, u32, u8 *);
-
-
-/* Draw a camera-facing strip through the attachment history, preserving texture wraps. */
-Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
-    Vtx *cursor;
-    s32 index;
-    EffectPoint15196438 position, previousPosition;
-    s32 previous;
-    EffectRecord15196748 *entry, *entries;
-    EffectPayload15196438 *profile;
-    f32 dx, dy, dz, eyeX, eyeY, eyeZ;
-    f32 normalZ, normalX, normalY;
-    f32 crossY;
-    u8 phase, previousPhase, sync;
-    f32 firstWidth;
-    f32 *eye;
-    EffectMaterial15197148 material;
-    u32 texture;
-    f32 crossZ;
-    f32 length, scale;
-    s16 alpha, u;
-    u32 textureBase;
-
-    if (*(s8 *)(owner + 0x2C) >= 2) {
-        func_151D5D60(owner + 0x84, view, (owner[0x25] << 5) + 160, &cursor, NULL);
-        if (cursor) {
-            eye = (f32 *)&D_800DBFF0[view].unk2F8;
-            sync = 1;
-            profile = *(EffectPayload15196438 **)(owner + 0x98);
-            /* The material points to a local copy of the texture word. */
-            texture = D_800915B0.texture;
-            material.texture = &texture;
-            material.field4 = D_800915B0.fieldA;
-            material.width = D_800915B0.width;
-            material.height = D_800915B0.height;
-            material.fieldA = D_800915B0.field8;
-            material.fieldB = D_800915B0.field9;
-            entries = *(EffectRecord15196748 **)(owner + 0x94);
-            output = func_15142E24(output, &material, 0, 0, 256, 256, 0, 4, NULL, &sync, 3);
-            output = func_15142C10(output, profile->mode, profile->mode, profile->mode, 255, &sync);
-            output = func_15142B7C(output, 1, 0x160600);
-            output = func_1513F4E4(output, 11, &sync);
-            output = func_15142FBC(output, D_800D2C9C | 0x80000 | 0x2CA0, 0x5049D8, &sync);
-            if (*(u16 *)(owner + 0x1E) & 2) {
-                index = *(s8 *)(owner + 0x2E) - 1;
-                if (index < 0) index = owner[0x25] - 1;
-                previousPosition = *(EffectPoint15196438 *)(owner + 0x10);
-                entry = &entries[index];
-                position = entry->point;
-                phase = entry->field20;
-                previousPhase = phase;
-                firstWidth = profile->field5C;
-            } else {
-                previous = *(s8 *)(owner + 0x2E) - 1;
-                if (previous < 0) previous = owner[0x25] - 1;
-                index = previous - 1;
-                if (index < 0) index = owner[0x25] - 1;
-                previousPosition = entries[previous].point;
-                entry = &entries[index];
-                position = entry->point;
-                previousPhase = entries[previous].field20;
-                phase = entry->field20;
-                firstWidth = entry->size;
-            }
-            eyeX = previousPosition.axis[0] - eye[0];
-            eyeY = previousPosition.axis[1] - eye[1];
-            dz = previousPosition.axis[2] - position.axis[2];
-            dy = previousPosition.axis[1] - position.axis[1];
-            eyeZ = previousPosition.axis[2] - eye[2];
-            dx = previousPosition.axis[0] - position.axis[0];
-            normalX = dy * eyeZ - eyeY * dz;
-            normalY = dz * eyeX - eyeZ * dx;
-            normalZ = dx * eyeY - eyeX * dy;
-            length = sqrtf(normalX * normalX + normalY * normalY + normalZ * normalZ);
-            if (length == 0.0f) normalX = normalY = normalZ = 0.0f;
-            else {
-                scale = firstWidth / length;
-                normalX = normalX * scale;
-                normalY = normalY * scale;
-                normalZ = normalZ * scale;
-            }
-            textureBase = 0x4000;
-            alpha = (entry->mark * entry->lifetime) >> 8;
-            u = (previousPhase + 256) << 6;
-            cursor->v.ob[0] = (s32)(previousPosition.axis[0] + normalX);
-            cursor->v.ob[1] = (s32)(previousPosition.axis[1] + normalY);
-            cursor->v.ob[2] = (s32)(previousPosition.axis[2] + normalZ);
-            cursor->v.tc[0] = u;
-            cursor->v.tc[1] = 0x47C0;
-            cursor->v.cn[0] = 255;
-            cursor->v.cn[1] = 255;
-            cursor->v.cn[2] = 255;
-            cursor->v.cn[3] = alpha;
-            cursor->v.flag = 0;
-            cursor++;
-            cursor->v.ob[0] = (s32)(previousPosition.axis[0] - normalX);
-            cursor->v.ob[1] = (s32)(previousPosition.axis[1] - normalY);
-            cursor->v.ob[2] = (s32)(previousPosition.axis[2] - normalZ);
-            cursor->v.tc[0] = u;
-            cursor->v.tc[1] = textureBase;
-            cursor->v.cn[0] = 255;
-            cursor->v.cn[1] = 255;
-            cursor->v.cn[2] = 255;
-            cursor->v.cn[3] = alpha;
-            cursor->v.flag = 0;
-            cursor++;
-            do {
-                dz = previousPosition.axis[2] - position.axis[2];
-                dy = previousPosition.axis[1] - position.axis[1];
-                eyeX = position.axis[0] - eye[0];
-                dx = previousPosition.axis[0] - position.axis[0];
-                eyeZ = position.axis[2] - eye[2];
-                eyeY = position.axis[1] - eye[1];
-                normalX = dy * eyeZ - eyeY * dz;
-                crossY = dz * eyeX - eyeZ * dx;
-                crossZ = dx * eyeY - eyeX * dy;
-                length = sqrtf(normalX * normalX + crossY * crossY + crossZ * crossZ);
-                /* The tangent is consumed. Reuse dy and dz for the scaled side vector. */
-                if (length == 0.0f) normalX = dy = dz = 0.0f;
-                else {
-                    scale = entry->size / length;
-                    normalX = normalX * scale;
-                    dy = crossY * scale;
-                    dz = crossZ * scale;
-                }
-                alpha = entry->mark;
-                alpha = (alpha * entry->lifetime) >> 8;
-                u = (phase + 256) << 6;
-                cursor->v.ob[0] = (s32)(position.axis[0] + normalX);
-                cursor->v.ob[1] = (s32)(position.axis[1] + dy);
-                cursor->v.ob[2] = (s32)(position.axis[2] + dz);
-                cursor->v.tc[0] = u;
-                cursor->v.tc[1] = 0x47C0;
-                cursor->v.cn[0] = 255;
-                cursor->v.cn[1] = 255;
-                cursor->v.cn[2] = 255;
-                cursor->v.cn[3] = alpha;
-                cursor->v.flag = 0;
-                cursor++;
-                cursor->v.ob[0] = (s32)(position.axis[0] - normalX);
-                cursor->v.ob[1] = (s32)(position.axis[1] - dy);
-                cursor->v.ob[2] = (s32)(position.axis[2] - dz);
-                cursor->v.tc[0] = u;
-                cursor->v.tc[1] = textureBase;
-                cursor->v.cn[0] = 255;
-                cursor->v.cn[1] = 255;
-                cursor->v.cn[2] = 255;
-                cursor->v.cn[3] = alpha;
-                cursor->v.flag = 0;
-                cursor++;
-                gSPVertex(output++, cursor - 4, 4, 0);
-                gSP1Triangle(output++, 0, 1, 2, 0);
-                gSP1Triangle(output++, 1, 3, 2, 0);
-                if (previousPhase < phase) {
-                    /* Preserve the next segment before shifting both emitted seam vertices. */
-                    memcpy(cursor, cursor - 2, sizeof(Vtx) * 2);
-                    cursor[-2].v.tc[0] -= 0x4000;
-                    cursor++;
-                    cursor[-2].v.tc[0] -= 0x4000;
-                    cursor++;
-                }
-                previous = index--;
-                if (index < 0) {
-                    index = owner[0x25] - 1;
-                }
-                entry = &entries[index];
-                previousPosition = entries[previous].point;
-                position = entry->point;
-                previousPhase = phase;
-                phase = entry->field20;
-            } while (previous != *(s8 *)(owner + 0x2D));
-        }
-    }
-    return output;
-}
-"""
 
 
 def retail(rom, pc, size):
@@ -223,20 +26,21 @@ class AttachmentStripStudy(unittest.TestCase):
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
-        for pc, expected in ((CALLER, retail(rom, CALLER, 208)),
+        for pc, expected in ((ENTRY, retail(rom, ENTRY, 2224)),
+                             (CALLER, retail(rom, CALLER, 208)),
                              (0x8008A2A4 + 2 * 4, struct.pack('>I', ENTRY))):
             start = elf_slot_offset(elf, pc, len(expected))
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
         stub = 's32 func_15197148() {\n    return 0;\n}'
-        self.assertEqual(source.count(stub), 1)
-        control, _ = compile_owner(ROOT, OUT, source, 'control')
-        source = source.replace(stub, CANDIDATE)
+        first = source.rindex('typedef struct {', 0, source.index('} EffectTexture15197148;'))
+        last = source.index('\n}', source.index('Gfx *func_15197148(', first)) + 2
+        control, _ = compile_owner(ROOT, OUT, source[:first] + stub + source[last:], 'control')
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_15197148'
         text, functions, relocs = parse_object(obj)
-        self.assertGreater(same_functions(control, obj, (name,)), 0)
+        self.assertEqual(same_functions(control, obj, (name,)), 68)
         start = functions[name]['value']
         size = functions[name]['size']
         self.assertEqual(size, 556 * 4)
@@ -262,6 +66,17 @@ class AttachmentStripStudy(unittest.TestCase):
                 self.assertEqual(words[i] & 0xffff, offset, i)
         for i in (34, 84, 92, 97, 101, 111, 490):
             self.assertEqual(body[i*4:i*4+4], target[i*4:i*4+4])
+        self.assertEqual(compare_paths(target, body), ([14, 16], [{148}, {148}]))
+        # Reject mutations in gates, helper targets, phase loads, zero comparisons,
+        # the seam branch, loop target, delay load and saved register restore.
+        raw_words = struct.unpack('>556I', body)
+        for index, mask in ((27, 1 << 16), (34, 1), (84, 1), (143, 1),
+                            (223, 1 << 16), (365, 1 << 16), (486, 1 << 21),
+                            (490, 1), (534, 1), (535, 1), (536, 4), (553, 4)):
+            changed = bytearray(body)
+            changed[4*index:4*index+4] = struct.pack('>I', raw_words[index] ^ mask)
+            with self.subTest(index=index), self.assertRaises(AssertionError):
+                compare_paths(target, changed)
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_dispatch(self):
@@ -382,3 +197,182 @@ class AttachmentStripStudy(unittest.TestCase):
 
         for i, (original, candidate) in enumerate(zip(simulate(retail(rom, ENTRY, 2224)), simulate(trial))):
             self.assertEqual(original, candidate, i)
+
+
+# Compare setup and an arbitrary iteration separately on disjoint game buffers.
+# Keep floating expressions ordered and model helpers by their arguments and results.
+# Exclude timing, exceptions and uninitialized padding.
+# Retail keeps 0x4000 in s8. IDO keeps 0x47c0 there instead.
+SAVED = (*range(16, 24), 30, 31, *range(52, 64, 2))
+ARITY = {34: 5, 84: 11, 92: 6, 97: 3, 101: 3, 111: 4, 490: 3}
+
+
+def add(x, y):
+    if isinstance(x, int) and isinstance(y, int):
+        return (x + y) & 0xffffffff
+    if isinstance(x, int):
+        x, y = y, x
+    if isinstance(y, int):
+        if not y:
+            return x
+        if x[0] == 'offset':
+            return add(x[1], x[2] + y)
+        return ('offset', x, y)
+    return ('add', *sorted([x, y], key=repr))
+
+
+def trace(code, retail, decisions, loop=False, visited=None):
+    start = 325 if retail else 324
+    state = (16, 17, 8, 9) if retail else (17, 16, 7, 8)
+    roles = (*state, 18, 19, 20, 21, 22, 23)
+    r = {0: 0, 29: ('sp',) if loop else ('offset', ('sp',), 312)}
+    stack = {}
+    events, reads = [], []
+
+    def invariant():
+        assert r[30] == (16384 if retail else 18368)
+        assert r[29] == ('sp',)
+        return tuple(r[i] for i in roles), tuple((k, stack[k]) for k in sorted(stack)
+                                               if k >= 280 or 56 <= k <= 140)
+
+    if loop:
+        r.update({reg: ('role', i) for i, reg in enumerate(roles)})
+        r[30] = 16384 if retail else 18368
+        stack.update({off: ('entry', off) for off in [*range(56, 104, 8), *range(104, 144, 4),
+                                                      *range(280, 304, 4), 308, 320]})
+    else:
+        r.update({reg: ('incoming', reg) for reg in (*SAVED, 4, 5, 6)})
+    pc = start if loop else 0
+    choices = iter(decisions)
+
+    def step(i):
+        if visited is not None:
+            visited.add(i)
+        w = code[i]
+        op, s, t, d, h, f = w >> 26, w >> 21 & 31, w >> 16 & 31, w >> 11 & 31, w >> 6 & 31, w & 63
+        u = w & 65535
+        n = u if u < 32768 else u - 65536
+        if not w:
+            return
+        if op in (32, 33, 35, 36, 37, 49, 53, 40, 41, 43, 57, 61):
+            reg = t + (32 if op >= 49 else 0)
+            addr = add(r[s], n)
+            local = not isinstance(addr, int) and addr[:2] == ('offset', ('sp',))
+            store = op in (40, 41, 43, 57, 61)
+            if local:
+                off = addr[2]
+                width = {40: 1, 41: 2, 61: 8, 53: 8}.get(op, 4)
+                assert width == (8 if 56 <= off < 104 else 1 if off in (204, 210, 211, 221) else 2 if off in (206, 208) else 4)
+                if store:
+                    stack[off] = r[reg]
+                else:
+                    r[reg] = stack[off]
+            elif store:
+                events.append(('store', op, addr, r[reg]))
+            else:
+                epoch = sum(e[0] in ('call', 'store') for e in events)
+                reads.append((op, addr, epoch))
+                r[reg] = ('load', op, addr, epoch)
+        elif op == 0:
+            if f == 33:
+                r[d] = add(r[s], r[t])
+            elif f == 37 and t == 0:
+                r[d] = r[s]
+            elif f in (0, 3):
+                r[d] = (f, r[t], h)
+            elif f == 25:
+                r['lo'] = ('mul', r[s], r[t])
+            elif f == 18:
+                r[d] = r['lo']
+            elif f in (35, 37, 42):
+                r[d] = (f, r[s], r[t])
+            else:
+                raise ValueError((i, f))
+        elif op == 17:
+            if s == 0:
+                r[t] = r[32+d]
+            elif s == 4:
+                r[32+d] = r[t]
+            elif s == 16 and f == 6:
+                r[32+h] = r[32+d]
+            elif s == 16 and f in (0, 1, 2, 3, 50):
+                r['cc' if f == 50 else 32+h] = ('float', f, r[32+d], r[32+t])
+            elif s == 16 and f in (4, 13):
+                r[32+h] = ('float', f, r[32+d])
+            else:
+                raise ValueError((i, w))
+        elif op == 9:
+            r[t] = add(r[s], n)
+        elif op == 15:
+            r[t] = u << 16
+        elif op == 13 and isinstance(r[s], int):
+            r[t] = r[s] | u
+        elif op in (10, 12, 13):
+            r[t] = (op, r[s], u)
+        else:
+            raise ValueError((i, w))
+        assert r[0] == 0
+
+    while True:
+        if pc == start and not loop:
+            events.append(('enter', invariant()))
+            break
+        if visited is not None:
+            visited.add(pc)
+        w = code[pc]
+        op, s, t = w >> 26, w >> 21 & 31, w >> 16 & 31
+        if op == 3:
+            step(pc+1)
+            count = ARITY[pc]
+            args = tuple(r[4+j] if j < 4 else stack[4*j] for j in range(count))
+            extra = tuple(sorted((k, v) for k, v in stack.items()
+                                 if 196 <= k <= 221)) if pc < 112 else ()
+            events.append(('call', w, args, extra))
+            for reg in (*range(1, 16), 24, 25, 31, *range(32, 52), 'lo', 'cc'):
+                r.pop(reg, None)
+            r[2] = ('return', pc)
+            if pc == 34:
+                stack[308] = ('allocated',)
+            pc += 2
+        elif w == 0x03e00008:
+            step(pc+1)
+            events.append(('return', r[2], r[29], tuple(r[i] for i in SAVED)))
+            break
+        elif op in (1, 4, 5, 17, 20, 21) and (op != 17 or s == 8):
+            if op == 4 and s == t == 0:
+                take = True
+            else:
+                pred = r['cc'] if op == 17 else (r[s], None if op == 1 else r[t])
+                events.append(('branch', op, t if op in (1,17) else None, pred))
+                take = next(choices)
+            # The taken likely branch replays the first loop load in its delay slot.
+            if pc == 535 and take:
+                if visited is not None:
+                    visited.add(536)
+                assert code[536] == code[start] and pc + 1 + (w & 65535) - 65536 == start + 1
+                events.append(('repeat', invariant()))
+                break
+            if take or not (op in (20,21) or op == 1 and t == 3):
+                step(pc+1)
+            pc = pc + 1 + (w & 65535) if take else pc + 2
+        else:
+            step(pc)
+            pc += 1
+    return events, sorted(reads, key=repr)
+
+
+def compare_paths(target, body):
+    if not __debug__:
+        raise RuntimeError('Path checks require enabled assertions')
+    ref, raw = (struct.unpack('>556I', code) for code in (target, body))
+    visited = set(), set()
+    counts = []
+    for loop in (False, True):
+        paths = set()
+        for bits in itertools.product((False, True), repeat=4 if loop else 7):
+            left = trace(ref, True, bits, loop, visited[0])
+            right = trace(raw, False, bits, loop, visited[1])
+            assert left == right, (loop, bits)
+            paths.add(bits[:sum(event[0] == 'branch' for event in left[0])])
+        counts.append(len(paths))
+    return counts, [set(range(556)) - seen for seen in visited]
