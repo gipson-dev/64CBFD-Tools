@@ -11,105 +11,12 @@ OUT = CONKER / 'build/game-cylinder-150A3504-study'
 ENTRY = 0x150A3504
 CALLER = 0x150A34B0
 BOUND = '3a645512299fb65cad5ce2cfb3edb30cbbdcfd4b642e5c6518fb95803d90de95'
-CANDIDATE = r'''
-extern f32 D_8009F674, D_8009F678;
-f32 sqrtf(f32);
 
-/* Clip the segment to the record's local height and radial intervals.
- * Retail rejects motion parallel to the cylinder axis. */
-s32 func_150A3504(u8 *record, f32 *start, f32 *end, f32 *output) {
-    GeneratedCDE80Record *r = (GeneratedCDE80Record *)record;
-    f32 bottom, top, temp;
-    f32 local[6];
-    f32 sine, cosine, angle;
-    f32 x, y, z;
-    f32 delta[3], origin[3];
-    f32 discriminant, inverse, near, far;
-    struct { f32 x, y, z; } hit;
-    f32 a, b, c;
-    f32 *point;
 
-    x = start[0] - r->origin0;
-    y = start[1] - r->origin1;
-    z = start[2] - r->origin2;
-    for (point = local; point != local + 6; point += 3) {
-        cosine = r->coefficient2;
-        sine = r->coefficient1;
-        point[0] = x * cosine - z * sine;
-        z = z * cosine + x * sine;
-        cosine = r->scale;
-        sine = r->coefficient0;
-        point[2] = z * cosine - y * sine;
-        point[1] = y * cosine + z * sine;
-        if (point == local) {
-            x = end[0] - r->origin0;
-            y = end[1] - r->origin1;
-            z = end[2] - r->origin2;
-        }
-    }
-    origin[0] = local[0];
-    origin[1] = local[1];
-    origin[2] = local[2];
-    delta[0] = local[3] - local[0];
-    delta[1] = local[4] - local[1];
-    delta[2] = local[5] - local[2];
-    if (delta[1] != 0.0f) {
-        inverse = 1.0f / delta[1];
-        bottom = -local[1] * inverse;
-        top = (r->heightOffset - local[1]) * inverse;
-        if (top < bottom) {
-            temp = bottom;
-            bottom = top;
-            top = temp;
-        }
-        if (top < 0.0f || bottom > 1.0f) return 0;
-        if (bottom < 0.0f) bottom = 0.0f;
-        if (top > 1.0f) top = 1.0f;
-    } else {
-        if (origin[1] < 0.0f || local[1] > r->heightOffset) return 0;
-        bottom = 0.0f;
-        top = 1.0f;
-    }
-    a = delta[2] * delta[2] + delta[0] * delta[0];
-    if (a == 0.0f) return 0;
-    b = local[2] * delta[2] + delta[0] * local[0];
-    b += b;
-    c = local[2] * local[2] + local[0] * local[0] - r->radius * r->radius;
-    discriminant = b * b - c * (4.0f * a);
-    if (discriminant < 0.0f) return 0;
-    discriminant = sqrtf(discriminant);
-    inverse = 0.5f / a;
-    near = (-b + discriminant) * inverse;
-    far = (-b - discriminant) * inverse;
-    if (far < near) {
-        temp = near;
-        near = far;
-        far = temp;
-    }
-    if (far < 0.0f || near > 1.0f) return 0;
-    if (near < 0.0f) near = 0.0f;
-    if (far > 1.0f) far = 1.0f;
-    if (far < bottom || top < near) return 0;
-    temp = near < bottom ? bottom : near;
-    hit.x = delta[0] * temp + origin[0];
-    hit.y = delta[1] * temp + origin[1];
-    hit.z = delta[2] * temp + origin[2];
-    angle = -(r->angle0 * D_8009F674);
-    sine = func_150AD78C(angle);
-    cosine = func_150AD780(angle);
-    output[2] = hit.z * cosine - hit.y * sine;
-    output[1] = hit.y * cosine + hit.z * sine;
-    angle = -(r->parameter10 * D_8009F678);
-    sine = func_150AD78C(angle);
-    cosine = func_150AD780(angle);
-    output[0] = hit.x * cosine - output[2] * sine;
-    output[2] = output[2] * cosine + hit.x * sine;
-    output[0] += r->origin0;
-    output[1] += r->origin1;
-    output[2] += r->origin2;
-    return 1;
-}
-'''
+def cylinder_source(source):
+    first = source.index('extern f32 D_8009F674, D_8009F678;')
+    last = source.index('\n}', source.index('s32 func_150A3504(u8 *record', first)) + 2
+    return source[first:last]
 
 
 def retail(rom, pc, size):
@@ -125,15 +32,15 @@ class CylinderStudy(unittest.TestCase):
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
-        for pc, size in ((CALLER, 84), (0x150A0D14, 120), (0x150AD780, 0x130)):
+        for pc, size in ((ENTRY, 347 * 4), (CALLER, 84), (0x150A0D14, 120), (0x150AD780, 0x130)):
             start = elf_slot_offset(elf, pc, size)
             self.assertEqual(elf[start:start+size], retail(rom, pc, size))
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_CDE80.c').read_text()
         stub = 's32 func_150A3504(u8 *record, f32 *start, f32 *end, f32 *output) {\n    return 0;\n}'
-        self.assertEqual(source.count(stub), 1)
-        control, _ = compile_owner(ROOT, OUT, source, 'control')
-        source = source.replace(stub, CANDIDATE)
+        previous = source.replace(cylinder_source(source), stub)
+        self.assertEqual(previous.count(stub), 1)
+        control, _ = compile_owner(ROOT, OUT, previous, 'control')
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_150A3504'
         text, functions, relocs = parse_object(obj)
@@ -160,9 +67,7 @@ class CylinderStudy(unittest.TestCase):
             return [(i, w) for i, (w,) in enumerate(struct.iter_unpack('>I', code)) if w >> 26 == 3]
 
         self.assertEqual(len(calls(body)), 4)
-        for n, ((i, x), (j, y)) in enumerate(zip(calls(body), calls(target))):
-            self.assertEqual(x, y)
-            self.assertEqual(j - i, 0)
+        self.assertEqual(calls(body), calls(target))
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_segments(self):

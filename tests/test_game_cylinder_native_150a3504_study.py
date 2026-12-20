@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from .test_game_cylinder_150a3504_study import CANDIDATE, CONKER, OUT
+from .test_game_cylinder_150a3504_study import CONKER, OUT, cylinder_source
 
 FIXTURE_SHA256 = 'ce2edfdbe91bcb26d0d6b6091056c982649207ffaaed0cd77dc7fad78f03de4a'
 PRELUDE = """
@@ -71,7 +71,7 @@ class CylinderNativeStudy(unittest.TestCase):
         owner = (CONKER / 'src/game/generated_CDE80.c').read_text()
         candidate = owner[owner.index('typedef struct'):owner.index('} GeneratedCDE80Record;')+len('} GeneratedCDE80Record;')]
         candidate += owner[owner.index('s32 func_150A3504(u8 *,'):owner.index('s32 func_150A3504(u8 *record,')]
-        candidate += CANDIDATE
+        candidate += cylinder_source(owner)
         path = OUT / 'segments.bin'
         self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), FIXTURE_SHA256)
         fixture = path.relative_to(CONKER).as_posix()
