@@ -2,6 +2,7 @@
 from pathlib import Path
 import struct
 import sys
+import tempfile
 
 from unicorn import Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
 from unicorn.mips_const import *
@@ -56,6 +57,7 @@ class Runner:
         u.mem_write(0xbe9e4,word(case.get('step',1)))
         u.mem_write(0xe0a90,word(case.get('ticks',300)))
         u.mem_write(0x8fefc,struct.pack('>h',case.get('timer',0)))
+        u.mem_write(0x8fe24,word(0x12345678))
         u.mem_write(0x8fe44,bytes(range(16)))
         u.mem_write(0xe0c00,bytes(range(32,48)))
         for addr,key,default in [(0x8fda4,'init',5),(0x8fd80,'exit',0),(0x8fd70,'skip',0),
@@ -105,6 +107,12 @@ def cases():
     for ticks in (1349,1350):
         for button in (0,0x10,0x8000):
             yield {0:(0,0,button,0,0,0,0),'demo':1,'ticks':ticks}
+    # The demo branch tests equality with one, even for noncanonical bytes.
+    for flag in range(256):
+        for ticks in (1349,1350):
+            for button in (0,0x10,0x8000,0x1000):
+                yield {0:(0,0,button,0,0,0,0),'demo':flag,'ticks':ticks,
+                       'timer':150,'check_demo':True}
     for x in (-128,-51,-50,-49,0,49,50,51,127):
         for old in (-80,-50,-49,0,49,50,90):
             for timer in (0,48,49,50,126):
@@ -128,7 +136,6 @@ def cases():
 def compile_candidate(conker, source):
     """Compile the full owner privately, resolving the candidate's own switches."""
     import shutil
-    import tempfile
     import subprocess
     sys.path.insert(0, str(conker.parent))
     from tools.pad_generated_object import parse_object
@@ -192,7 +199,8 @@ if __name__=='__main__':
     moved=[j for (j,_),(k,_) in zip(expected,actual) if j!=k]
     assert set(moved)<={53,94}
     exact=sum(raw[j:j+4]==retail[j:j+4] for j in range(0,len(raw),4))
-    assert exact>=363
+    assert exact>=367
+    assert raw[530*4:]==retail[530*4:]
     assert raw[373*4:397*4]==retail[373*4:397*4]
     print('Direct word matches',exact,'of 563, displaced retail calls',moved)
     ref=Runner(rom,retail,rom[0x250420:0x250450])
@@ -203,6 +211,15 @@ if __name__=='__main__':
         actual=test.run(case)
         assert result==actual,(case,result[0],actual[0],[(n,j,x,y)for n in range(1,5)
             for j,(x,y) in enumerate(zip(result[n],actual[n])) if x!=y][:8])
+        if case.get('check_demo'):
+            demo=case['demo']==1
+            button=case[0][2]
+            skipped=demo and case['ticks']<1350 and button!=0
+            remaining=150 if demo else (120 if button & 0x9000 else 140)
+            assert actual[2][0x84]==int(skipped),case
+            assert actual[2][0x124:0x128]==word(0 if demo else 0x12345678),case
+            assert struct.unpack_from('>h',actual[2],0x1fc)[0]==remaining,case
+            assert (0x151df1bc in [pc for pc,args in actual[0]]) == (not demo),case
         if 'centered' in case:
             assert actual[2][0xdc]==case['mask'] & ~(1 << case['centered']),case
         if case.get('check_roster'):
@@ -230,6 +247,18 @@ if __name__=='__main__':
     assert Runner(rom,bytes(changed),table).run(case)!=ref.run(case)
     swapped=table[4:8]+table[:4]+table[8:]
     assert Runner(rom,raw,swapped).run(case)!=ref.run(case)
-    print(i,'title input cases passed, button and dispatch mutations detected')
+    # Recompile an overbroad demo predicate and check the noncanonical input.
+    with tempfile.TemporaryDirectory() as tmp:
+        mutant=Path(tmp)/source.name
+        predicate='D_800C35EA == 1'
+        original=source.read_text()
+        assert original.count(predicate)==1
+        mutant.write_text(original.replace(predicate,'D_800C35EA != 0'))
+        code,pool=compile_candidate(source.parents[2]/'conker',mutant)
+        wrong=Runner(rom,code,pool)
+        for flag in (0,1,2):
+            case={0:(0,0,0x8000,0,0,0,0),'demo':flag,'ticks':1349,'timer':150}
+            assert (wrong.run(case)==ref.run(case)) == (flag!=2),case
+    print(i,'title input cases passed, button, dispatch and demo mutations detected')
     print('Raw words:',len(raw)//4,'frame:',65536-int.from_bytes(raw[2:4],'big'),
           'retail slot:',563,'matching credit: 0')

@@ -207,8 +207,12 @@ shiftRoster:
             D_8008FE44[0] = 0;
             D_8008FE2C = 0;
             /* Keep the first roster slot active and clear all paired state. */
-            for (rosterIndex = 1; rosterIndex < 16; rosterIndex++) D_8008FE44[rosterIndex] = -1;
-            for (rosterIndex = 0; rosterIndex < 16; rosterIndex++) D_800E0C00[rosterIndex] = 0;
+            for (rosterIndex = 1; rosterIndex < 16; rosterIndex++) {
+                D_8008FE44[rosterIndex] = -1;
+            }
+            for (rosterIndex = 0; rosterIndex < 16; rosterIndex++) {
+                D_800E0C00[rosterIndex] = 0;
+            }
             D_8008FE34 = 0;
             D_8008FE38 = 0.0f;
             D_8008FE3C = 0.0f;
