@@ -95,6 +95,10 @@ def cases():
     for timer in (0,1,60,61,62,92,120,121,122,180,181,182,212,260):
         for button in (0,0x8000,0x1000,0x4000,3):
             yield {0:(0,0,button,0,0,0,0),'timer':timer}
+    for step in (0,1,2,3,5):
+        for timer in (-32768,-1,0,1,59,60,61,91,92,93,120,121,140,179,180,181,211,212,213,32767):
+            for button in (0,0x8000):
+                yield {0:(0,0,button,0,0,0,0),'timer':timer,'step':step}
     for ticks in (1349,1350):
         for button in (0,0x10,0x8000):
             yield {0:(0,0,button,0,0,0,0),'demo':1,'ticks':ticks}
@@ -166,7 +170,22 @@ if __name__=='__main__':
     assert word(ENTRY)==rom[0x2348b8:0x2348bc]
     source=Path(__file__).resolve().parents[1]/'experiments/game_title_input_151de8f0_candidate.c'
     raw,table=compile_candidate(Path(__file__).resolve().parents[2]/'conker',source)
-    ref=Runner(rom,rom[0x20bda0:0x20c66c],rom[0x250420:0x250450])
+    retail=rom[0x20bda0:0x20c66c]
+    assert len(raw)==len(retail)==563*4
+    assert raw[:4]==retail[:4]==word(0x27bdffc0)
+    assert table==rom[0x250420:0x250450]
+    def calls(code):
+        return [(j//4,code[j:j+4]) for j in range(0,len(code),4) if code[j]>>2==3]
+    expected=calls(retail)
+    actual=calls(raw)
+    assert [x for _,x in actual]==[x for _,x in expected]
+    assert len(actual)==21
+    moved=[j for (j,_),(k,_) in zip(expected,actual) if j!=k]
+    assert set(moved)<={53,94,375,382,392}
+    exact=sum(raw[j:j+4]==retail[j:j+4] for j in range(0,len(raw),4))
+    assert exact>=289
+    print('Direct word matches',exact,'of 563, displaced retail calls',moved)
+    ref=Runner(rom,retail,rom[0x250420:0x250450])
     test=Runner(rom,raw,table)
     seen=set()
     for i,case in enumerate(cases(),1):
