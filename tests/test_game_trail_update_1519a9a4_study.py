@@ -10,7 +10,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-trail-update-1519A9A4-study'
 ENTRY = 0x1519A9A4
 CALLER = 0x15147740
-BOUND = '6671fd14d0148bfac2c5258af2b7532d6aed1aeb3b5d0e74478f6c0a98253165'
+BOUND = '1a267c40f6179de384831d12b9f8af0ce79ad80c9e5389acd3469f37f7628de7'
 FIXTURE_SHA256 = '264bb09ee9f7f4dd7d93824bf5701994e77f0cd56f4c7cd1cbe797dfe478b05b'
 CANDIDATE = r'''
 typedef struct {
@@ -74,14 +74,13 @@ s32 func_1519A9A4(u8 *owner) {
     TrailProfile1519A9A4 *profile = *(TrailProfile1519A9A4 **)(owner + 0x98);
     RingPoint15199A10 *points = *(RingPoint15199A10 **)(owner + 0x94);
     f32 limit = profile->limit;
-    f32 upper;
-    RingPoint15199A10 *point, *first, *second;
+    RingPoint15199A10 *point;
 
     if ((profile->flags & 4) && *(s8 *)(owner + 44) >= 2) {
         u8 *origin;
         KinematicVector *end, hit;
+        f32 x, y, z, dx, dy, distance, dz;
         s32 index;
-        f32 x, y, z, dx, dy, dz, distance;
         origin = profile->source;
         if (*(u16 *)(owner + 30) & 2) {
             end = (KinematicVector *)(owner + 16);
@@ -102,8 +101,8 @@ s32 func_1519A9A4(u8 *owner) {
         }
     }
     if (*(s8 *)(owner + 44) >= 2) {
-        KinematicVector *previous, delta;
         s32 index = *(s8 *)(owner + 46);
+        KinematicVector delta, *previous;
         f32 fraction;
         profile->length = 0.0f;
         if (*(u16 *)(owner + 30) & 2) {
@@ -121,7 +120,7 @@ s32 func_1519A9A4(u8 *owner) {
             point->length = func_15143E64(&delta);
             profile->length += point->length;
             if (profile->length > limit) {
-                if (0.0f != point->length) {
+                if (0 != point->length) {
                     fraction = (profile->length - limit) / point->length;
                     point->position.x -= delta.x * fraction;
                     point->position.y -= delta.y * fraction;
@@ -142,7 +141,7 @@ s32 func_1519A9A4(u8 *owner) {
         s32 index;
         threshold = profile->length * profile->fadeStart;
         range = profile->length - threshold;
-        inverse = 1.0f / range;
+        inverse = 1 / range;
         distance = 0.0f;
         index = *(s8 *)(owner + 46);
         do {
@@ -159,7 +158,7 @@ s32 func_1519A9A4(u8 *owner) {
     if (*(s8 *)(owner + 44) >= 2) {
         s32 index;
         f32 distance;
-        upper = D_800A8AE8;
+        f32 upper = D_800A8AE8;
         profile->textureU += profile->scroll * D_800BE9A4;
         profile->textureU = func_15144528(profile->textureU, upper, -16384.0f);
         distance = 0.0f;
@@ -176,15 +175,19 @@ s32 func_1519A9A4(u8 *owner) {
         profile->pending += (profile->rate + func_150ADA68() * profile->rateRange)
                 * points[*(s8 *)(owner + 45)].width * D_800BE9A4;
         if (profile->pending > 1.0f) {
+            RingPoint15199A10 *first, *second;
+            s32 tail, next;
+            f32 widthScale;
             TrailRequest1519A9A4 request;
             TrailMotion1519A9A4 motion;
-            KinematicVector position, direction;
+            RingPoint15199A10 *previous;
             f32 width = 0.0f;
             f32 distance = 0.0f;
-            f32 target, fraction;
-            s32 tail, next, index, found;
-            f32 widthScale = D_800A8AEC;
-            RingPoint15199A10 *previous;
+            f32 fraction;
+            KinematicVector position;
+            f32 target;
+            KinematicVector direction;
+            s32 index, found;
             tail = *(s8 *)(owner + 45);
             next = tail + 1;
             if (next == owner[37]) next = 0;
@@ -228,19 +231,20 @@ s32 func_1519A9A4(u8 *owner) {
             request.color[2] = 255;
             request.color[3] = 255;
             request.axis.x = 1.0f;
-            request.axis.y = 0.0f;
+            request.axis.y = 0;
             request.axis.z = 1.0f;
             request.field40 = 0x40CC05E1;
             request.field45 = 255;
             request.field46 = 0;
             request.field47 = 7;
             request.field48 = 0;
-            while (profile->pending > 1.0f) {
+            widthScale = D_800A8AEC;
+            do {
                 f32 w, h, speed;
-                KinematicVector offset;
                 void *child;
                 s32 flags;
                 s32 yaw, pitch;
+                KinematicVector offset;
                 u32 kind;
                 first = &points[tail];
                 second = &points[next];
@@ -274,7 +278,7 @@ s32 func_1519A9A4(u8 *owner) {
                         flags, 0, 0, sizeof(motion), owner[12], owner[1]);
                 if (child) memcpy((u8 *)child + 272, &motion, sizeof(motion));
                 profile->pending -= 1.0f;
-            }
+            } while (profile->pending > 1.0f);
         }
     }
     if (profile->callback != -1) D_8008F8A8[profile->callback](owner);
@@ -384,7 +388,7 @@ class TrailUpdateStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 709 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 179)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 313)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfdf0'))
 
@@ -393,7 +397,42 @@ class TrailUpdateStudy(unittest.TestCase):
 
         self.assertEqual(calls(body), calls(target))
         self.assertEqual(body[644*4:645*4], target[644*4:645*4])
-        self.assertEqual(len(calls(body)), 19)
+        retail_sites = [i for i, (word,) in enumerate(struct.iter_unpack('>I', target)) if word >> 26 == 3]
+        self.assertEqual(len(retail_sites), 19)
+        for i, site in enumerate(retail_sites):
+            pos = site + int(5 <= i < 16)
+            self.assertEqual(body[pos*4:pos*4+4], target[site*4:site*4+4])
+
+        # Both clipping exits must run the same two operations, including
+        # the taken-only delay slot of bc1fl. The other exit falls through.
+        trial = struct.unpack('>709I', body)
+        original = struct.unpack('>709I', target)
+        self.assertEqual(trial[127:133], original[127:133])
+        self.assertEqual(trial[135:137], original[135:137])
+        self.assertEqual(trial[138:145], original[138:145])
+        self.assertEqual(trial[146:171], original[146:171])
+        self.assertEqual(trial[172:180], original[172:180])
+        self.assertEqual(trial[182:190], original[182:190])
+        for site, shift in ((133, 16), (134, 16), (145, 11)):
+            self.assertEqual(trial[site], original[site] ^ ((16 ^ 12) << shift))
+        # bnel compares the same registers in reverse order.
+        self.assertEqual(trial[171], original[171] ^ ((13 ^ 2) * ((1 << 21) + (1 << 16))))
+        for start in (137, 180):
+            self.assertEqual((trial[start], trial[181]), (original[181], original[start]))
+
+        # Unsigned alpha conversion through FCSR restore. Both streams use
+        # identical relative branches. Only the input and scratch FPRs differ.
+        for site in range(219, 250):
+            word, = struct.unpack_from('>I', target, site * 4)
+            if site in (222, 230):
+                word ^= (8 ^ 4) << 11
+            if site in (222, 230, 233):
+                word ^= (4 ^ 6) << 6
+            if site in (228, 233, 239, 245):
+                word ^= (4 ^ 6) << 11
+            if site == 230:
+                word ^= (4 ^ 6) << 16
+            self.assertEqual(struct.unpack_from('>I', body, (site + 2) * 4)[0], word, site)
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_dispatch(self):
