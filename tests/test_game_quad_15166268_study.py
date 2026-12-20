@@ -27,7 +27,7 @@ f32 func_15048A40(u8);
 f32 func_150489B0(u8);
 
 /* Emit a double-buffered quad in the horizontal, directed or rotated plane. */
-Gfx *func_15166268(Gfx *dl, Quad193430 *q, s32 unused) {
+Gfx *func_15166268(Gfx *dl, Quad193430 *q, s16 unused) {
     s32 life, x, y, z, r, alpha, half, fade, dx, dz, i;
     Point193430 p[4];
     f32 sx;
@@ -124,8 +124,15 @@ class QuadLayout(unittest.TestCase):
     def test_owner(self):
         from tools.experiments.game_remaining_donor_candidates import compile_owner
         from tools.pad_generated_object import parse_object
-        from tools.experiments.game_actor_state_tick_integration import same_functions
+        from tools.experiments.game_actor_state_tick_integration import same_functions, elf_slot_offset
 
+        # The type-4 descriptor and the caller slice must also be live in the build.
+        elf = (ROOT / 'conker/build/conker.us.elf').read_bytes()
+        rom = (ROOT / 'conker/conker.us.bin').read_bytes()
+        for pc, expected in ((0x151677A8, retail(0x151677A8, 0x138)),
+                             (0x8008B578, rom[0x230038:0x23006C])):
+            offset = elf_slot_offset(elf, pc, len(expected))
+            self.assertEqual(elf[offset:offset + len(expected)], expected)
         OUT.mkdir(parents=True, exist_ok=True)
         source = SOURCE.read_text()
         stub = 's32 func_15166268() {\n    return 0;\n}'
@@ -224,3 +231,81 @@ class QuadLayout(unittest.TestCase):
         for i, pair in enumerate(zip(reference, simulate(trial), strict=True)):
             self.assertEqual(*pair, msg=f'quad case {i}')
         self.assertEqual(i + 1, 69632)
+
+    def test_z_dispatch(self):
+        """Run the original type-4 list walk with controlled live-in registers."""
+        try:
+            import unicorn as uc
+            from unicorn import mips_const as reg
+        except ImportError:
+            self.skipTest('Run with Unicorn after the owner test')
+        begin, end = 0x151677A8, 0x151678E0
+        descriptor = 0x8008B4A8 + 4 * 0x34
+        trial = (OUT / 'bound.bin').read_bytes()
+        self.assertEqual(hashlib.sha256(trial).hexdigest(), BOUND_HASH)
+        rom = (ROOT / 'conker/conker.us.bin').read_bytes()
+
+        def data(addr, length):
+            pos = 0x2275E0 + addr - 0x80082B20
+            return rom[pos:pos + length]
+
+        row = data(descriptor, 0x34)
+        self.assertEqual(struct.unpack_from('>I', row, 8)[0], ENTRY)
+        self.assertEqual(row[0x30], 1)
+        dl, head = 0x80100000, 0x80101000
+
+        def simulate(body):
+            cpu = uc.Uc(uc.UC_ARCH_MIPS, uc.UC_MODE_BIG_ENDIAN | uc.UC_MODE_MIPS32)
+            cpu.mem_map(0, 0x200000)
+            cpu.mem_map(0x15000000, 0x200000)
+            cpu.mem_write(ENTRY, body)
+            cpu.mem_write(begin, retail(begin, end - begin))
+            cpu.mem_write(descriptor & 0x1FFFFFFF, row)
+            cpu.mem_write(0x150489B0, retail(0x150489B0, 0xC0))
+            cpu.mem_write(0x9A220, data(0x8009A220, 260))
+
+            def capture(machine, pc, size, user):
+                calls.append(tuple(machine.reg_read(r) for r in
+                                   (reg.UC_MIPS_REG_A0, reg.UC_MIPS_REG_A1, reg.UC_MIPS_REG_A2)))
+
+            cpu.hook_add(uc.UC_HOOK_CODE, capture, begin=ENTRY, end=ENTRY)
+            for bank in (0, 1):
+                for param in (0, 0x7FFF, 0x8000, 0xFFFF):
+                    for budget in (4, 5, 9, 10, 15):
+                        calls = []
+                        cpu.mem_write(0xBE9C0, bytes([bank]))
+                        cpu.mem_write(0xBE9C8 + 4 * bank, struct.pack('>I', dl))
+                        cpu.mem_write(0xBEBA4, struct.pack('>I', budget))
+                        cpu.mem_write(0x100000, b'X' * 128)
+                        cpu.mem_write(0x102000, struct.pack('>II', head, 0))
+                        cpu.mem_write(0x103000, b'\0')
+                        expected = []
+                        cursor = dl
+                        for j, plane in enumerate((0, 1, 2, 2)):
+                            addr = head + j * 0xA8
+                            buf = bytearray(0xA8)
+                            struct.pack_into('>I', buf, 8, addr + 0xA8 if j < 3 else 0)
+                            buf[144:150] = bytes([63, 192, 0 if j == 1 else 8, 20, 0, plane])
+                            struct.pack_into('>5hBB', buf, 150, 12, -15, 23, 31, 17, 32, 96)
+                            cpu.mem_write(addr & 0x1FFFFFFF, bytes(buf))
+                            expected.append((cursor, addr, param if param < 0x8000 else param | 0xFFFF0000))
+                            if j != 1 and cursor + 40 <= dl + budget * 8:
+                                cursor += 40
+                        for r, value in ((reg.UC_MIPS_REG_S1, 0x80102000),
+                                         (reg.UC_MIPS_REG_S3, dl), (reg.UC_MIPS_REG_S4, descriptor),
+                                         (reg.UC_MIPS_REG_S5, 0x80103000), (reg.UC_MIPS_REG_S6, param),
+                                         (reg.UC_MIPS_REG_S7, 0x80102000), (reg.UC_MIPS_REG_S8, 0),
+                                         (reg.UC_MIPS_REG_SP, 0x180000)):
+                            cpu.reg_write(r, value)
+                        cpu.emu_start(begin, end, count=4000)
+                        self.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_PC), end)
+                        self.assertEqual(calls, expected)
+                        self.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_S3), cursor)
+                        self.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_S8), int(budget < 15))
+                        self.assertEqual(cpu.mem_read(0x103000, 1), b'\0')
+                        self.assertEqual(cpu.mem_read(0x102004, 4), bytes(4))
+                        yield bytes(cpu.mem_read(0x100000, 128)), bytes(cpu.mem_read(0x101000, 4 * 0xA8))
+
+        reference = list(simulate(retail(ENTRY, 1616)))
+        self.assertEqual(len(reference), 40)
+        self.assertEqual(list(simulate(trial)), reference)
