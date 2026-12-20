@@ -62,6 +62,9 @@ int main(void) {
 def check(source, conker):
     text = source.read_text()
     body = '#include <ultra64.h>\ns32 func_150ADA20(void);\nf32 func_150ADA68(void);\n'
+    body += 'typedef struct { f32 x, y, z; } OrientedEffectPosition;\n'
+    if 'extern f32 D_800A0CF0;' in text:
+        text = text[:text.index('extern f32 D_800A0CF0;')] + text[text.index('/* Interpolate the emitter path'):]
     body += text[text.index('typedef struct {\n    f32 amplitudeX;'):text.index('} EffectPayloadDBD70;')+len('} EffectPayloadDBD70;')]
     body += '\n'+text[text.index('typedef struct {\n    f32 x, y, z, velocityY, width;'):text.index('\n}',text.index('s32 func_150DCEA0('))+2]
     with tempfile.TemporaryDirectory() as tmp:
