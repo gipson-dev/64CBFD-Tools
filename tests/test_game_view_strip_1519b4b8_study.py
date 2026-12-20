@@ -4,6 +4,8 @@ from pathlib import Path
 import struct
 import unittest
 
+from tools.tests.strip_mips import execute
+
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-view-strip-1519B4B8-study'
@@ -245,6 +247,21 @@ class ViewStripStudy(unittest.TestCase):
                              [100, 114, 121, 140, 147, 151, 164, seam])
         (OUT / 'bound.bin').write_bytes(body)
 
+    def test_paths(self):
+        target = retail((CONKER / 'conker.us.bin').read_bytes(), ENTRY, 601 * 4)
+        body = (OUT / 'bound.bin').read_bytes()
+        self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
+        self.assertEqual(compare_paths(target, body), [125, 16])
+        # Each case changes one gate, helper, floating operation, delay slot or restore.
+        for index, mask in ((24, 4), (85, 1), (91, 1), (100, 1), (114, 1), (121, 1),
+                            (191, 1), (267, 14), (272, 1), (404, 14), (409, 1), (521, 14),
+                            (526, 1), (581, 1), (582, 4), (588, 8)):
+            changed = bytearray(body)
+            word, = struct.unpack_from('>I', body, index * 4)
+            struct.pack_into('>I', changed, index * 4, word ^ mask)
+            with self.subTest(index=index), self.assertRaises(AssertionError):
+                compare_paths(target, changed)
+
     def test_z_dispatch(self):
         try:
             import unicorn as uc
@@ -377,3 +394,127 @@ class ViewStripStudy(unittest.TestCase):
 
         for i, (original, candidate) in enumerate(zip(simulate(retail(rom, ENTRY, 2404)), simulate(trial))):
             self.assertEqual(original, candidate, i)
+
+
+# Compare setup and one arbitrary iteration with separate input and output buffers.
+# Map the two stack layouts at the helper boundaries and at the loop header.
+# Timing, floating exceptions and unused stack padding are outside this model.
+SAVED = (16, 17, 18, 19, 31, *range(52, 64, 2))
+ARITY = {100: 8, 114: 5, 121: 1, 140: 11, 147: 3, 151: 3, 164: 4, 530: 3, 526: 3}
+
+
+def trace(code, retail, decisions, loop=False, visited=None):
+    start, back = (369, 585) if retail else (366, 581)
+    cursor, sync = (200, 227) if retail else (196, 219)
+    roles = (4, 7, 8, 9, 16, 17, 18, 19)
+    slots = (*range(48, 96, 8), *range(100, 120, 4), *range(284, 308, 4), cursor,
+             *((204, 208, 220) if retail else (200, 204, 212)))
+    r = {0: 0, 29: ('sp',) if loop else ('offset', ('sp',), 312)}
+    stack = {}
+    events, reads = [], []
+
+    def invariant():
+        assert r[29] == ('sp',)
+        return tuple(r[i] for i in roles), tuple(stack[k] for k in slots)
+
+    if loop:
+        r.update({reg: ('role', i) for i, reg in enumerate(roles)})
+        stack.update({off: ('entry', i) for i, off in enumerate(slots)})
+    else:
+        r.update({reg: ('incoming', reg) for reg in (*SAVED, 4, 5, 6)})
+    pc = start if loop else 0
+    choices = iter(decisions)
+
+    def check_stack(off, width, op, reg):
+        assert width == (8 if 48 <= off < 96 else 1 if off == sync else 4)
+        assert 16 <= off <= 320 and off % width == 0
+        assert off in (sync, cursor) or off + width <= sync or off > sync
+
+    def step(i):
+        if visited is not None:
+            visited.add(i)
+        execute(code[i], r, stack, events, reads, check_stack)
+
+    while True:
+        if pc == start and not loop:
+            events.append(('enter', invariant()))
+            break
+        if visited is not None:
+            visited.add(pc)
+        w = code[pc]
+        op, s, t = w >> 26, w >> 21 & 31, w >> 16 & 31
+        if op == 3:
+            step(pc+1)
+            count = ARITY[pc]
+            args = tuple(r[4+j] if j < 4 else stack[4*j] for j in range(count))
+            if pc == 114:
+                assert args[3] == ('offset', ('sp',), cursor)
+                args = (*args[:3], 'cursor', args[4])
+            if pc in (140, 151, 164):
+                j = 9 if pc == 140 else count - 1
+                assert args[j] == ('offset', ('sp',), sync)
+                args = (*args[:j], ('sync', stack[sync]), *args[j+1:])
+                stack[sync] = ('sync-result', pc)
+            events.append(('call', w, args))
+            for reg in (*range(1, 16), 24, 25, 31, *range(32, 52), 'lo', 'cc'):
+                r.pop(reg, None)
+            r[2] = ('return', pc)
+            if pc == 114:
+                stack[cursor] = ('allocated',)
+            pc += 2
+        elif w == 0x03e00008:
+            step(pc+1)
+            events.append(('return', r[2], r[29], tuple(r[i] for i in SAVED)))
+            break
+        elif op in (1, 4, 5, 17, 20, 21) and (op != 17 or s == 8):
+            if op == 4 and s == t == 0:
+                take = True
+            else:
+                pred = r['cc'] if op == 17 else (r[s], None if op == 1 else r[t])
+                # Equality with zero is symmetric. Keep ordered comparisons intact.
+                if op == 17 and pred[1] == 50 and pred[3] == 0:
+                    pred = (pred[0], pred[1], 0, pred[2])
+                events.append(('branch', op, t if op in (1,17) else None, pred))
+                take = next(choices)
+            # The taken likely branch replays the first loop load in its delay slot.
+            if pc == back and take:
+                if visited is not None:
+                    visited.add(back + 1)
+                assert code[back + 1] == code[start] and pc + 1 + (w & 65535) - 65536 == start + 1
+                events.append(('repeat', invariant()))
+                break
+            if take or not (op in (20,21) or op == 1 and t == 3):
+                step(pc+1)
+            pc = pc + 1 + (w & 65535) if take else pc + 2
+        else:
+            step(pc)
+            pc += 1
+    return events, sorted(reads, key=repr)
+
+
+def compare_paths(target, body):
+    if not __debug__:
+        raise RuntimeError('Path checks require enabled assertions')
+    ref, raw = (tuple(w for w, in struct.iter_unpack('>I', code)) for code in (target, body))
+    visited = set(), set()
+    counts = []
+    for loop in (False, True):
+        paths = set()
+        pending = [()]
+        while pending:
+            bits = pending.pop()
+            try:
+                left = trace(ref, True, bits, loop, visited[0])
+            except StopIteration:
+                assert len(bits) < 16
+                pending.extend([bits + (False,), bits + (True,)])
+                continue
+            right = trace(raw, False, bits, loop, visited[1])
+            assert left == right, (loop, bits)
+            paths.add(bits[:sum(event[0] == 'branch' for event in left[0])])
+        counts.append(len(paths))
+    # Branch-likely gates replay these two loads in their delay slots.
+    for code, seen in zip((ref, raw), visited):
+        assert set(range(len(code))) - seen == {24, 191}
+        assert code[24] == code[21] and code[191] == code[170]
+    return counts

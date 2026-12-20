@@ -1,4 +1,4 @@
-"""Symbolic instruction semantics for the two attachment strip regressions."""
+"""Symbolic instruction semantics for attachment strip regressions."""
 
 
 def add(x, y):
@@ -62,9 +62,9 @@ def execute(w, r, stack, events, reads, check_stack):
             r[32+d] = r[t]
         elif s == 16 and f == 6:
             r[32+h] = r[32+d]
-        elif s == 16 and f in (0, 1, 2, 3, 50):
-            r['cc' if f == 50 else 32+h] = ('float', f, r[32+d], r[32+t])
-        elif s == 16 and f in (4, 13):
+        elif s == 16 and f in (0, 1, 2, 3, 50, 60):
+            r['cc' if f in (50, 60) else 32+h] = ('float', f, r[32+d], r[32+t])
+        elif s == 16 and f in (4, 5, 13):
             r[32+h] = ('float', f, r[32+d])
         else:
             raise ValueError(w)
