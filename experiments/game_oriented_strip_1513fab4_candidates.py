@@ -1,4 +1,4 @@
-"""Unmatched oriented-strip C study. No normalization or installation command."""
+"""Raw oriented-strip C and predecessor for independent compiler checks."""
 from pathlib import Path
 from tools.experiments.game_remaining_donor_candidates import compile_owner
 ROOT=Path(__file__).resolve().parents[2]

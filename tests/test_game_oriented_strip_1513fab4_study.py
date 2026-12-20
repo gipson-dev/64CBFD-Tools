@@ -1,4 +1,4 @@
-"""Semantic study only: the 336-word/frame152 source is not a retail match."""
+"""Test the raw strip independently of its guarded retail build."""
 from dataclasses import replace
 import hashlib,json,re,struct,subprocess,unittest
 from pathlib import Path
@@ -43,9 +43,9 @@ class OrientedStripStudyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root=c.ROOT;cls.out=cls.root/c.BUILD;cls.out.mkdir(parents=True,exist_ok=True);cls.receipts={}
-        names=[c.SOURCE,'conker/include/functions.h','conker/include/variables.h','conker/include/structs.h','conker/Makefile','conker/retail_word_patches.us.csv','conker/build/src/game_169510.c.o','conker/build/conker.us.elf','conker/build/conker.us.bin','conker/conker.us.bin','conker/progress.csv','graphify-out/graph.json']
+        names=[c.SOURCE,'conker/src/game/generated_1E58B0.c','conker/build/src/game/generated_1E58B0.c.o','conker/include/functions.h','conker/include/variables.h','conker/include/structs.h','conker/Makefile','conker/retail_word_patches.us.csv','conker/build/src/game_169510.c.o','conker/build/conker.us.elf','conker/build/conker.us.bin','conker/conker.us.bin','conker/progress.csv','graphify-out/graph.json']
         cls.protected={n:sha(cls.root/n)for n in names}
-        cls.before,cls.proposed,installed=c.source_states((cls.root/c.SOURCE).read_text(encoding='utf-8'));assert not installed,'This suite does not authorize adoption'
+        cls.before,cls.proposed,installed=c.source_states((cls.root/c.SOURCE).read_text(encoding='utf-8'));cls.installed=installed
         cls.old,cls.old_diag=c.compile_owner(cls.root,cls.out,cls.before,'study-predecessor')
         cls.new,cls.new_diag=c.compile_owner(cls.root,cls.out,cls.proposed,'study-candidate')
         cls.text,cls.functions,cls.relocations=parse_object(cls.new);f=cls.functions[c.FUNCTION];cls.raw=cls.text[f['value']:f['value']+f['size']];cls.refs={p-f['value']:v for p,v in cls.relocations.items()if f['value']<=p<f['value']+f['size']}
@@ -53,7 +53,7 @@ class OrientedStripStudyTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         assert cls.protected=={n:sha(cls.root/n)for n in cls.protected},'Research changed protected production inputs'
-        cls.receipts.update(source_installed=False,matching_credit=0,adoption_ready=False,production_unchanged=True,protected_input_sha256=cls.protected,original_caller_execution_qualified='caller_execution' in cls.receipts,stack_output_aliases_qualified=False,normalization_qualified=False)
+        cls.receipts.update(source_installed=cls.installed,matching_credit=0,adoption_ready=False,production_unchanged=True,protected_input_sha256=cls.protected,original_caller_execution_qualified='caller_execution' in cls.receipts,stack_output_aliases_qualified=False,normalization_qualified='linked' in cls.receipts)
         (cls.out/'study-detail.json').write_text(json.dumps(cls.receipts,indent=2)+'\n',encoding='utf-8')
     def test_01_complete_owner_and_explicit_nonmatch_boundary(self):
         self.assertEqual(same_functions(self.old,self.new,(c.FUNCTION,)),58);self.assertEqual(alloc_pools(self.old),alloc_pools(self.new))
@@ -84,7 +84,31 @@ class OrientedStripStudyTests(unittest.TestCase):
         self.assertEqual(list(branches(self.words)), list(branches(self.truth)))
         expected={48:[('R_MIPS_26','func_151D5D60')],104:[('R_MIPS_26','memcpy')],128:[('R_MIPS_26','memcpy')],152:[('R_MIPS_26','func_15144B34')],444:[('R_MIPS_26','func_150AD8B0')]}
         self.assertEqual(self.refs,expected);self.assertEqual(c.source_states(self.proposed),(self.before,self.proposed,True))
-        self.receipts['owner']=dict(raw_words=336,raw_frame=152,retail_words=336,retail_frame=152,bound_word_differences_plus_extent=sum(a!=b for a,b in zip(self.words,self.truth)),raw_neighbors=58,pools_fixed=True,warnings_before=sum(before.values()),warnings_after=sum(after.values()),new_warnings=0,bindings=5,raw_sha256=c.RAW_SHA256,padding_not_qualified=True)
+        self.receipts['owner']=dict(raw_words=336,raw_frame=152,retail_words=336,retail_frame=152,bound_word_differences_plus_extent=sum(a!=b for a,b in zip(self.words,self.truth)),raw_neighbors=58,pools_fixed=True,warnings_before=sum(before.values()),warnings_after=sum(after.values()),new_warnings=0,bindings=5,raw_sha256=c.RAW_SHA256,padding_not_qualified=not self.installed)
+
+    def test_guarded_strip(self):
+        if not self.installed:
+            self.skipTest("Source is still private")
+        self.check_linked_strip(self.root / "conker", self.elf)
+
+    def check_linked_strip(self, conker, elf):
+        import csv
+        with (conker / "retail_word_patches.us.csv").open(newline="") as stream:
+            rows = [row for row in csv.reader(stream) if row[1:2] == [c.FUNCTION]]
+        changes = [(4*i, x, y) for i, (x, y) in enumerate(zip(self.words, self.truth)) if x != y]
+        self.assertEqual(len(changes), 220)
+        self.assertEqual([tuple(int(v, 16) for v in row[2:5]) for row in rows], changes)
+        for row in rows:
+            self.assertEqual(row[0], "game_169510")
+            self.assertEqual(row[5:7], ["-", "-"])
+            self.assertNotIn(int(row[2], 16), self.refs)
+        start = elf_slot_offset(elf, c.ENTRY, 4*c.WORDS)
+        self.assertEqual(elf[start:start+4*c.WORDS], self.rom[c.ROM:c.ROM+4*c.WORDS])
+        wrapper = (conker / "src/game/generated_1E58B0.c").read_text()
+        self.assertIn("Vtx *func_151B863C(struct210 *actor, s16 view)", wrapper)
+        self.assertIn("return func_1513FA70(actor, view);", wrapper)
+        self.receipts["linked"] = dict(direct_words=116, guarded_words=220, retail_words=336)
+
     def test_02_independent_public_model_original_helpers_and_saved_roles(self):
         seen=set();count=raw_count=0
         mutations = set()
@@ -181,7 +205,7 @@ class OrientedStripStudyTests(unittest.TestCase):
             p=elf_slot_offset(self.elf,entry,n*4);self.assertEqual(self.elf[p:p+n*4],self.rom[off:off+n*4])
         for slot,entry in((25,0x151B863C),(27,0x1513FA2C),(28,0x1513FA70),(29,0x151BE4B8)):self.assertEqual(struct.unpack_from('>I',self.rom,0x22E8DC+slot*4)[0],entry)
         self.assertEqual(struct.unpack_from('>I',self.rom,0x22E978)[0],0xE7000000)
-        self.receipts['caller_inventory']=dict(direct_callers=3,entry_or_interior_pointers=0,caller_words_literal_exact=85,renderer_slots=[25,27,28,29],pointer_return_declaration_repairs_still_private=True,normalization_padding_full_image_and_adoption_gates_remaining=True)
+        self.receipts['caller_inventory']=dict(direct_callers=3,entry_or_interior_pointers=0,caller_words_literal_exact=85,renderer_slots=[25,27,28,29],pointer_return_declaration_repairs_still_private=not self.installed)
 
     def test_05_original_direct_callers(self):
         # The conditional caller can dispatch cleanup instead of drawing.
