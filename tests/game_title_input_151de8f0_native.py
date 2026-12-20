@@ -2,6 +2,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 HARNESS = r"""
 _Static_assert(__builtin_offsetof(TitleInputView, fade) == 8, "fade offset");
@@ -133,7 +134,10 @@ void _start(void){int r=check(); __asm__ volatile("int $0x80"::"a"(1),"b"(r));}
 
 
 def check(source,conker):
-    body=source.read_text()
+    owner=source.read_text()
+    start=owner.index('/* Title input callback for mode 3')
+    end=owner.index('#undef TITLE_ACTIONS',start)+len('#undef TITLE_ACTIONS')
+    body='#include <ultra64.h>\nvoid func_1500764C(void);\n'+owner[start:end]+'\n'
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         (p/'probe.c').write_text(body+HARNESS)
@@ -146,5 +150,6 @@ def check(source,conker):
 
 if __name__=='__main__':
     tools=Path(__file__).resolve().parents[1]
-    check(tools/'experiments/game_title_input_151de8f0_candidate.c',tools.parent/'conker')
+    conker=tools.parent/'conker'
+    check(Path(sys.argv[1]) if len(sys.argv)>1 else conker/'src/game/generated_20AE20.c',conker)
     print('Multi-frame title input and 196608 timer cases passed at -O0 and -O2')

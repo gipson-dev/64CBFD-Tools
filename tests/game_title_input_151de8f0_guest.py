@@ -178,12 +178,7 @@ def compile_candidate(conker, source):
     import subprocess
     sys.path.insert(0, str(conker.parent))
     from tools.pad_generated_object import parse_object
-    owner=(conker/'src/game/generated_20AE20.c').read_text()
-    start=owner.index('s32 func_151DE8F0() {')
-    end=owner.index('\n}',start)+2
-    candidate=source.read_text()
-    owner=owner[:start]+candidate+owner[end:]
-    owner=owner.replace('void func_151DD970(void) {','void func_1500764C(void);\nvoid func_151DD970(void) {')
+    owner=source.read_text()
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         (p/'owner.c').write_text(owner)
@@ -223,7 +218,9 @@ def compile_candidate(conker, source):
 if __name__=='__main__':
     rom=(Path(__file__).resolve().parents[2]/'conker/conker.us.bin').read_bytes()
     assert word(ENTRY)==rom[0x2348b8:0x2348bc]
-    source=Path(__file__).resolve().parents[1]/'experiments/game_title_input_151de8f0_candidate.c'
+    from game_title_input_151de8f0_schedule import schedule
+    conker=Path(__file__).resolve().parents[2]/'conker'
+    source=Path(sys.argv[1]) if len(sys.argv)>1 else conker/'src/game/generated_20AE20.c'
     raw,table=compile_candidate(Path(__file__).resolve().parents[2]/'conker',source)
     retail=rom[0x20bda0:0x20c66c]
     assert len(raw)==len(retail)==563*4
@@ -239,6 +236,8 @@ if __name__=='__main__':
     assert set(moved)<={53,94}
     exact=sum(raw[j:j+4]==retail[j:j+4] for j in range(0,len(raw),4))
     assert exact>=396
+    scheduled,_=schedule(raw)
+    assert scheduled==retail
     assert raw[124*4:300*4]==retail[124*4:300*4]
     assert raw[530*4:]==retail[530*4:]
     assert raw[373*4:397*4]==retail[373*4:397*4]
@@ -293,11 +292,11 @@ if __name__=='__main__':
     # Recompile an overbroad demo predicate and check the noncanonical input.
     with tempfile.TemporaryDirectory() as tmp:
         mutant=Path(tmp)/source.name
-        predicate='D_800C35EA != 1'
+        predicate='if (D_800C35EA != 1) goto timer;'
         original=source.read_text()
         assert original.count(predicate)==1
-        mutant.write_text(original.replace(predicate,'D_800C35EA == 0'))
-        code,pool=compile_candidate(source.parents[2]/'conker',mutant)
+        mutant.write_text(original.replace(predicate,'if (D_800C35EA == 0) goto timer;'))
+        code,pool=compile_candidate(conker,mutant)
         wrong=Runner(rom,code,pool)
         for flag in (0,1,2):
             case={0:(0,0,0x8000,0,0,0,0),'demo':flag,'ticks':1349,'timer':150}
@@ -307,7 +306,7 @@ if __name__=='__main__':
         assert original.count(gate)==1
         extra='(void)*(volatile s8 *)&D_800BE918[i].stick_x;'
         mutant.write_text(original.replace(gate,gate+'\n            '+extra))
-        code,pool=compile_candidate(source.parents[2]/'conker',mutant)
+        code,pool=compile_candidate(conker,mutant)
         locked={'lock':1,0:(80,-80,0xffff,-51,51,50,50)}
         assert Runner(rom,code,pool).run(locked)==ref.run(locked)
         try:
@@ -319,4 +318,4 @@ if __name__=='__main__':
             raise AssertionError('locked stick read escaped trace checks')
     print(i,'title input cases passed, button, dispatch, demo and read mutations detected')
     print('Raw words:',len(raw)//4,'frame:',65536-int.from_bytes(raw[2:4],'big'),
-          'retail slot:',563,'matching credit: 0')
+          'retail slot:',563,'independent schedule matches retail')
