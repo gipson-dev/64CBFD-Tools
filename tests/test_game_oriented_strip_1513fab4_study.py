@@ -53,7 +53,7 @@ class OrientedStripStudyTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         assert cls.protected=={n:sha(cls.root/n)for n in cls.protected},'Research changed protected production inputs'
-        cls.receipts.update(source_installed=False,matching_credit=0,adoption_ready=False,production_unchanged=True,protected_input_sha256=cls.protected,original_caller_execution_qualified=False,stack_output_aliases_qualified=False,normalization_qualified=False)
+        cls.receipts.update(source_installed=False,matching_credit=0,adoption_ready=False,production_unchanged=True,protected_input_sha256=cls.protected,original_caller_execution_qualified='caller_execution' in cls.receipts,stack_output_aliases_qualified=False,normalization_qualified=False)
         (cls.out/'study-detail.json').write_text(json.dumps(cls.receipts,indent=2)+'\n',encoding='utf-8')
     def test_01_complete_owner_and_explicit_nonmatch_boundary(self):
         self.assertEqual(same_functions(self.old,self.new,(c.FUNCTION,)),58);self.assertEqual(alloc_pools(self.old),alloc_pools(self.new))
@@ -158,6 +158,104 @@ class OrientedStripStudyTests(unittest.TestCase):
             p=elf_slot_offset(self.elf,entry,n*4);self.assertEqual(self.elf[p:p+n*4],self.rom[off:off+n*4])
         for slot,entry in((25,0x151B863C),(27,0x1513FA2C),(28,0x1513FA70),(29,0x151BE4B8)):self.assertEqual(struct.unpack_from('>I',self.rom,0x22E8DC+slot*4)[0],entry)
         self.assertEqual(struct.unpack_from('>I',self.rom,0x22E978)[0],0xE7000000)
-        self.receipts['caller_inventory']=dict(direct_callers=3,entry_or_interior_pointers=0,caller_words_literal_exact=85,renderer_slots=[25,27,28,29],caller_execution_not_qualified=True,pointer_return_declaration_repairs_still_private=True,normalization_padding_full_image_and_adoption_gates_remaining=True)
+        self.receipts['caller_inventory']=dict(direct_callers=3,entry_or_interior_pointers=0,caller_words_literal_exact=85,renderer_slots=[25,27,28,29],pointer_return_declaration_repairs_still_private=True,normalization_padding_full_image_and_adoption_gates_remaining=True)
+
+    def test_05_original_direct_callers(self):
+        # The conditional caller can dispatch cleanup instead of drawing.
+        # Model only its ABI here, leaving the cleanup implementation outside scope.
+        cleanup = 0x1516972C
+
+        class Caller(g.Oracle):
+            def record_call(self, target):
+                if target == 0x1513FA70:
+                    self.semantic_calls.append((target, tuple(self.r[4:6])))
+                    return
+                if target != cleanup:
+                    return super().record_call(target)
+                self.semantic_calls.append((target, (self.r[4],)))
+
+            def hook(self, target):
+                if target != cleanup:
+                    return super().hook(target)
+                self.r[2] = 0xBADCA11
+
+        for name, offset in (('func_1513FA2C', 0x16CEDC), ('func_1513FA70', 0x16CF20)):
+            info = self.functions[name]
+            start = info['value']
+            self.assertEqual(info['size'], 68)
+            refs = {p - start: v for p, v in self.relocations.items() if start <= p < start + 68}
+            self.assertEqual(refs, {44: [('R_MIPS_26', c.FUNCTION)]})
+            compiled = bound_blob(self.text[start:start + 68], refs, {c.FUNCTION: g.ENTRY})
+            self.assertEqual(list(compiled), list(struct.unpack_from('>17I', self.rom, offset)))
+
+        total = 0
+        for entry, offset, size in ((0x1513FA2C, 0x16CEDC, 17),
+                                    (0x1513FA70, 0x16CF20, 17),
+                                    (0x151B863C, 0x1E5AEC, 11),
+                                    (0x151BE4B8, 0x1EB968, 40)):
+            wrapper = struct.unpack_from(f'>{size}I', self.rom, offset)
+            conditional = entry == 0x151BE4B8
+            forward = entry == 0x151B863C
+            order = int(forward or entry == 0x1513FA70)
+            paths = ['draw', 'disabled', 'different', 'empty'] if conditional else ['draw']
+            seen = [set(), set()]
+            for path in paths:
+                for view in (0, 3, -1):
+                    for success, fresh, page in ((0, 1, 0), (1, 0, 1), (1, 1, 0)):
+                        case = g.Case(view=view, vertexOrder=order, success=success,
+                                      fresh=fresh, page=page, connected=29,
+                                      widthFactor=g.bits(-1.5 if conditional else 1.0),
+                                      heightFactor=g.bits(0.75 if conditional else 1.0))
+                        initial = g.fixture(case)
+                        if conditional:
+                            fields = ((0x110, g.ACTOR + 0x180, 4), (0x114, 8, 1),
+                                      (0x1BB, 9 if path == 'different' else 8, 1),
+                                      (0x180, int(path != 'empty'), 4),
+                                      (0x168, int(path != 'disabled'), 1),
+                                      (0x150, g.bits(-3.), 4), (0x154, g.bits(1.5), 4),
+                                      (0x164, g.bits(0.5), 4))
+                            for off, value, width in fields:
+                                g.wr(initial, g.ACTOR + off, value, width, 'big')
+                        home = g.STACK + case.phase - (56 if forward else 48 if conditional else 32)
+                        expected = g.reference(initial, case, home=home) if path == 'draw' else None
+                        for index, words in enumerate((self.truth, self.words)):
+                            code = {g.ENTRY + i * 4: word for i, word in enumerate(words)}
+                            if forward:
+                                inner = struct.unpack_from('>17I', self.rom, 0x16CF20)
+                                code.update({0x1513FA70 + i * 4: w for i, w in enumerate(inner)})
+                            args = (g.ACTOR, 0xABCD0000 | (view & 0xFFFF), 0, 0)
+                            m = Caller(wrapper, initial, case, entry=entry, arguments=args, connected=code)
+                            before, fp = m.r[:], m.f[:]
+                            m.run()
+                            seen[index].update(m.visits)
+                            self.assertEqual(m.r[16:24], before[16:24])
+                            self.assertEqual(m.f[20:], fp[20:])
+                            self.assertEqual((m.r[29], m.r[31]), (before[29], before[31]))
+                            if expected:
+                                scale = home + (32 if conditional else 24)
+                                if forward:
+                                    self.assertEqual(m.semantic_calls[0], (0x1513FA70, (g.ACTOR, g.u32(view))))
+                                self.assertEqual(m.semantic_calls[int(forward)], (g.ENTRY, (g.ACTOR, order, scale, g.u32(view))))
+                                self.assertEqual([g.rd(m.memory, scale + i, 4, 'big') for i in (0, 4)],
+                                                 [case.widthFactor, case.heightFactor])
+                                self.assertEqual(m.semantic_calls[1 + int(forward):], expected['semantic_calls'])
+                                self.assertEqual(m.r[2], expected['value'])
+                                self.assertEqual(g.public(m.memory, case), expected['observed'])
+                            else:
+                                calls = [] if path == 'disabled' else [(cleanup, (g.ACTOR,))]
+                                self.assertEqual(m.semantic_calls, calls)
+                                self.assertEqual(m.r[2], 0)
+                                self.assertEqual(g.public(m.memory, case), g.public(initial, case))
+                            total += 1
+            for visits in seen:
+                missing = [i for i in range(size) if entry + 4 * i not in visits]
+                # The branch-likely instructions duplicate the following loads.
+                self.assertEqual(missing, [19, 25] if conditional else [])
+                if conditional:
+                    self.assertEqual((wrapper[19], wrapper[25]), (wrapper[14], wrapper[22]))
+        self.assertEqual(total, 126)
+        self.receipts['caller_execution'] = dict(original_direct_callers=3, forwarding_callers=1, executions=total,
+                                                 repaired_wrapper_words_exact=34,
+                                                 cleanup_body_executed=False, indirect_dispatch_executed=False)
 
 if __name__=='__main__':unittest.main()
