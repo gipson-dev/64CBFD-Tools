@@ -24,6 +24,7 @@ class ViewStripStudy(unittest.TestCase):
         from tools.experiments.game_remaining_donor_candidates import compile_owner
         from tools.experiments.game_actor_state_tick_integration import same_functions, elf_slot_offset
         from tools.pad_generated_object import parse_object
+        from tools.tests.test_game_trail_update_1519a9a4_study import before_trail
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
@@ -34,6 +35,7 @@ class ViewStripStudy(unittest.TestCase):
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
+        source = before_trail(source)
         stub = 's32 func_1519B4B8() {\n    return 0;\n}'
         first = source.index('extern u8 D_800BE616, *D_800BE628')
         last = source.index('\n}', source.index('Gfx *func_1519B4B8(', first)) + 2

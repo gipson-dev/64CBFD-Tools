@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.tests.test_game_trail_update_1519a9a4_study import CANDIDATE, CONKER, FIXTURE_SHA256, OUT
+from tools.tests.test_game_trail_update_1519a9a4_study import CONKER, FIXTURE_SHA256, OUT, trail_source
 
 
 PRELUDE = r'''
@@ -177,6 +177,7 @@ __attribute__((force_align_arg_pointer)) void _start(void) {
 
 class TrailNativeStudy(unittest.TestCase):
     def test_native(self):
+        candidate = trail_source((CONKER / 'src/game/generated_1C2C60.c').read_text())
         path = OUT / 'trail-fixtures.bin'
         self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), FIXTURE_SHA256)
         fixture = path.relative_to(CONKER).as_posix()
@@ -194,10 +195,10 @@ class TrailNativeStudy(unittest.TestCase):
                 return subprocess.run([str(exe)], timeout=10).returncode
 
             for opt in (0, 2, 3):
-                self.assertEqual(run(CANDIDATE, opt), 0, opt)
+                self.assertEqual(run(candidate, opt), 0, opt)
             for old, new in [('48.0f', '49.0f'), ('delta.x * fraction', 'delta.y * fraction'),
                              ('profile->scroll *', 'profile->repeat *'), ('? 19 : 20', '? 20 : 19'),
                              ('motion.gravity =', 'motion.gravity = 1.0f +'),
                              ('owner[12], owner[1]', 'owner[1], owner[12]')]:
-                self.assertEqual(CANDIDATE.count(old), 1)
-                self.assertIn(run(CANDIDATE.replace(old, new), 2), (11, 12, 13, 14, 15, 16, 17), old)
+                self.assertEqual(candidate.count(old), 1)
+                self.assertIn(run(candidate.replace(old, new), 2), (11, 12, 13, 14, 15, 16, 17), old)

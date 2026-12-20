@@ -1,4 +1,4 @@
-"""Private trail update regression. Run test_owner under WSL before guest-only runs."""
+"""Trail update regression. Run test_owner under WSL before guest-only runs."""
 import hashlib
 import math
 from pathlib import Path
@@ -12,295 +12,20 @@ ENTRY = 0x1519A9A4
 CALLER = 0x15147740
 BOUND = '1a267c40f6179de384831d12b9f8af0ce79ad80c9e5389acd3469f37f7628de7'
 FIXTURE_SHA256 = '264bb09ee9f7f4dd7d93824bf5701994e77f0cd56f4c7cd1cbe797dfe478b05b'
-CANDIDATE = r'''
-typedef struct {
-    KinematicVector velocity, endVelocity;
-    f32 gravity, damping, endDamping, field24;
-    s16 field28, field2A;
-} TrailMotion1519A9A4;
 
-typedef struct {
-    u8 kind, field01;
-    u16 flags;
-    s16 lifetime;
-    u8 reserved06[2];
-    s32 field08, field0C;
-    u8 color[4];
-    f32 width, height;
-    KinematicVector start, end, axis;
-    u32 field40;
-    u8 count, field45, field46, field47;
-    s32 field48;
-} TrailRequest1519A9A4;
 
-typedef struct {
-    u8 *source;
-    u8 reserved04[36];
-    f32 limit, width;
-    u8 reserved30[5];
-    s8 callback;
-    u8 reserved36[4], opacity, reserved3B;
-    f32 fadeStart, scroll, repeat;
-    u8 reserved48[4];
-    f32 rate, rateRange;
-    s16 lifetime, lifetimeRange;
-    f32 childWidth, childHeight, widthRange, heightRange;
-    f32 speed, speedRange, gravity, gravityRange;
-    f32 damping, endDamping;
-    s16 field80, field82;
-    f32 fraction;
-    u8 count, countRange, reserved8A[2];
-    f32 field8C;
-    u8 reserved90[0xA4];
-    f32 pending;
-    u8 reserved138[8];
-    f32 fadeOpacity, textureU, field148, length;
-    u8 flags;
-} TrailProfile1519A9A4;
+def trail_source(source):
+    first = source.rindex('typedef struct {', 0, source.index('} TrailMotion1519A9A4;'))
+    last = source.index('\n}', source.index('s32 func_1519A9A4(', first)) + 2
+    return source[first:last]
 
-extern u8 D_800A4AA0[];
-extern f32 D_800A8AE8, D_800A8AEC, D_800A8AF0;
-extern void (*D_8008F8A8[])(u8 *);
-s32 func_150AC9C0(f32, f32, f32, f32, f32, f32, s32, void *,
-                  f32 *, f32 *, f32 *, f32 *, s32 *, s32, f32);
-f32 func_15143E64(KinematicVector *);
-f32 func_15144528(f32, f32, f32);
-void func_15143794(s16, s16, f32, KinematicVector *);
-void *func_1513D2F0(void *, s32, u8, u8, u8, u8, u8, s32, s32, s32, u8, s32);
-void func_1508B20C(f32, f32, f32, f32);
 
-/* Clip the trail from newest to oldest, update its strip and emit offset segments. */
-s32 func_1519A9A4(u8 *owner) {
-    TrailProfile1519A9A4 *profile = *(TrailProfile1519A9A4 **)(owner + 0x98);
-    RingPoint15199A10 *points = *(RingPoint15199A10 **)(owner + 0x94);
-    f32 limit = profile->limit;
-    RingPoint15199A10 *point;
+def before_trail(source):
+    """Reverse only the action 0 adoption for earlier owner regressions."""
+    stub = 's32 func_1519A9A4() {\n    return 0;\n}'
+    return source.replace(trail_source(source), stub).replace(
+        'f32 width;\n    f32 length;\n    u8 opacity,', 'f32 width;\n    u8 retained1C[4];\n    u8 opacity,')
 
-    if ((profile->flags & 4) && *(s8 *)(owner + 44) >= 2) {
-        u8 *origin;
-        KinematicVector *end, hit;
-        f32 x, y, z, dx, dy, distance, dz;
-        s32 index;
-        origin = profile->source;
-        if (*(u16 *)(owner + 30) & 2) {
-            end = (KinematicVector *)(owner + 16);
-        } else {
-            index = *(s8 *)(owner + 46) - 1;
-            if (index < 0) index = owner[37] - 1;
-            end = &points[index].position;
-        }
-        x = *(f32 *)(origin + 20);
-        y = *(f32 *)(origin + 24) + 48.0f;
-        z = *(f32 *)(origin + 28);
-        dx = end->x - x;
-        dy = end->y - y;
-        dz = end->z - z;
-        if (func_150AC9C0(x, y, z, dx, dy, dz,
-                0, NULL, &hit.x, &hit.y, &hit.z, &distance, NULL, 0, 0.0f) && distance < limit) {
-            limit = distance;
-        }
-    }
-    if (*(s8 *)(owner + 44) >= 2) {
-        s32 index = *(s8 *)(owner + 46);
-        KinematicVector delta, *previous;
-        f32 fraction;
-        profile->length = 0.0f;
-        if (*(u16 *)(owner + 30) & 2) {
-            previous = (KinematicVector *)(owner + 16);
-        } else {
-            if (--index < 0) index = owner[37] - 1;
-            previous = &points[index].position;
-        }
-        do {
-            if (--index < 0) index = owner[37] - 1;
-            point = &points[index];
-            delta.x = point->position.x - previous->x;
-            delta.y = point->position.y - previous->y;
-            delta.z = point->position.z - previous->z;
-            point->length = func_15143E64(&delta);
-            profile->length += point->length;
-            if (profile->length > limit) {
-                if (0 != point->length) {
-                    fraction = (profile->length - limit) / point->length;
-                    point->position.x -= delta.x * fraction;
-                    point->position.y -= delta.y * fraction;
-                    point->position.z -= delta.z * fraction;
-                    point->length *= 1.0f - fraction;
-                }
-                while (*(s8 *)(owner + 45) != index) {
-                    if (++*(s8 *)(owner + 45) == owner[37]) owner[45] = 0;
-                    --*(s8 *)(owner + 44);
-                }
-                profile->length = limit;
-            }
-            previous = &point->position;
-        } while (index != *(s8 *)(owner + 45));
-    }
-    if (*(s8 *)(owner + 44) >= 2) {
-        f32 threshold, range, inverse, distance;
-        s32 index;
-        threshold = profile->length * profile->fadeStart;
-        range = profile->length - threshold;
-        inverse = 1 / range;
-        distance = 0.0f;
-        index = *(s8 *)(owner + 46);
-        do {
-            if (--index < 0) index = owner[37] - 1;
-            point = &points[index];
-            distance += point->length;
-            if (distance > threshold) {
-                point->opacity = profile->fadeOpacity * ((range - (distance - threshold)) * inverse);
-            } else {
-                point->opacity = profile->opacity;
-            }
-        } while (index != *(s8 *)(owner + 45));
-    }
-    if (*(s8 *)(owner + 44) >= 2) {
-        s32 index;
-        f32 distance;
-        f32 upper = D_800A8AE8;
-        profile->textureU += profile->scroll * D_800BE9A4;
-        profile->textureU = func_15144528(profile->textureU, upper, -16384.0f);
-        distance = 0.0f;
-        index = *(s8 *)(owner + 46);
-        do {
-            if (--index < 0) index = owner[37] - 1;
-            point = &points[index];
-            distance += point->length;
-            point->textureU = func_15144528(profile->textureU + distance * profile->repeat, upper, -16384.0f);
-        } while (index != *(s8 *)(owner + 45));
-    }
-    if (*(s8 *)(owner + 44) >= 3 && (!(profile->flags & 0x20) || !(profile->flags & 0x10))
-            && profile->length >= limit) {
-        profile->pending += (profile->rate + func_150ADA68() * profile->rateRange)
-                * points[*(s8 *)(owner + 45)].width * D_800BE9A4;
-        if (profile->pending > 1.0f) {
-            RingPoint15199A10 *first, *second;
-            s32 tail, next;
-            f32 widthScale;
-            TrailRequest1519A9A4 request;
-            TrailMotion1519A9A4 motion;
-            RingPoint15199A10 *previous;
-            f32 width = 0.0f;
-            f32 distance = 0.0f;
-            f32 fraction;
-            KinematicVector position;
-            f32 target;
-            KinematicVector direction;
-            s32 index, found;
-            tail = *(s8 *)(owner + 45);
-            next = tail + 1;
-            if (next == owner[37]) next = 0;
-            target = profile->length * profile->fraction;
-            found = 0;
-            previous = NULL;
-            index = *(s8 *)(owner + 46);
-            do {
-                if (--index < 0) index = owner[37] - 1;
-                point = &points[index];
-                distance += point->length;
-                if (distance >= target) {
-                    found = 1;
-                    if (previous && 0.0f != point->length) {
-                        fraction = (distance - target) / point->length;
-                        position.x = point->position.x + (previous->position.x - point->position.x) * fraction;
-                        position.y = point->position.y + (previous->position.y - point->position.y) * fraction;
-                        position.z = point->position.z + (previous->position.z - point->position.z) * fraction;
-                        width = point->width + (previous->width - point->width) * fraction;
-                        direction.x = point->position.x - previous->position.x;
-                        direction.y = point->position.y - previous->position.y;
-                        direction.z = point->position.z - previous->position.z;
-                    } else {
-                        position = point->position;
-                        width = point->width;
-                        direction.x = direction.y = direction.z = 0.0f;
-                    }
-                }
-                previous = point;
-            } while (index != *(s8 *)(owner + 45) && !found);
-            request.field08 = request.field0C = 0;
-            motion.damping = profile->damping;
-            motion.endDamping = profile->endDamping;
-            motion.field24 = profile->field8C;
-            motion.field28 = profile->field80;
-            motion.field2A = profile->field82;
-            request.flags = 0x2203;
-            request.field01 = 0;
-            request.color[0] = 255;
-            request.color[1] = 255;
-            request.color[2] = 255;
-            request.color[3] = 255;
-            request.axis.x = 1.0f;
-            request.axis.y = 0;
-            request.axis.z = 1.0f;
-            request.field40 = 0x40CC05E1;
-            request.field45 = 255;
-            request.field46 = 0;
-            request.field47 = 7;
-            request.field48 = 0;
-            widthScale = D_800A8AEC;
-            do {
-                f32 w, h, speed;
-                void *child;
-                s32 flags;
-                s32 yaw, pitch;
-                KinematicVector offset;
-                u32 kind;
-                first = &points[tail];
-                second = &points[next];
-                w = func_150ADA68() * profile->widthRange + profile->childWidth;
-                h = func_150ADA68() * profile->heightRange + profile->childHeight;
-                speed = func_150ADA68() * profile->speedRange + profile->speed;
-                request.width = widthScale * w;
-                request.height = D_800A8AF0 * h;
-                motion.velocity.x = second->velocity.x * speed;
-                motion.velocity.y = second->velocity.y * speed;
-                motion.velocity.z = second->velocity.z * speed;
-                motion.endVelocity.x = first->velocity.x * speed;
-                motion.endVelocity.y = first->velocity.y * speed;
-                motion.endVelocity.z = first->velocity.z * speed;
-                motion.gravity = func_150ADA68() * profile->gravityRange + profile->gravity;
-                kind = func_150ADA20();
-                request.kind = (kind & 1) ? 19 : 20;
-                request.lifetime = (u32)func_150ADA20() % (profile->lifetimeRange + 1) + profile->lifetime;
-                yaw = func_150ADA20();
-                pitch = func_150ADA20();
-                func_15143794(yaw & 255, (pitch & 127) - 63, width, &offset);
-                request.start.x = position.x + offset.x;
-                request.start.y = position.y + offset.y;
-                request.start.z = position.z + offset.z;
-                request.end.x = request.start.x + direction.x;
-                request.end.y = request.start.y + direction.y;
-                request.end.z = request.start.z + direction.z;
-                request.count = (u32)func_150ADA20() % (profile->countRange + 1) + profile->count;
-                flags = ((func_150ADA20() & 1) ? 1 : 0) | 2;
-                child = func_1513D2F0(&request, (s32)D_800A4AA0, 31, 34, 0, 26,
-                        flags, 0, 0, sizeof(motion), owner[12], owner[1]);
-                if (child) memcpy((u8 *)child + 272, &motion, sizeof(motion));
-                profile->pending -= 1.0f;
-            } while (profile->pending > 1.0f);
-        }
-    }
-    if (profile->callback != -1) D_8008F8A8[profile->callback](owner);
-    if ((profile->flags & 2) && *(s8 *)(owner + 44) >= 2) {
-        KinematicVector *start, *end;
-        s32 index;
-        f32 length = profile->length;
-        s32 tail = *(s8 *)(owner + 45);
-        if (*(u16 *)(owner + 30) & 2) {
-            start = (KinematicVector *)(owner + 16);
-        } else {
-            index = *(s8 *)(owner + 46) - 1;
-            if (index < 0) index = owner[37] - 1;
-            start = &points[index].position;
-        }
-        end = &points[tail].position;
-        func_1508B20C((end->x + start->x) * 0.5f, (end->y + start->y) * 0.5f,
-                       (end->z + start->z) * 0.5f, length * 0.5f);
-    }
-    return 1;
-}
-'''
 
 def retail(rom, pc, size):
     offset = pc - 0x15000000 + 0x2D4B0
@@ -449,17 +174,15 @@ class TrailUpdateStudy(unittest.TestCase):
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
-        for pc, expected in ((CALLER, retail(rom, CALLER, 400)),
+        for pc, expected in ((ENTRY, retail(rom, ENTRY, 709 * 4)),
+                             (CALLER, retail(rom, CALLER, 400)),
                              (0x8008A284, struct.pack('>I', ENTRY))):
             start = elf_slot_offset(elf, pc, len(expected))
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
-        stub = 's32 func_1519A9A4() {\n    return 0;\n}'
-        self.assertEqual(source.count(stub), 1)
-        control, _ = compile_owner(ROOT, OUT, source, 'control')
-        source = source.replace('u8 retained1C[4];', 'f32 length;')
-        obj, _ = compile_owner(ROOT, OUT, source.replace(stub, CANDIDATE), 'trial')
+        control, _ = compile_owner(ROOT, OUT, before_trail(source), 'control')
+        obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_1519A9A4'
         text, functions, relocs = parse_object(obj)
         self.assertEqual(same_functions(control, obj, (name,)), 68)
@@ -545,7 +268,7 @@ class TrailUpdateStudy(unittest.TestCase):
 
         fixtures = bytearray()
 
-        def simulate(body, force_miss=False, trace=None):
+        def simulate(body, force_miss=False, trace=None, residual=None):
             probe = force_miss or trace is not None
             if trace is not None:
                 hit = triangle_hit(self, rom, uc, reg, trace)
@@ -592,6 +315,16 @@ class TrailUpdateStudy(unittest.TestCase):
                     pc = ENTRY + index * 4
                     cpu.hook_add(uc.UC_HOOK_CODE, store, begin=pc, end=pc)
 
+            if residual is not None:
+                # Set only these six words on entry. The rest of each guest
+                # stack keeps its distinct poison pattern.
+                def seed(machine, pc, size, user):
+                    frame = machine.reg_read(reg.UC_MIPS_REG_SP) - 528
+                    for offset, vector in zip((220, 236), residual):
+                        machine.mem_write(frame + offset, struct.pack('>3f', *vector))
+
+                cpu.hook_add(uc.UC_HOOK_CODE, seed, begin=ENTRY, end=ENTRY)
+
             def helper(machine, pc, size, user):
                 nonlocal serial, children
                 coverage.add(pc)
@@ -633,10 +366,16 @@ class TrailUpdateStudy(unittest.TestCase):
                             tail_index = read(actor + 45, 1)[0]
                             retained = read(points + 40 * tail_index + 28, 4)
                             self.assertEqual(retained, struct.pack('>f', 0 if trace < 2**-15 else trace))
-                        for offset in (220, 236):
-                            self.assertTrue(written.issuperset(range(sp + offset, sp + offset + 12)),
-                                            f'unwritten interpolation vector at sp+{offset}')
-                        coverage.add(('interpolated', body is trial))
+                        for index, offset in enumerate((220, 236)):
+                            span = range(sp + offset, sp + offset + 12)
+                            if residual is None:
+                                self.assertTrue(written.issuperset(span),
+                                                f'unwritten interpolation vector at sp+{offset}')
+                            else:
+                                self.assertTrue(written.isdisjoint(span))
+                                self.assertEqual(read(sp + offset, 12), struct.pack('>3f', *residual[index]))
+                        if residual is None:
+                            coverage.add(('interpolated', body is trial))
                     if site == 597 + int(body is trial):
                         # Each allocator call must set all eight stack arguments.
                         written.difference_update(range(sp + 16, sp + 48))
@@ -650,6 +389,14 @@ class TrailUpdateStudy(unittest.TestCase):
                     cpu.mem_write(d, struct.pack('>3f', value(c), a * 0.25, (b & 127) * 0.5))
                 elif pc == 0x1513D2F0:
                     self.assertEqual(a, sp + 308)
+                    if residual is not None:
+                        # The preceding offset stub uses exact multiples of 1/4.
+                        yaw, pitch, width = next(args for pc, args in reversed(calls) if pc == 0x15143794)
+                        self.assertEqual(value(width), 0.0)
+                        direction, position = residual
+                        start = (position[0], position[1] + yaw * 0.25, position[2] + (pitch & 127) * 0.5)
+                        end = tuple(x + dx for x, dx in zip(start, direction))
+                        self.assertEqual(read(a + 28, 24), struct.pack('>6f', *start, *end))
                     self.assertTrue(written.issuperset(range(sp + 16, sp + 48)))
                     self.assertTrue(written.issuperset(range(a, a + 6)))
                     self.assertTrue(written.issuperset(range(a + 8, a + 76)))
@@ -799,7 +546,10 @@ class TrailUpdateStudy(unittest.TestCase):
                         distance = single(distance + segment)
                         if distance >= target:
                             break
-                    self.assertGreaterEqual(distance, target, (i, preset, length, fraction))
+                    if residual is None:
+                        self.assertGreaterEqual(distance, target, (i, preset, length, fraction))
+                    else:
+                        self.assertLess(distance, target)
                     coverage.add(('emitted', preset, live))
                 coverage.add(('children', min(children, 2)))
                 coverage.add(('clipped', read(actor + 44, 1)[0] < count))
@@ -835,4 +585,12 @@ class TrailUpdateStudy(unittest.TestCase):
         positive = [next(simulate(body, trace=2.0 ** -14)) for body in (retail(rom, ENTRY, 709 * 4), trial)]
         self.assertEqual(*positive)
         self.assertIn(0x1513D2F0, [pc for pc, args in positive[0][0]])
+        # The machine-level miss consumes caller stack contents. Never replay
+        # this path as native C, where uninitialized local reads are undefined.
+        for residual in (((1, 2, 3), (4, 5, 6)), ((-12, 7, -3), (30, -22, 11))):
+            for inputs in (dict(force_miss=True), dict(trace=2.0 ** -16)):
+                pair = [next(simulate(body, residual=residual, **inputs))
+                        for body in (retail(rom, ENTRY, 709 * 4), trial)]
+                self.assertEqual(*pair)
+                self.assertIn(0x1513D2F0, [pc for pc, args in pair[0][0]])
         (OUT / 'trail-fixtures.bin').write_bytes(fixtures)
