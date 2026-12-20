@@ -6,100 +6,110 @@ BUILD='conker/build/game-oriented-strip-1513FAB4-study'
 SOURCE='conker/src/game_169510.c'
 FUNCTION='func_1513FAB4'
 ENTRY,ROM,WORDS,FRAME=0x1513FAB4,0x16CF64,336,152
-RAW_SHA256='99ccd0b08050604207ed8535f5b300d4a4decb6275c1e87f89d3db40db9ef672'
+RAW_SHA256='d42dd972ba0923f2fc42a864fd8ced4acba10ebbcd29775ef45204e4a79fc7fe'
 CANDIDATE = r'''
-/* Build a quad along the actor displacement, facing the selected viewer. */
+/* Build the view-facing strip between the scaled endpoints. */
 Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
     extern f32 sqrtf(f32);
     extern f32 *func_15144B34(s32);
     extern void func_150AD8B0(f32 *, f32 *, f32 *);
-    f32 width, length, endX, endY, endZ;
-    f32 side[3], eyeDelta[3], heightDelta[3];
-    f32 *viewer;
-    struct {
-        Vtx *first;
-        Vtx *cursor;
-    } scratch;
+    Vtx *cursor, *first;
+    f32 *eye;
+    struct { f32 x, y, z; } delta, end, midpoint, ray, side;
+    f32 length, factor, width;
     u8 fresh;
+    Vtx *vertex;
 
-    func_151D5D60(actor + 0x100, view, 0x40, &scratch.cursor, &fresh);
-    scratch.first = scratch.cursor;
-    if (scratch.cursor != NULL) {
+    func_151D5D60(((Vtx **)(actor + 0x100)), view, 64, &cursor, &fresh);
+    first = cursor;
+    if (first) {
         if (fresh) {
-            memcpy(*(u8 **)(actor + 0x100 + view * 4), actor + 0xC0, 0x40);
-            memcpy(*(u8 **)(actor + 0x100 + view * 4) + 0x40, actor + 0xC0, 0x40);
+            memcpy(((Vtx **)(actor + 0x100))[view], actor + 0xC0, 64);
+            memcpy(((Vtx **)(actor + 0x100))[view] + 4, actor + 0xC0, 64);
         }
     } else {
         return NULL;
     }
-    viewer = func_15144B34(view);
-    width = *(f32 *)(actor + 0x2C) * scale[0];
-    length = *(f32 *)(actor + 0x30) * scale[1];
-    heightDelta[0] = *(f32 *)(actor + 0x40) - *(f32 *)(actor + 0x34);
-    heightDelta[1] = *(f32 *)(actor + 0x44) - *(f32 *)(actor + 0x38);
-    heightDelta[2] = *(f32 *)(actor + 0x48) - *(f32 *)(actor + 0x3C);
-    heightDelta[0] *= length;
-    heightDelta[1] *= length;
-    heightDelta[2] *= length;
-    endX = *(f32 *)(actor + 0x34) + heightDelta[0];
-    endY = *(f32 *)(actor + 0x38) + heightDelta[1];
-    endZ = *(f32 *)(actor + 0x3C) + heightDelta[2];
-    eyeDelta[0] = (*(f32 *)(actor + 0x34) + heightDelta[0] * 0.5f) - viewer[0];
-    eyeDelta[1] = (*(f32 *)(actor + 0x38) + heightDelta[1] * 0.5f) - viewer[1];
-    eyeDelta[2] = (*(f32 *)(actor + 0x3C) + heightDelta[2] * 0.5f) - viewer[2];
-    func_150AD8B0(heightDelta, eyeDelta, side);
-    length = (side[0] * side[0] + side[1] * side[1]) + side[2] * side[2];
+
+    eye = func_15144B34(view);
+    width = scale[0] * *(f32 *)(actor + 0x2C);
+    factor = scale[1] * *(f32 *)(actor + 0x30);
+    delta.x = (*(f32 *)(actor + 64)) - (*(f32 *)(actor + 52));
+    delta.y = (*(f32 *)(actor + 68)) - (*(f32 *)(actor + 56));
+    delta.z = (*(f32 *)(actor + 72)) - (*(f32 *)(actor + 60));
+    delta.x *= factor;
+    delta.y *= factor;
+    delta.z *= factor;
+    end.x = (*(f32 *)(actor + 52)) + delta.x;
+    end.y = (*(f32 *)(actor + 56)) + delta.y;
+    end.z = (*(f32 *)(actor + 60)) + delta.z;
+    midpoint.x = (*(f32 *)(actor + 52)) + delta.x * 0.5f;
+    midpoint.y = (*(f32 *)(actor + 56)) + delta.y * 0.5f;
+    midpoint.z = (*(f32 *)(actor + 60)) + delta.z * 0.5f;
+    ray.x = midpoint.x - eye[0];
+    ray.y = midpoint.y - eye[1];
+    ray.z = midpoint.z - eye[2];
+    func_150AD8B0(&delta.x, &ray.x, &side.x);
+    length = side.x * side.x + side.y * side.y + side.z * side.z;
     if (length != 0.0f) {
-        length = width / sqrtf(length);
-        side[0] *= length;
-        side[1] *= length;
-        side[2] *= length;
+        factor = width / sqrtf(length);
+        side.x *= factor;
+        side.y *= factor;
+        side.z *= factor;
     } else {
-        side[0] = side[1] = side[2] = 0.0f;
+        side.x = 0;
+        side.y = 0;
+        side.z = 0;
     }
-    /* Both orders traverse the same corners, starting at different corners. */
+    /* Reuse the midpoint storage for side components shared across vertices. */
     if (alternateOrder) {
-        scratch.cursor->v.ob[0] = (s32)(*(f32 *)(actor + 0x34) + side[0]);
-        scratch.cursor->v.ob[1] = (s32)(*(f32 *)(actor + 0x38) + side[1]);
-        scratch.cursor->v.ob[2] = (s32)(*(f32 *)(actor + 0x3C) + side[2]);
-        scratch.cursor->v.flag = 0;
-        scratch.cursor++;
-        scratch.cursor->v.ob[0] = (s32)(*(f32 *)(actor + 0x34) - side[0]);
-        scratch.cursor->v.ob[1] = (s32)(*(f32 *)(actor + 0x38) - side[1]);
-        scratch.cursor->v.ob[2] = (s32)(*(f32 *)(actor + 0x3C) - side[2]);
-        scratch.cursor->v.flag = 0;
-        scratch.cursor++;
-        scratch.cursor->v.flag = 0;
-        scratch.cursor->v.ob[0] = (s32)(endX - side[0]);
-        scratch.cursor->v.ob[1] = (s32)(endY - side[1]);
-        scratch.cursor->v.ob[2] = (s32)(endZ - side[2]);
-        scratch.cursor++;
-        scratch.cursor->v.flag = 0;
-        scratch.cursor->v.ob[0] = (s32)(endX + side[0]);
-        scratch.cursor->v.ob[1] = (s32)(endY + side[1]);
-        scratch.cursor->v.ob[2] = (s32)(endZ + side[2]);
+        cursor->v.ob[0] = (s32)((*(f32 *)(actor + 52)) + side.x);
+        cursor->v.ob[1] = (s32)((*(f32 *)(actor + 56)) + side.y);
+        cursor->v.ob[2] = (s32)((*(f32 *)(actor + 60)) + side.z);
+        cursor->v.flag = 0;
+        vertex = cursor + 1;
+        midpoint.x = side.x;
+        midpoint.y = side.y;
+        midpoint.z = side.z;
+        vertex->v.ob[0] = (s32)((*(f32 *)(actor + 52)) - midpoint.x);
+        vertex->v.ob[1] = (s32)((*(f32 *)(actor + 56)) - midpoint.y);
+        vertex->v.ob[2] = (s32)((*(f32 *)(actor + 60)) - midpoint.z);
+        vertex->v.flag = 0;
+        vertex = cursor + 2;
+        vertex->v.flag = 0;
+        vertex->v.ob[0] = (s32)(end.x - midpoint.x);
+        vertex->v.ob[1] = (s32)(end.y - midpoint.y);
+        vertex->v.ob[2] = (s32)(end.z - midpoint.z);
+        vertex = cursor + 3;
+        cursor = vertex;
+        vertex->v.flag = 0;
+        vertex->v.ob[0] = (s32)(end.x + midpoint.x);
+        vertex->v.ob[1] = (s32)(end.y + midpoint.y);
+        vertex->v.ob[2] = (s32)(end.z + midpoint.z);
     } else {
-        scratch.cursor->v.ob[0] = (s32)(*(f32 *)(actor + 0x34) - side[0]);
-        scratch.cursor->v.ob[1] = (s32)(*(f32 *)(actor + 0x38) - side[1]);
-        scratch.cursor->v.ob[2] = (s32)(*(f32 *)(actor + 0x3C) - side[2]);
-        scratch.cursor->v.flag = 0;
-        scratch.cursor++;
-        scratch.cursor->v.ob[0] = (s32)(endX - side[0]);
-        scratch.cursor->v.ob[1] = (s32)(endY - side[1]);
-        scratch.cursor->v.flag = 0;
-        scratch.cursor->v.ob[2] = (s32)(endZ - side[2]);
-        scratch.cursor++;
-        scratch.cursor->v.ob[0] = (s32)(endX + side[0]);
-        scratch.cursor->v.ob[1] = (s32)(endY + side[1]);
-        scratch.cursor->v.ob[2] = (s32)(endZ + side[2]);
-        scratch.cursor->v.flag = 0;
-        scratch.cursor++;
-        scratch.cursor->v.ob[0] = (s32)(*(f32 *)(actor + 0x34) + side[0]);
-        scratch.cursor->v.ob[1] = (s32)(*(f32 *)(actor + 0x38) + side[1]);
-        scratch.cursor->v.ob[2] = (s32)(*(f32 *)(actor + 0x3C) + side[2]);
-        scratch.cursor->v.flag = 0;
+        cursor->v.ob[0] = (s32)((*(f32 *)(actor + 52)) - side.x);
+        cursor->v.ob[1] = (s32)((*(f32 *)(actor + 56)) - side.y);
+        cursor->v.ob[2] = (s32)((*(f32 *)(actor + 60)) - side.z);
+        cursor->v.flag = 0;
+        cursor++;
+        midpoint.x = side.x;
+        midpoint.y = side.y;
+        cursor->v.ob[0] = (s32)(end.x - midpoint.x);
+        cursor->v.ob[1] = (s32)(end.y - midpoint.y);
+        cursor->v.ob[2] = (s32)(end.z - side.z);
+        cursor->v.flag = 0;
+        cursor++;
+        cursor->v.ob[0] = (s32)(end.x + midpoint.x);
+        cursor->v.ob[1] = (s32)(end.y + midpoint.y);
+        cursor->v.ob[2] = (s32)(end.z + side.z);
+        cursor->v.flag = 0;
+        cursor++;
+        cursor->v.ob[0] = (s32)((*(f32 *)(actor + 52)) + midpoint.x);
+        cursor->v.ob[1] = (s32)((*(f32 *)(actor + 56)) + midpoint.y);
+        cursor->v.ob[2] = (s32)((*(f32 *)(actor + 60)) + side.z);
+        cursor->v.flag = 0;
     }
-    return scratch.first;
+    return first;
 }
 '''.strip()
 STUB='/* Non-matching C placeholders for asm/nonmatchings/game_169510/func_1513FAB4.s. */\ns32 func_1513FAB4(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {\n    return 0;\n}'

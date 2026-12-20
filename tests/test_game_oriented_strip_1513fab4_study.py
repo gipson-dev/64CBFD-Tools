@@ -1,5 +1,5 @@
-"""Semantic study only: the 337-word/frame128 source is not a retail match."""
-import hashlib,json,struct,subprocess,unittest
+"""Semantic study only: the 336-word/frame152 source is not a retail match."""
+import hashlib,json,re,struct,subprocess,unittest
 from pathlib import Path
 from tools.experiments import game_oriented_strip_1513fab4_candidates as c
 from tools.tests import game_oriented_strip_1513fab4_oracle as g
@@ -56,11 +56,34 @@ class OrientedStripStudyTests(unittest.TestCase):
         (cls.out/'study-detail.json').write_text(json.dumps(cls.receipts,indent=2)+'\n',encoding='utf-8')
     def test_01_complete_owner_and_explicit_nonmatch_boundary(self):
         self.assertEqual(same_functions(self.old,self.new,(c.FUNCTION,)),58);self.assertEqual(alloc_pools(self.old),alloc_pools(self.new))
-        before,after=diagnostic_rows(self.old_diag),diagnostic_rows(self.new_diag);self.assertFalse(after-before);self.assertEqual((sum(before.values()),sum(after.values()),sum((before-after).values())),(43,39,4))
-        self.assertEqual(hashlib.sha256(self.raw).hexdigest(),c.RAW_SHA256);self.assertEqual((len(self.words),(-self.words[0])&65535),(337,128));self.assertNotEqual(self.words,self.truth)
-        expected={48:[('R_MIPS_26','func_151D5D60')],104:[('R_MIPS_26','memcpy')],128:[('R_MIPS_26','memcpy')],152:[('R_MIPS_26','func_15144B34')],396:[('R_MIPS_26','func_150AD8B0')]}
+        def diagnostics(text):
+            # IDO emits additional header diagnostics on CRLF checkouts.
+            # Compare those verbatim and count owner warnings separately.
+            owner = re.search(r"^cfe: Warning \d+: build/", text, re.MULTILINE)
+            self.assertIsNotNone(owner)
+            return text[:owner.start()], diagnostic_rows(text[owner.start():])
+
+        headers, before = diagnostics(self.old_diag)
+        new_headers, after = diagnostics(self.new_diag)
+        self.assertEqual(headers, new_headers)
+        self.assertFalse(after - before)
+        self.assertEqual(sum((before - after).values()), 4)
+        self.assertEqual(hashlib.sha256(self.raw).hexdigest(), c.RAW_SHA256)
+        self.assertEqual((len(self.words), (-self.words[0]) & 65535), (c.WORDS, c.FRAME))
+        self.assertNotEqual(self.words, self.truth)
+        self.assertEqual(reachable_words(self.words), reachable_words(self.truth))
+
+        def branches(words):
+            for i, word in enumerate(words):
+                op = word >> 26
+                if op in (1, 4, 5, 6, 7, 20, 21, 22, 23) or word >> 21 == 0x228:
+                    displacement = struct.unpack(">h", struct.pack(">H", word & 65535))[0]
+                    yield i, op, i + 1 + displacement
+
+        self.assertEqual(list(branches(self.words)), list(branches(self.truth)))
+        expected={48:[('R_MIPS_26','func_151D5D60')],104:[('R_MIPS_26','memcpy')],128:[('R_MIPS_26','memcpy')],152:[('R_MIPS_26','func_15144B34')],444:[('R_MIPS_26','func_150AD8B0')]}
         self.assertEqual(self.refs,expected);self.assertEqual(c.source_states(self.proposed),(self.before,self.proposed,True))
-        self.receipts['owner']=dict(raw_words=337,raw_frame=128,retail_words=336,retail_frame=152,bound_word_differences_plus_extent=sum(a!=b for a,b in zip(self.words,self.truth))+1,raw_neighbors=58,pools_fixed=True,warnings_before=43,warnings_after=39,new_warnings=0,bindings=5,raw_sha256=c.RAW_SHA256,padding_not_qualified=True)
+        self.receipts['owner']=dict(raw_words=336,raw_frame=152,retail_words=336,retail_frame=152,bound_word_differences_plus_extent=sum(a!=b for a,b in zip(self.words,self.truth)),raw_neighbors=58,pools_fixed=True,warnings_before=sum(before.values()),warnings_after=sum(after.values()),new_warnings=0,bindings=5,raw_sha256=c.RAW_SHA256,padding_not_qualified=True)
     def test_02_independent_public_model_original_helpers_and_saved_roles(self):
         seen=set();count=raw_count=0
         for case in g.cases():
@@ -87,7 +110,7 @@ class OrientedStripStudyTests(unittest.TestCase):
             p=self.out/(label+'.c');p.write_text(text,encoding='utf-8');exe=p.with_suffix('.elf');command=[*native_command(opt),'-mstackrealign','-fno-strict-aliasing',str(p.relative_to(self.root)),*native.LINK_FLAGS,'-o',str(exe.relative_to(self.root))]
             v=subprocess.run(command,cwd=self.root,capture_output=True,text=True);self.assertEqual((v.returncode,v.stdout,v.stderr),(0,'',''));return subprocess.run([str(exe)],timeout=20).returncode
         for opt in('-O0','-O2','-O3'):self.assertEqual(run('native'+opt,opt=opt),0)
-        body=c.CANDIDATE;variants=dict(stub=body[:body.index('{')+1]+'\nreturn NULL;\n}',wrong_return=body.replace('return scratch.first;','return scratch.cursor;'),missing_flags=body.replace('scratch.cursor->v.flag = 0;',''),wrong_normalization=body.replace('length = width / sqrtf(length);','length = width;'),wrong_height_scale=body.replace('scale[1]','scale[0]'),missing_order=body.replace('if (alternateOrder)','if (0)'))
+        body=c.CANDIDATE;variants=dict(stub=body[:body.index('{')+1]+'\nreturn NULL;\n}',wrong_return=body.replace('return first;','return cursor;'),missing_flags=body.replace('cursor->v.flag = 0;','').replace('vertex->v.flag = 0;',''),wrong_normalization=body.replace('factor = width / sqrtf(length);','factor = width;'),wrong_height_scale=body.replace('scale[1]','scale[0]'),missing_order=body.replace('if (alternateOrder)','if (0)'))
         for name,changed in variants.items():self.assertNotEqual(changed,body);self.assertEqual(run('negative-'+name,changed),1,name)
         self.assertEqual(run('negative-viewer-return',wrong_viewer=True),1)
         self.assertEqual(len(native.cases()),503)
