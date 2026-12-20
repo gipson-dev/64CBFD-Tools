@@ -11,6 +11,7 @@ OUT = CONKER / 'build/game-trail-update-1519A9A4-study'
 ENTRY = 0x1519A9A4
 CALLER = 0x15147740
 BOUND = '6671fd14d0148bfac2c5258af2b7532d6aed1aeb3b5d0e74478f6c0a98253165'
+FIXTURE_SHA256 = '264bb09ee9f7f4dd7d93824bf5701994e77f0cd56f4c7cd1cbe797dfe478b05b'
 CANDIDATE = r'''
 typedef struct {
     KinematicVector velocity, endVelocity;
@@ -302,6 +303,51 @@ def retail(rom, pc, size):
     return rom[offset:offset + size]
 
 
+def presets(test, rom, uc, reg):
+    """Replay each direct factory up to the constructor's 340-byte payload copy."""
+    call = 0x0C000000 | ((0x151994B8 >> 2) & 0x3FFFFFF)
+    code = rom[0x2D4B0:0x22ED64]
+    found = tuple(0x15000000 + 4 * i for i, (w,) in enumerate(struct.iter_unpack('>I', code)) if w == call)
+    constructor = 0x151994B8
+    factories = (0x1506F1A8, 0x1506F54C, 0x15070898, 0x1519C9C4)
+    sites = (0x1506F50C, 0x1506F8A8, 0x15070C00, 0x1519CD30)
+    test.assertEqual(found, sites)
+    for factory, site, fraction in zip(factories, sites, (0.392, 0.369, 0.307, 0.436)):
+        cpu = uc.Uc(uc.UC_ARCH_MIPS, uc.UC_MODE_BIG_ENDIAN | uc.UC_MODE_MIPS32)
+        cpu.mem_map(0, 0x200000)
+        cpu.mem_map(0x15000000, 0x200000)
+        cpu.mem_map(0x10022000, 0x1000)
+        cpu.mem_write(factory, retail(rom, factory, site + 8 - factory))
+        cpu.mem_write(constructor, retail(rom, constructor, 0x15199834 - constructor))
+        cpu.mem_write(0x8A2A4, rom[0x22ED64:0x22ED64 + 0x22000])
+        cpu.mem_write(0xD154C, struct.pack('>I', 0x15000))
+        cpu.mem_write(0x16028, struct.pack('>I', 0x15000))
+        cpu.mem_write(0x151D4, struct.pack('>I', 0x17000))
+        cpu.mem_write(0x12098, struct.pack('>I', 0x13000))
+        cpu.reg_write(reg.UC_MIPS_REG_SP, 0x70000)
+        cpu.reg_write(reg.UC_MIPS_REG_A0, 0x16000)
+        cpu.emu_start(factory, constructor, count=400)
+        test.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_PC), constructor)
+        arg = cpu.reg_read(reg.UC_MIPS_REG_A1)
+        request = bytes(cpu.mem_read(arg, 284))
+        # Supply a matrix transform stub and an allocated actor. Stop at memcpy
+        # before sound initialization, setup callbacks and optional child creation.
+        start = constructor
+        for end, result in ((0x15145EA4, 0), (0x15147A80, 0x12000), (0x10022EC0, None)):
+            cpu.emu_start(start, end, count=600)
+            test.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_PC), end)
+            if result is not None:
+                cpu.reg_write(reg.UC_MIPS_REG_V0, result)
+                start = cpu.reg_read(reg.UC_MIPS_REG_RA)
+        test.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_A0), 0x13000)
+        test.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_A2), 340)
+        profile = bytes(cpu.mem_read(cpu.reg_read(reg.UC_MIPS_REG_A1), 340))
+        test.assertEqual(profile[76:144], request[88:156])
+        test.assertAlmostEqual(struct.unpack_from('>f', profile, 132)[0], fraction, places=6)
+        test.assertEqual(struct.unpack_from('>I', request)[0], 15)
+        yield request, profile
+
+
 class TrailUpdateStudy(unittest.TestCase):
     def test_owner(self):
         from tools.experiments.game_remaining_donor_candidates import compile_owner
@@ -361,10 +407,15 @@ class TrailUpdateStudy(unittest.TestCase):
         self.assertEqual(hashlib.sha256(trial).hexdigest(), BOUND)
         self.assertEqual(rom[0x22ED44:0x22ED48], struct.pack('>I', ENTRY))
         actor, profile, points, origin, child = 0x12000, 0x13000, 0x14000, 0x15000, 0x18000
-        callback, cleanup = 0x1519C948, 0x1516972C
+        profiles = list(presets(self, rom, uc, reg))
+        callbacks = (0x1519C948, 0x1519C970, 0x1519C998)
+        self.assertEqual(struct.unpack_from('>3I', rom, 0x22ED64 + 0x8F8A8 - 0x8A2A4), callbacks)
+        cleanup = 0x1516972C
         helpers = (0x150AC9C0, 0x15143E64, 0x15144528, 0x150ADA68, 0x150ADA20,
-                   0x15143794, 0x1513D2F0, 0x10022EC0, callback, 0x1508B20C, cleanup)
+                   0x15143794, 0x1513D2F0, 0x10022EC0, *callbacks, 0x1508B20C, cleanup)
         coverage = set()
+
+        fixtures = bytearray()
 
         def simulate(body):
             cpu = uc.Uc(uc.UC_ARCH_MIPS, uc.UC_MODE_BIG_ENDIAN | uc.UC_MODE_MIPS32)
@@ -374,7 +425,7 @@ class TrailUpdateStudy(unittest.TestCase):
             cpu.mem_write(CALLER, retail(rom, CALLER, 400))
             cpu.mem_write(ENTRY, bytes(body))
             cpu.mem_write(0x8A284, struct.pack('>I', ENTRY))
-            for addr, size in ((0x8F8A8, 4), (0xA8AE8, 12)):
+            for addr, size in ((0x8F8A8, 12), (0xA8AE8, 12)):
                 off = 0x22ED64 + addr - 0x8A2A4
                 cpu.mem_write(addr, rom[off:off + size])
             cpu.mem_write(0xBE9A4, struct.pack('>f', 0.5))
@@ -443,6 +494,19 @@ class TrailUpdateStudy(unittest.TestCase):
                     args = (a,)
                     if i % 4 == 0:
                         cpu.mem_write(profile + 336, bytes([2]))
+                if body is not trial:
+                    fixtures.extend(struct.pack('<I', pc))
+                    if pc == 0x15143E64:
+                        fixtures.extend(struct.pack('<4f', *args, f))
+                    elif pc == 0x15144528:
+                        fixtures.extend(struct.pack('<3If', *args, f))
+                    elif pc == 0x1513D2F0:
+                        fixtures.extend(struct.pack('<8I', *args[0]))
+                        fixtures.extend(args[1] + bytes(2) + args[2])
+                    elif pc == 0x10022EC0:
+                        fixtures.extend(args[1])
+                    elif pc in (0x150AC9C0, 0x15143794, 0x1508B20C):
+                        fixtures.extend(struct.pack('<' + 'I' * len(args), *args))
                 calls.append((pc, args))
                 # Treat helper calls as clobbering volatile registers.
                 for j in (*range(1, 16), 24, 25):
@@ -456,10 +520,14 @@ class TrailUpdateStudy(unittest.TestCase):
 
             for pc in helpers:
                 cpu.hook_add(uc.UC_HOOK_CODE, helper, begin=pc, end=pc)
-            for i in range(320):
+            for i in range(512):
+                preset = (i - 320) % 4 if i >= 320 else None
                 calls, serial, children = [], 0, 0
                 capacity = 4 + i % 6
                 count = i % 3 if i % 11 == 0 else capacity - i % 2
+                if preset is not None:
+                    capacity = 15
+                    count = 15 - (i // 4) % 4
                 head, live = i // 3 % capacity, i // 5 % 2
                 obj, desc = bytearray(160), bytearray(340)
                 obj[1], obj[12] = 9, 7
@@ -477,6 +545,10 @@ class TrailUpdateStudy(unittest.TestCase):
                 struct.pack_into('>f', desc, 308, (i % 4) * 0.75)
                 struct.pack_into('>2f', desc, 320, 231.0, 16380.0)
                 desc[336] = (0, 2, 4, 6, 32, 48, 52)[i % 7]
+                if preset is not None:
+                    desc[:] = profiles[preset][1]
+                    struct.pack_into('>f', desc, 308, (0.0, 1.25, 2.5)[(i // 8) % 3])
+                callback = callbacks[desc[53]] if desc[53] != 255 else None
                 cpu.mem_write(actor, bytes(obj))
                 cpu.mem_write(profile, bytes(desc))
                 cpu.mem_write(origin + 20, struct.pack('>3f', 13.0, 16.0, -23.0))
@@ -484,8 +556,13 @@ class TrailUpdateStudy(unittest.TestCase):
                     age = (head - j - 1) % capacity
                     # Duplicate adjacent samples without collapsing the whole strip.
                     x = (1 if i % 9 == 0 and count >= 4 and age == 1 else age + 1) * 8.0
+                    if preset is not None:
+                        limit = struct.unpack_from('>f', desc, 40)[0]
+                        x = (age + 1) * limit / (6 + (i // 4) % 11)
                     cpu.mem_write(points + j * 40, struct.pack('>8fB3xf', x, -x * 0.25, x * 0.5,
                                                                j + 1, j - 3, j * 2, j + 1, 0, 127, 0))
+                if body is not trial:
+                    fixtures.extend(bytes(obj) + bytes(desc) + read(points, capacity * 40))
                 cpu.mem_write(child, b'X' * 6656)
                 cpu.mem_write(0x6FC00, (b'\xA5' if body is trial else b'\x5A') * 1024)
                 cpu.reg_write(reg.UC_MIPS_REG_SP, 0x70000)
@@ -510,11 +587,29 @@ class TrailUpdateStudy(unittest.TestCase):
                                  int(bool(read(profile + 336, 1)[0] & 2) and final_count >= 2))
                 self.assertEqual(sequence.count(0x150ADA20), 6 * children)
                 self.assertEqual(sequence.count(0x10022EC0), sum((i + j) % 3 != 0 for j in range(1, children + 1)))
+                if children:
+                    # Recompute the selection scan with single precision rounding.
+                    def single(x):
+                        return struct.unpack('>f', struct.pack('>f', x))[0]
+                    length = struct.unpack('>f', read(profile + 332, 4))[0]
+                    fraction = struct.unpack_from('>f', desc, 132)[0]
+                    target = single(length * fraction)
+                    distance = 0.0
+                    for age in range(final_count):
+                        offset = (head - age - 1) % capacity * 40
+                        segment = struct.unpack('>f', read(points + offset + 28, 4))[0]
+                        distance = single(distance + segment)
+                        if distance >= target:
+                            break
+                    self.assertGreaterEqual(distance, target, (i, preset, length, fraction))
+                    coverage.add(('emitted', preset, live))
                 coverage.add(('children', min(children, 2)))
                 coverage.add(('clipped', read(actor + 44, 1)[0] < count))
                 if count >= 2:
                     self.assertIn(0x15143E64, [pc for pc, _ in calls])
-                self.assertEqual(sum(pc == callback for pc, _ in calls), int(desc[53] == 0))
+                self.assertEqual(sum(pc == callback for pc, _ in calls), int(callback is not None))
+                if body is not trial:
+                    fixtures.extend(read(actor, 160) + read(profile, 340) + read(points, capacity * 40))
                 yield calls, read(actor, 160), read(profile, 340), read(points, capacity * 40), read(child, 6656)
 
         for i, (original, candidate) in enumerate(zip(simulate(retail(rom, ENTRY, 709 * 4)), simulate(trial))):
@@ -523,5 +618,10 @@ class TrailUpdateStudy(unittest.TestCase):
         self.assertTrue({('children', n) for n in range(3)} <= coverage)
         self.assertTrue({('clipped', False), ('clipped', True)} <= coverage)
         self.assertIn(("zero_segment", True), coverage)
+        for preset in range(4):
+            for live in (0, 1):
+                self.assertIn(('emitted', preset, live), coverage)
         self.assertTrue(set(helpers[:-1]) <= coverage)
         self.assertTrue({('allocated', False), ('allocated', True)} <= coverage)
+        self.assertEqual(hashlib.sha256(fixtures).hexdigest(), FIXTURE_SHA256)
+        (OUT / 'trail-fixtures.bin').write_bytes(fixtures)
