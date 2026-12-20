@@ -10,6 +10,7 @@ import argparse
 import csv
 import hashlib
 from pathlib import Path
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -172,7 +173,7 @@ def candidate_ledger(ledger, extra):
     return ledger.rstrip(b'\r\n') + b'\n' + extra.rstrip().encode() + b'\n'
 
 
-def build_slot(source, patches=None):
+def build_slot(source, patches=None, *, check_raw=False):
     """Compile the owner in isolation and reject overflow or changed neighbors."""
     from tools.experiments.game_actor_state_tick_integration import same_functions, symbol_rows
     from tools.experiments.game_paired_ground_constructor_match import payload
@@ -208,6 +209,19 @@ def build_slot(source, patches=None):
             raise ValueError(f'Unexpected slot size {len(raw)}')
         elf = (project / 'build/conker.us.elf').read_bytes()
         symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
+        if check_raw:
+            # Make removes both compact objects. Replay only the main recipe,
+            # since the no-unroll override belongs to func_1508F9F4.
+            recipes = [shlex.split(line) for line in result.stdout.splitlines()
+                       if line.startswith('../ido/ido5.3_recomp/cc ')]
+            recipe, = [cmd for cmd in recipes if cmd[-2] == target + '.compact']
+            subprocess.run(recipe, cwd=stage, check=True, capture_output=True)
+            compact, relocs = payload(stage / recipe[-2], name)
+            direct = struct.pack('>560I', *bound_blob(compact, relocs, symbols, elf_order=True))
+            if hashlib.sha256(direct).hexdigest() != (
+                    'f75424785cf9f13f7e96831099359e0270e1dc9c926d7e299af44b7fc0049947'):
+                raise AssertionError('Unexpected unpatched HUD updater')
+            verify_candidate(source, direct)
         words = bound_blob(raw, refs, symbols, elf_order=True)
         retail = struct.unpack_from('>558I', ROM.read_bytes(), 0xBDDEC)
         same = sum(a == b for a, b in zip(words, retail, strict=True))
@@ -232,6 +246,10 @@ def verify_candidate(source, raw):
 
 
 class HudModelReferenceTest(unittest.TestCase):
+    def test_production_updater(self):
+        source = (ROOT / 'conker/src/game_BC510.c').read_text()
+        self.assertEqual(build_slot(source, check_raw=True), ROM.read_bytes()[0xBDDEC:0xBE6A4])
+
     def test_moved_address(self):
         source = 'game_BC510,func_1509093C,0x34C,0x3C040000,0,R_MIPS_HI16:D_800D2558,-,move,,,true'
         dest = 'game_BC510,func_1509093C,0x2B8,0x1825,0x3C040000,-,R_MIPS_HI16:D_800D2558,move,,,false'
