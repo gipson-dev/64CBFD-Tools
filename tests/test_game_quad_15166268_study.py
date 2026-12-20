@@ -10,7 +10,7 @@ SOURCE = ROOT / 'conker/src/game/generated_193430.c'
 OUT = ROOT / 'conker/build/game-quad-15166268-study'
 NAME = 'func_15166268'
 ENTRY = 0x15166268
-BOUND_HASH = '6a2e90c32564736671f96815cd814f553115aa0ae54004e74878812f07b2f5f9'
+BOUND_HASH = '542b6b9dc73d20bdd317cc958121a3fe2b4d4a811899eb681b6a6dfc7b187fb0'
 CANDIDATE = r"""
 typedef struct {
     u8 pad[16];
@@ -30,9 +30,9 @@ f32 func_150489B0(u8);
 Gfx *func_15166268(Gfx *dl, Quad193430 *q, s32 unused) {
     s32 life, x, y, z, r, alpha, half, fade, dx, dz, i;
     Point193430 p[4];
-    f32 sx, cy;
+    f32 sx;
     volatile f32 cx, sy; /* Experimental spills across the angle calls. */
-    f32 temp, tz;
+    f32 cy, temp, tz;
 
     life = q->life;
     if (life) {
@@ -78,9 +78,15 @@ Gfx *func_15166268(Gfx *dl, Quad193430 *q, s32 unused) {
             p[2].x = r;  p[2].y = -r; p[2].z = 0;
             p[3].x = -r; p[3].y = -r; p[3].z = 0;
             sx = func_15048A40(q->pitch);
-            sy = func_15048A40(q->yaw);
-            cx = func_150489B0(q->pitch);
-            cy = func_150489B0(q->yaw);
+            /* Stage the next angle before spilling the preceding result.
+             * The scratch integer becomes the vertex index after the calls. */
+            temp = func_15048A40(q->yaw);
+            i = q->pitch;
+            sy = temp;
+            tz = func_150489B0(i);
+            i = q->yaw;
+            cx = tz;
+            cy = func_150489B0(i);
             {
                 Point193430 *pt;
                 for (i = 0, pt = p; pt < p + 4; i++, pt++) {
@@ -145,7 +151,10 @@ class QuadLayout(unittest.TestCase):
         diff = [i for i in range(404) if words[i] != original[i]]
         self.assertEqual([i for i in diff if i < 200], [107])
         self.assertEqual(words[357:], original[357:])
-        self.assertEqual(len(diff), 123)
+        # The two cosine calls now spill the prior results in their delay slots.
+        self.assertEqual(words[223:232], original[223:232])
+        self.assertEqual((words[228], words[231]), (0xE7A00078, 0xE7A0007C))
+        self.assertEqual(len(diff), 119)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_HASH)
         (OUT / 'bound.bin').write_bytes(body)
 
