@@ -1,0 +1,300 @@
+"""Private IDO layout experiment for the actor dimension switch. No installation."""
+import hashlib
+from pathlib import Path
+import struct
+import subprocess
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / 'conker/src/game/generated_A9260.c'
+OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
+NAME = 'func_1507C3E0'
+ENTRY = 0x1507C3E0
+TABLE = 0x8009B4A0
+BOUND_HASH = 'b070d584d785fffdbbd0d554de3b0361124c73ffc1f8f0f87bba770e620a2303'
+ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
+CANDIDATE = r"""
+void func_1507C3E0(struct127 *arg0, u16 *volatile arg1, u16 *arg2, u16 *arg3) {
+    /* Layout probe only. Slots 17, 30 and 31 map to sp+0x64, 0x98 and 0x9C. */
+    volatile f32 dims[32];
+    f32 height;
+    DimensionStateA9260 *state;
+    DimensionCameraA9260 *camera;
+
+    f32 radius;
+    s32 scaled = 1;
+
+    dims[17] = 0.0f;
+    if (arg0->interaction_state == 0) {
+        dims[31] = 180.0f;
+        radius = dims[30] = 60.0f;
+        goto publish;
+    }
+    if (arg0->interaction_state == 0x2D) {
+        camera = (DimensionCameraA9260 *)arg0->camera;
+        dims[31] = camera->unk960;
+        radius = dims[30] = camera->unk95C;
+        goto publish;
+    }
+    if (arg0->interaction_state == 4) {
+        dims[31] = (f32)arg0->unkE6 * 6.0f;
+        radius = dims[30] = (f32)arg0->unkE4 * 3.0f;
+        goto publish;
+    }
+    if (arg0->interaction_state == 0x2C) {
+        dims[31] = 160.0f;
+        radius = dims[30] = 80.0f;
+        goto publish;
+    }
+    if (arg0->unk5 == 5) {
+        dims[31] = (f32)arg0->unkE6 + (f32)arg0->unkE6;
+        radius = dims[30] = (f32)arg0->unkE4;
+        goto publish;
+    }
+
+    switch (arg0->id) {
+    case 0x00:
+    case 0x01:
+    case 0x02:
+    case 0x03:
+    case 0x04:
+    case 0x3B:
+    case 0x75:
+    case 0x80:
+    case 0x82:
+    case 0x88:
+    case 0x90:
+    case 0x96:
+    case 0x98:
+    case 0x9C:
+    case 0x9D:
+    case 0x9F:
+    case 0xA0:
+    case 0xB0:
+    case 0xB1:
+    case 0xB2:
+    case 0xB4:
+        state = (DimensionStateA9260 *)arg0->unk31C;
+        if ((state != NULL) && (state->unk4 != 0)) {
+            radius = dims[30] = 60.0f;
+            height = 80.0f;
+        } else if ((state != NULL) && (state->unk17 != 0)) {
+            dims[30] = 70.0f;
+            radius = dims[30];
+            height = 300.0f;
+        } else if (arg0->in_water != 0) {
+            radius = dims[30] = 90.0f;
+            height = 180.0f;
+        } else {
+            radius = dims[30] = 60.0f;
+            height = 180.0f;
+            if (state != NULL) {
+                camera = (DimensionCameraA9260 *)arg0->camera;
+                if (((camera != NULL) && (camera->unk73C != 0)) ||
+                    (state->unk197 != 0) || (state->unk1B3 != 0)) {
+                    dims[30] = 120.0f;
+                    radius = dims[30];
+                }
+                height += (f32)state->unk1A6;
+            }
+        }
+        if ((state != NULL) && ((state->unk4E & 0xF) == 1) &&
+            (state->unk4F == 0) && (arg0->xz_velocity < 40.0f)) {
+            radius = dims[30] = 110.0f;
+            height = 500.0f;
+        }
+        break;
+    case 0x25: case 0x2E:
+        dims[30] = 90.0f;
+        radius = dims[30];
+        height = 70.0f;
+        break;
+    case 0x36:
+        dims[30] = 90.0f;
+        radius = dims[30];
+        height = D_8009B688;
+        break;
+    case 0x9A:
+        radius = dims[30] = 45.0f;
+        height = 60.0f;
+        scaled = 0;
+        break;
+    case 0xAC:
+        radius = dims[30] = 30.0f;
+        height = 90.0f;
+        scaled = 0;
+        break;
+    case 0x89: case 0xBA:
+        radius = dims[30] = 30.0f;
+        height = 60.0f;
+        scaled = 0;
+        break;
+    case 0x53:
+        if (D_800BE616 != 0) {
+            radius = dims[30] = 150.0f;
+            height = 300.0f;
+        } else {
+            dims[30] = 90.0f;
+            radius = dims[30];
+            height = 250.0f;
+        }
+        break;
+    default:
+        height = (f32)arg0->unkE6 + (f32)arg0->unkE6;
+        radius = dims[30] = (f32)arg0->unkE4;
+        scaled = 0;
+    }
+
+    dims[31] = height;
+    if ((arg0->unk13C >= 101) &&
+        (D_800B85A4[arg0->unk13C * 0x32C] == 0x13)) {
+        radius += 120.0f * arg0->xz_scale;
+        dims[31] += 100.0f * arg0->y_scale;
+    }
+    if (scaled) {
+        dims[31] *= arg0->y_scale;
+        dims[30] *= arg0->xz_scale;
+        radius *= arg0->xz_scale;
+    }
+
+publish:
+    if (arg1 != NULL) {
+        *arg1 = (u16)(s32)dims[31];
+    }
+    if (arg2 != NULL) {
+        *arg2 = (u16)(s32)dims[30];
+    }
+    if (arg3 != NULL) {
+        *arg3 = (u16)(s32)radius;
+    }
+}
+""".strip()
+
+
+def proposed(source):
+    signature = CANDIDATE.split(' {', 1)[0]
+    old = signature.replace('*volatile arg1', '*arg1')
+    if source.count(old) != 2 or source.count(old + ';') != 1:
+        raise ValueError('Unexpected dimension helper declaration or definition')
+    start = source.index(old + ' {')
+    end = source.index('\n}', start) + 2
+    return source[:start].replace(old + ';', signature + ';') + CANDIDATE + source[end:]
+
+
+class DimensionLayout(unittest.TestCase):
+    def test_retail_switch_tables(self):
+        from tools.experiments.game_remaining_donor_candidates import compile_owner
+        from tools.pad_generated_object import parse_object
+
+        OUT.mkdir(parents=True, exist_ok=True)
+        original = SOURCE.read_bytes()
+        obj, _ = compile_owner(ROOT, OUT, proposed(original.decode().replace('\r\n', '\n')), 'trial')
+        text, functions, relocations = parse_object(obj)
+        start = functions[NAME]['value']
+        size = functions[NAME]['size']
+        self.assertEqual(size, 317 * 4)
+        body = bytearray(text[start:start + size])
+        self.assertEqual(body[:4], bytes.fromhex('27bdff60'))
+        rom = (ROOT / 'conker/conker.us.bin').read_bytes()
+        data = subprocess.check_output(['mips-linux-gnu-objcopy', '-O', 'binary',
+                                        '--only-section=.rodata', str(obj), '/dev/stdout'])
+        offsets = struct.unpack_from('>122I', data)
+        targets = [ENTRY + offset - start for offset in offsets]
+        self.assertEqual(sorted(set(targets)), [ENTRY + 4 * i for i in
+                         (101, 189, 196, 203, 210, 217, 224, 241)])
+        self.assertEqual(struct.pack('>122I', *targets), rom[ROM_TABLE:ROM_TABLE + 488])
+
+        # Bind the three original table loads and three named global references.
+        refs = {p - start: v for p, v in relocations.items() if start <= p < start + size}
+        expected = {}
+        for hi, lo, symbol, addend in (
+                (77, 79, '.rodata', 0), (88, 90, '.rodata', 280), (96, 98, '.rodata', 468),
+                (198, 202, 'D_8009B688', 0), (224, 225, 'D_800BE616', 0),
+                (252, 265, 'D_800B85A4', 0)):
+            address = (TABLE if symbol == '.rodata' else int(symbol[2:], 16)) + addend
+            for index, kind, raw, bound in ((hi, 'HI16', 0, (address + 0x8000) >> 16),
+                                             (lo, 'LO16', addend, address & 0xFFFF)):
+                expected[index * 4] = [('R_MIPS_' + kind, symbol)]
+                self.assertEqual(struct.unpack_from('>H', body, index * 4 + 2)[0], raw)
+                struct.pack_into('>H', body, index * 4 + 2, bound)
+        self.assertEqual(refs, expected)
+        retail = struct.unpack_from('>317I', rom, 0xA9890)
+        words = struct.unpack('>317I', body)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 68)
+        self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_HASH)
+        self.assertEqual(SOURCE.read_bytes(), original)
+        (OUT / 'bound.bin').write_bytes(body)
+
+    def test_z_guest_outputs(self):
+        try:
+            import unicorn as uc
+            from unicorn import mips_const as reg
+        except ImportError:
+            self.skipTest('Run this method with Unicorn after the IDO layout check')
+        rom = (ROOT / 'conker/conker.us.bin').read_bytes()
+        candidate = (OUT / 'bound.bin').read_bytes()
+        self.assertEqual(hashlib.sha256(candidate).hexdigest(), BOUND_HASH)
+
+        def execute(code):
+            machine = uc.Uc(uc.UC_ARCH_MIPS, uc.UC_MODE_MIPS32 | uc.UC_MODE_BIG_ENDIAN)
+            machine.mem_map(0, 0x400000)
+            machine.mem_map(0x15000000, 0x200000)
+            machine.mem_write(0x82B20, rom[0x2275E0:0x2575E0])
+            machine.mem_write(ENTRY, code)
+            actor, camera, state = 0x80110000, 0x80120000, 0x80130000
+            stack, stop = 0x80300000, 0x151FFF00
+
+            def put(address, value, size=4):
+                mask = (1 << (size * 8)) - 1
+                machine.mem_write(address & 0xFFFFFF, (value & mask).to_bytes(size, 'big'))
+
+            def put_float(address, value):
+                machine.mem_write(address & 0xFFFFFF, struct.pack('>f', value))
+
+            results = []
+            for k in range(32):
+                put(actor, (1, 0, 45, 4, 44, 1)[k - 26] if k >= 26 else 1)
+                put(actor + 5, int(k == 31) * 5, 1)
+                put(actor + 0x318, camera if k != 14 else 0)
+                put(actor + 0x31C, state if k != 1 else 0)
+                put(actor + 0xE6, -37 if k % 2 else 99, 2)
+                put(actor + 0xE4, 40, 2)
+                put(actor + 0xAD, k == 4, 1)
+                put_float(actor + 0x3C, (20, 40, -1, 41)[k % 4])
+                put_float(actor + 0x14C, 1.5 if k % 2 else 1)
+                put_float(actor + 0x150, 0.75 if k % 3 else 1)
+                index = (100, 101, 103, 102)[k % 4]
+                put(actor + 0x13C, index, 1)
+                put(0xB85A4 + 812 * index, 19 if k % 5 else 0, 1)
+                put(camera + 0x73C, k == 5, 2)
+                put_float(camera + 0x95C, 77.25)
+                put_float(camera + 0x960, 88.75)
+                put(state + 4, k == 2)
+                for off, condition in ((0x17, 3), (0x197, 6), (0x1B3, 7), (0x4F, 12)):
+                    put(state + off, k == condition, 1)
+                put(state + 0x1A6, 23, 2)
+                put(state + 0x4E, 17 if 8 <= k <= 12 else 0, 1)
+                put(0xBE616, k % 2, 1)
+                for subtype in range(256):
+                    put(actor + 4, subtype, 1)
+                    machine.reg_write(reg.UC_MIPS_REG_SP, stack)
+                    machine.reg_write(reg.UC_MIPS_REG_RA, stop)
+                    machine.reg_write(reg.UC_MIPS_REG_A0, actor)
+                    for n in range(3):
+                        put(0x140000 + 2 * n, 0x5555, 2)
+                        omitted = 16 <= k < 24 and k & (1 << n)
+                        machine.reg_write(reg.UC_MIPS_REG_A1 + n, 0 if omitted else 0x80140000 + 2 * n)
+                    machine.emu_start(ENTRY, stop, count=500)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_PC), stop)
+                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
+                    results.append(bytes(machine.mem_read(0x140000, 6)))
+            return results
+
+        retail = execute(rom[0xA9890:0xA9D90])
+        self.assertEqual((len(retail), len(set(retail))), (8192, 106))
+        actual = execute(candidate)
+        for index, (reference, trial) in enumerate(zip(retail, actual, strict=True)):
+            self.assertEqual(reference, trial, divmod(index, 256))
+
+if __name__ == '__main__':
+    unittest.main()
