@@ -196,6 +196,35 @@ publish:
 }""".strip()
 
 
+STORE_HASH = '9d66afbbf094b342437d9297d901bb92afb610157c626a53838d4347c8124187'
+
+
+def store_candidate():
+    """Keep all three stores aligned while testing direct stack-relative floats."""
+    prefix = CANDIDATE.split('publish:')[0]
+    start = prefix.index('    enum {')
+    end = prefix.index('    f32 height;', start)
+    prefix = prefix[:start] + """    /* Experimental IDO layout only. Preserve sp+0x9C, 0x98 and 0x64. */
+    volatile f32 publishedHeight, baseRadius;
+    u8 gap[48];
+    volatile f32 clear[1];
+    u8 reserved[36];
+""" + prefix[end:]
+    prefix = prefix.replace('u16 *volatile baseOutput = arg2;', 'u16 *radiusAddress = arg3;')
+    prefix = prefix.replace('dims[CLEAR_SLOT]', 'clear[0]').replace(
+        'dims[HEIGHT]', 'publishedHeight').replace('dims[BASE_RADIUS]', 'baseRadius')
+    return prefix + """publish:
+    {
+        u16 **heightOutput = &arg1;
+        u16 **baseOutput = &arg2;
+        u16 **radiusOutput = &arg3;
+        if (*heightOutput != NULL) **heightOutput = (u16)(s32)publishedHeight;
+        if (*baseOutput != NULL) **baseOutput = (u16)(s32)baseRadius;
+        if (*radiusOutput != NULL) *radiusAddress = (u16)(s32)radius;
+    }
+}"""
+
+
 def output_candidate():
     """Isolate the output branch placement without replacing the closer register match."""
     prefix = CANDIDATE.split('publish:')[0]
@@ -234,6 +263,12 @@ class DimensionLayout(unittest.TestCase):
     def test_retail_switch_tables(self):
         self.check_layout(CANDIDATE, OUT, BOUND_HASH)
 
+    def test_store_layout(self):
+        self.check_layout(store_candidate(), OUT / 'stores', STORE_HASH)
+
+    def test_z_guest_stores(self):
+        self.check_guest(OUT / 'stores', STORE_HASH)
+
     def test_output_branch_layout(self):
         self.check_layout(output_candidate(), OUT / 'outputs', OUTPUT_HASH)
 
@@ -251,7 +286,8 @@ class DimensionLayout(unittest.TestCase):
         text, functions, relocations = parse_object(obj)
         start = functions[NAME]['value']
         size = functions[NAME]['size']
-        self.assertEqual(size, 317 * 4)
+        stores = digest == STORE_HASH
+        self.assertEqual(size, (314 if stores else 317) * 4)
         body = bytearray(text[start:start + size])
         self.assertEqual(body[:4], bytes.fromhex('27bdff60'))
         rom = (ROOT / 'conker/conker.us.bin').read_bytes()
@@ -287,12 +323,20 @@ class DimensionLayout(unittest.TestCase):
                 struct.pack_into('>H', body, index * 4 + 2, bound)
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
-        words = struct.unpack('>317I', body)
+        words = struct.unpack(f'>{size // 4}I', body)
         outputs = digest == OUTPUT_HASH
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 92 if outputs else 131)
-        base_index, scratch = (2, 7) if outputs else (4, 8)
-        self.assertEqual(words[base_index] >> 16, 0x27A0 | scratch)
-        displacement = words[base_index] & 0xFFFF
+        expected = 105 if stores else (92 if outputs else 131)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), expected)
+        if stores:
+            scratch, displacement = 29, 0
+            self.assertEqual(words[6:8], (0x27AE0064, 0xE5C40000))
+            self.assertEqual([i for i, w in enumerate(words) if w >> 26 == 0x29],
+                             [296, 304, 311])
+            self.assertEqual(words[-2:], (0x03E00008, 0x27BD00A0))
+        else:
+            base_index, scratch = (2, 7) if outputs else (4, 8)
+            self.assertEqual(words[base_index] >> 16, 0x27A0 | scratch)
+            displacement = words[base_index] & 0xFFFF
         # These four paths transfer 90.0f to two different FPRs and store
         # the first one in the branch delay slot at sp + 0x98.
         for index in (131, 192, 199, 237):
@@ -308,7 +352,9 @@ class DimensionLayout(unittest.TestCase):
 
         # Camera and state 4 publish height first. Type 5 reverses the
         # stores, but still reads the signed height before the radius.
-        if outputs:
+        if stores:
+            self.assertEqual(words[60:62], (0x848800E6, 0x848900E4))
+        elif outputs:
             self.assertEqual(words[60:62], (0x849900E6, 0x848800E4))
         else:
             self.assertEqual(words[60:62], retail[60:62])
@@ -347,10 +393,10 @@ class DimensionLayout(unittest.TestCase):
         expected_branches = branches(retail)
         actual_branches = branches(words)
         self.assertEqual({i for i, _, _ in expected_branches - actual_branches},
-                         {287, 306} if outputs else {287, 290, 298, 306})
+                         {287, 306} if outputs or stores else {287, 290, 298, 306})
         self.assertEqual({i for i, _, _ in actual_branches - expected_branches},
-                         {308} if outputs else {291, 300, 309})
-        if outputs:
+                         {306} if stores else ({308} if outputs else {291, 300, 309}))
+        if outputs or stores:
             # Taken branches fetch the next pointer even when this destination is NULL.
             for index, dst, offset in ((290, 298, 168), (298, 306, 172)):
                 self.assertIn((index, 20, dst), actual_branches)
@@ -588,7 +634,7 @@ class DimensionLayout(unittest.TestCase):
                     self.assertEqual(machine.mem_read(0x140000, 6), struct.pack('>HHH', h, r, r))
             # Six duplicated instructions and the unsigned-conversion correction after
             # a zero-extending halfword load were not reached in these fixtures.
-            self.assertEqual(set(range(317)) - visited,
+            self.assertEqual(set(range(314 if digest == STORE_HASH and code == candidate else 317)) - visited,
                              {28, 47, 70, 124, 135, 162, 163, 164, 235})
             # Execute the complete original list walker with sparse state pointers.
             caller = ENTRY - 0x70
