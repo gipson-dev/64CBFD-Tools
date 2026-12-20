@@ -406,6 +406,46 @@ class DimensionLayout(unittest.TestCase):
                     outputs = bytes(machine.mem_read(0x140000, 6))
                     dimensions = bytes(machine.mem_read(frame + 0x98, 8))
                     results.append((outputs, dimensions))
+                if k == 1:
+                    # A scaled attachment gives three distinct truncated results.
+                    # Test every combination of NULL, shared and separate pointers.
+                    from itertools import product
+                    put(actor + 4, 0, 1)
+                    shim = stop - 0x100
+                    # ldc1 f20,0(sp) / jal helper / nop / j stop / sdc1 f20,8(sp)
+                    machine.mem_write(shim, struct.pack('>5I', 0xD7B40000,
+                                      0x0C000000 | ((ENTRY >> 2) & 0x3FFFFFF), 0,
+                                      0x08000000 | ((stop >> 2) & 0x3FFFFFF), 0xF7B40008))
+                    writes = []
+
+                    def observe_output(emu, access, address, size, value, data):
+                        writes.append((address & 0xFFFFFF, size, value & 0xFFFF))
+
+                    hook = machine.hook_add(uc.UC_HOOK_MEM_WRITE, observe_output,
+                                            begin=0x140000, end=0x140005)
+                    for case, slots in enumerate(product(range(4), repeat=3)):
+                        sentinel = struct.pack('>II', 0x40212345 + case, 0x41890123 - case)
+                        machine.mem_write(stack & 0xFFFFFF, sentinel + bytes(8))
+                        machine.mem_write(0x140000, b'\x55' * 6)
+                        machine.reg_write(reg.UC_MIPS_REG_SP, stack)
+                        machine.reg_write(reg.UC_MIPS_REG_A0, actor)
+                        expected = []
+                        result = [0x5555] * 3
+                        for n, (slot, value) in enumerate(zip(slots, (191, 90, 360))):
+                            pointer = 0x80140000 + 2 * (slot - 1) if slot else 0
+                            machine.reg_write(reg.UC_MIPS_REG_A1 + n, pointer)
+                            if slot:
+                                expected.append((pointer & 0xFFFFFF, 2, value))
+                                result[slot - 1] = value
+                        writes.clear()
+                        machine.emu_start(shim, stop, count=500)
+                        self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_PC), stop)
+                        self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
+                        self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_RA), shim + 12)
+                        self.assertEqual(machine.mem_read((stack & 0xFFFFFF) + 8, 8), sentinel)
+                        self.assertEqual(writes, expected, slots)
+                        self.assertEqual(machine.mem_read(0x140000, 6), struct.pack('>3H', *result))
+                    machine.hook_del(hook)
             # Isolate the three independent doubling triggers without attachment
             # or scale adjustments. A missing camera must suppress only its flag.
             put(actor, 1)
