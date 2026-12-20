@@ -1,4 +1,4 @@
-"""Rebuild the private scene-node update and check it against the US image."""
+"""Check the unguarded scene-node update and the derived US schedule."""
 import hashlib
 from pathlib import Path
 import struct
@@ -7,6 +7,7 @@ import unittest
 
 from tools.tests.game_private_owner_link import PrivateOwnerLink
 from tools.tests.game_scene_node_update_15030468_guest import replay
+from tools.tests.game_scene_node_update_15030468_schedule import schedule
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -218,6 +219,8 @@ next_pass:
 
 
 def proposed(source):
+    if source.count(CANDIDATE) == 1 and STUB not in source:
+        return source
     if source.count(STUB) != 1:
         raise ValueError('Unexpected node update definition')
     return source.replace(STUB, CANDIDATE)
@@ -261,9 +264,48 @@ class SceneNodeUpdate(unittest.TestCase):
         cls.retail = cls.rom[0x5D918:0x5DFA4]
         (OUT / 'bound.bin').write_bytes(cls.raw)
 
+    def test_typed_caller_and_callbacks(self):
+        from tools.experiments.game_remaining_donor_candidates import compile_owner
+        from tools.pad_generated_object import parse_object
+        from tools.tests.game_scene_node_update_15030468_callers import caller_replay
+
+        caller = (SOURCE.parent / 'generated_58F80.c').read_text()
+        old, new = 's32 func_15030468();', 'void func_15030468(void);'
+        self.assertEqual(caller.count(old) + caller.count(new), 1)
+        if STUB not in SOURCE.read_text():
+            self.assertIn(new, caller)
+        before, _ = compile_owner(ROOT, OUT, caller.replace(new, old), 'caller-before')
+        typed, _ = compile_owner(ROOT, OUT, caller.replace(old, new), 'caller-typed')
+        self.assertEqual(parse_object(before), parse_object(typed))
+        # The next symbol is at 0x8008422C. Slots 0, 25 and 26 are null.
+        table = struct.unpack_from('>27I', self.rom, 0x2275E0 + 0x841C0 - 0x82B20)
+        self.assertEqual([i for i, pc in enumerate(table) if not pc], [0, 25, 26])
+        self.assertEqual(len(set(table[1:25])), 24)
+        self.assertEqual((table[2], table[15], table[20]),
+                         (0x15031E2C, 0x150337E4, 0x15033E00))
+        for code in (self.retail, self.raw):
+            caller_replay(self, self.rom, code)
+
+    def test_native(self):
+        from tools.tests.game_scene_node_update_15030468_native import native, record
+
+        cases, _ = replay(self.retail)
+        expected = b''.join(map(record, cases))
+        self.assertEqual(len(expected), 246200)
+        for opt in ('-O0', '-O2'):
+            with self.subTest(optimization=opt):
+                self.assertEqual(native(CANDIDATE, opt), expected)
+        for old, new in (('node[5] = 1;', 'node[5] = 0;'),
+                         ('deferred = 1;', 'deferred = 0;'),
+                         ('180.0f / 32768.0f', '90.0f / 32768.0f'),
+                         ('-= D_800BE9E4;', '-= 1;')):
+            with self.subTest(mutation=old):
+                self.assertIn(old, CANDIDATE)
+                self.assertNotEqual(native(CANDIDATE.replace(old, new), '-O2'), expected)
+
     def test_owner_and_caller(self):
         self.assertEqual(self.neighbors, 39)
-        self.assertEqual(SOURCE.read_text().count(STUB), 1)
+        self.assertIn(CANDIDATE, proposed(SOURCE.read_text()))
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(), BOUND_HASH)
         self.assertEqual(len(self.raw), 416 * 4)
         self.assertEqual(self.raw[:4], self.retail[:4])
@@ -273,6 +315,17 @@ class SceneNodeUpdate(unittest.TestCase):
         expected = list(calls(self.retail))
         self.assertEqual((len(expected), expected.count('callback')), (24, 1))
         self.assertEqual(list(calls(self.raw)), expected)
+        scheduled, origins = schedule(self.raw)
+        self.assertEqual(scheduled, self.retail)
+        self.assertEqual([origins[i] for i, (word,) in enumerate(struct.iter_unpack('>I', scheduled))
+                          if word >> 26 == 3],
+                         [i for i, (word,) in enumerate(struct.iter_unpack('>I', self.raw))
+                          if word >> 26 == 3])
+        if STUB not in SOURCE.read_text():
+            from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+            elf = (ROOT / 'conker/build/conker.us.elf').read_bytes()
+            pos = elf_slot_offset(elf, ENTRY, len(scheduled))
+            self.assertEqual(elf[pos:pos + len(scheduled)], scheduled)
         jal = struct.pack('>I', 0x0C000000 | ((ENTRY >> 2) & 0x3FFFFFF))
         self.assertEqual([0x15000000 + i for i in range(0, 0x200000, 4)
                           if self.rom.startswith(jal, 0x2D4B0 + i)], [0x1502C164])
@@ -312,6 +365,15 @@ class SceneNodeUpdateLink(PrivateOwnerLink, unittest.TestCase):
     body_hash = BOUND_HASH
     make_args = ()
     recipe_marker = '--rodata-symbol jtbl_80096F40_game'
+
+    def private_ledger(self, ledger):
+        key = 'generated_5D2C0,' + NAME + ','
+        rows = ledger.splitlines(keepends=True)
+        if STUB not in SOURCE.read_text():
+            self.assertEqual(sum(row.startswith(key) for row in rows), 148)
+            self.old_size = self.slot_size
+            ledger = ''.join(row for row in rows if not row.startswith(key))
+        return super().private_ledger(ledger)
 
     def check_extra(self, linked):
         from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
