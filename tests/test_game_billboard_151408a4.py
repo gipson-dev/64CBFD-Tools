@@ -139,7 +139,7 @@ def compare(rom, candidate):
     print(f'768 cases, {count} quads, {len(candidate) // 4} words')
 
 
-def make_candidate(source):
+def make_candidate(source, *, check_raw=False):
     """Require a complete in-slot function and unchanged neighboring relocations."""
     import subprocess
     import tempfile
@@ -170,6 +170,28 @@ def make_candidate(source):
             raise ValueError('Billboard candidate does not fit the original slot')
         elf = (project / 'build/conker.us.elf').read_bytes()
         symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
+        if check_raw:
+            import csv
+            import shlex
+            from tools.experiments.game_billboard_schedule import guards
+
+            if count != 15:
+                raise AssertionError('Unexpected neighbor count')
+            recipe = shlex.split(result.stdout.splitlines()[0])
+            if recipe[-3:] != ['-o', target + '.compact', 'src/game_16DC80.c']:
+                raise AssertionError('Unexpected IDO recipe')
+            compiled = subprocess.run(recipe, cwd=stage, capture_output=True, text=True)
+            if compiled.returncode:
+                raise RuntimeError(compiled.stdout + compiled.stderr)
+            body, bindings = payload(stage / (target + '.compact'), name)
+            with (stage / 'retail_word_patches.us.csv').open(newline='') as ledger:
+                rows = [row[2:7] for row in csv.reader(ledger) if row[1:2] == [name]]
+            if len(rows) != 419 or rows != list(guards(body, bindings)):
+                raise AssertionError('Unexpected billboard guard fields')
+            before = struct.pack('>576I', *bound_blob(body, bindings, symbols, elf_order=True))
+            if hashlib.sha256(before).hexdigest() != '882cc5e5ed2ce4bf205532c7c48ee38cf9ac652e3e7ea36540a76eae89d5eee8':
+                raise AssertionError('Unexpected unpatched billboard code')
+            compare(ROM.read_bytes(), before)
         words = bound_blob(raw, refs, symbols, elf_order=True)
         retail = struct.unpack_from('>576I', ROM.read_bytes(), 0x16DD54)
         same = sum(a == b for a, b in zip(words, retail, strict=True))
@@ -209,6 +231,14 @@ extern f32 fabsf(f32);
 
 
 class BillboardTest(unittest.TestCase):
+    def test_production(self):
+        source = (ROM.parent / 'src/game_16DC80.c').read_text()
+        rom = ROM.read_bytes()
+        slot = make_candidate(source, check_raw=True)
+        self.assertEqual(slot, rom[0x16DD54:0x16E654])
+        compare(rom, slot)
+        native_check(source, rom)
+
     def test_strict_cutoffs(self):
         rom = ROM.read_bytes()
         # Change one c.lt.s to c.le.s at a time. Equality must reject the draw.
