@@ -6,7 +6,7 @@ BUILD='conker/build/game-oriented-strip-1513FAB4-study'
 SOURCE='conker/src/game_169510.c'
 FUNCTION='func_1513FAB4'
 ENTRY,ROM,WORDS,FRAME=0x1513FAB4,0x16CF64,336,152
-RAW_SHA256='d42dd972ba0923f2fc42a864fd8ced4acba10ebbcd29775ef45204e4a79fc7fe'
+RAW_SHA256='320855fc65d79b3559702794d729a0e2708542a9c4c3bdf156844cf710200e87'
 CANDIDATE = r'''
 /* Build the view-facing strip between the scaled endpoints. */
 Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
@@ -37,9 +37,9 @@ Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
     delta.x = (*(f32 *)(actor + 64)) - (*(f32 *)(actor + 52));
     delta.y = (*(f32 *)(actor + 68)) - (*(f32 *)(actor + 56));
     delta.z = (*(f32 *)(actor + 72)) - (*(f32 *)(actor + 60));
-    delta.x *= factor;
     delta.y *= factor;
     delta.z *= factor;
+    delta.x *= factor;
     end.x = (*(f32 *)(actor + 52)) + delta.x;
     end.y = (*(f32 *)(actor + 56)) + delta.y;
     end.z = (*(f32 *)(actor + 60)) + delta.z;
@@ -53,9 +53,9 @@ Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
     length = side.x * side.x + side.y * side.y + side.z * side.z;
     if (length != 0.0f) {
         factor = width / sqrtf(length);
+        side.z *= factor;
         side.x *= factor;
         side.y *= factor;
-        side.z *= factor;
     } else {
         side.x = 0;
         side.y = 0;
