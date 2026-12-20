@@ -1,5 +1,7 @@
-"""Selector 7 ribbon study. Run test_owner under WSL before guest-only runs."""
+"""Selector 7 ribbon. Run test_owner under WSL before guest-only runs."""
 import hashlib
+import re
+import subprocess
 from pathlib import Path
 import struct
 import unittest
@@ -9,206 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-ribbon-150b4710-study'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = '62c37d2da330c1a89c61720a9a5fccd50e5c1d8b41188350e67d5adc1edb2f46'
-CANDIDATE = r"""
-#include <math.h>
-
-extern u8 *D_800DBFF0;
-extern u8 D_80091238[];
-extern u32 D_800D2C9C;
-void func_151D5D60(void *, s16, s32, Vtx **, u8 *);
-Gfx *func_15142E24(Gfx *, void *, s32, s32, s32, s32, s32, u8, u8 *, u8 *, s32);
-Gfx *func_15142B7C(Gfx *, u32, u32);
-Gfx *func_15142C10(Gfx *, s32, s32, s32, s32, u8 *);
-Gfx *func_1513F4E4(Gfx *, u8, u8 *);
-Gfx *func_15142FBC(Gfx *, u32, u32, u8 *);
-
-/* Build a camera-facing ribbon from the live ring, preserving texture seams. */
-Gfx *func_150B4710(ParticleRingOwner150B40E8 *owner, Gfx *output, s16 view) {
-    Vtx *cursor;
-    s16 remaining;
-    ParticlePosition150B3F5C position, previousPosition;
-    s32 index, previous;
-    ParticleRingAux150B40E8 *profile;
-    f32 dx, dy, dz;
-    ParticleRingRecord150B40E8 *entry;
-    f32 normalX, normalY, normalZ;
-    f32 eyeX, eyeY, eyeZ;
-    ParticlePosition150B3F5C *eye;
-    u8 phase, previousPhase;
-    s16 alpha, previousAlpha;
-    u8 sync, factor;
-    f32 lengthSquared, scale;
-    ParticleRingRecord150B40E8 *entries;
-
-    if (owner->count >= 2) {
-        func_151D5D60((u8 *)owner + 0x84, view, owner->capacity * 32 + 0xA0, &cursor, NULL);
-        if (cursor != NULL) {
-            eye = (ParticlePosition150B3F5C *)(D_800DBFF0 + view * 0x9A0 + 0x2F8);
-            entries = owner->records;
-            sync = 1;
-            profile = owner->aux;
-            factor = 0;
-            if (profile->flags & 2) {
-                remaining = profile->fadeInCount;
-                index = owner->tail;
-                /* Retail enters once even when the fade count initially equals zero. */
-                do {
-                    entries[index].opacity = factor;
-                    factor += profile->fadeInStep;
-                    index++;
-                    if (index == owner->capacity) index = 0;
-                    remaining = (s16)(remaining - 1);
-                } while (remaining != 0 && index != owner->head);
-            }
-            /* The backward fade overwrites marks where the two passes overlap. */
-            if (profile->flags & 4) {
-                s32 backwardIndex;
-                backwardIndex = owner->head - 1;
-                remaining = profile->fadeOutCount;
-                factor = 0;
-                if (backwardIndex < 0) backwardIndex = owner->capacity - 1;
-                do {
-                    entries[backwardIndex].opacity = factor;
-                    factor += profile->fadeOutStep;
-                    backwardIndex--;
-                    if (backwardIndex < 0) backwardIndex = owner->capacity - 1;
-                    remaining = (s16)(remaining - 1);
-                } while (remaining != 0 && backwardIndex != owner->head);
-            }
-            output = func_15142E24(output, D_80091238, 0, 0, 0, 0, 146, 0, NULL, &sync, 3);
-            output = func_15142B7C(output, 1, 0x160600);
-            output = func_1513F4E4(output, 77, &sync);
-            output = func_15142C10(output, profile->color, profile->color, profile->color, 255, &sync);
-            output = func_15142FBC(output, D_800D2C9C | 0x80000 | 0x2CA0, 0x5049D8, &sync);
-            if (owner->ribbonFlags & 2) {
-                index = owner->head - 1;
-                if (index < 0) index = owner->capacity - 1;
-                entry = &entries[index];
-                previousPosition = owner->position;
-                previousAlpha = (profile->alpha * entry->opacity) >> 8;
-                previousPhase = entry->angle;
-            } else {
-                previous = owner->head - 1;
-                if (previous < 0) previous = owner->capacity - 1;
-                index = previous - 1;
-                if (index < 0) index = owner->capacity - 1;
-                entry = &entries[previous];
-                previousPosition = entry->position;
-                previousAlpha = (profile->alpha * entry->opacity) >> 8;
-                previousPhase = entry->angle;
-            }
-            entry = &entries[index];
-            position = entry->position;
-            alpha = (entry->opacity * profile->alpha) >> 8;
-            phase = entry->angle;
-            dx = previousPosition.x - position.x;
-            dy = previousPosition.y - position.y;
-            dz = previousPosition.z - position.z;
-            eyeX = previousPosition.x - eye->x;
-            eyeY = previousPosition.y - eye->y;
-            eyeZ = previousPosition.z - eye->z;
-            normalX = dy * eyeZ - eyeY * dz;
-            normalY = dz * eyeX - eyeZ * dx;
-            normalZ = dx * eyeY - eyeX * dy;
-            lengthSquared = normalX * normalX + normalY * normalY + normalZ * normalZ;
-            if (lengthSquared == 0.0f) normalX = normalY = normalZ = 0.0f;
-            else {
-                scale = entries[index].extent / sqrtf(lengthSquared);
-                normalX = normalX * scale;
-                normalY = normalY * scale;
-                normalZ = normalZ * scale;
-            }
-            cursor->v.ob[0] = (s32)(previousPosition.x + normalX);
-            cursor->v.ob[1] = (s32)(previousPosition.y + normalY);
-            cursor->v.ob[2] = (s32)(previousPosition.z + normalZ);
-            /* The first pair also takes its U from the current sample. */
-            cursor->v.tc[0] = entry->angle << 6;
-            cursor->v.tc[1] = 0x43C0;
-            cursor->v.cn[0] = 255;
-            cursor->v.cn[1] = 255;
-            cursor->v.cn[2] = 255;
-            cursor->v.cn[3] = previousAlpha;
-            cursor->v.flag = 0;
-            cursor++;
-            cursor->v.ob[0] = (s32)(previousPosition.x - normalX);
-            cursor->v.ob[1] = (s32)(previousPosition.y - normalY);
-            cursor->v.ob[2] = (s32)(previousPosition.z - normalZ);
-            cursor->v.tc[0] = entry->angle << 6;
-            cursor->v.tc[1] = 0x4000;
-            cursor->v.cn[0] = 255;
-            cursor->v.cn[1] = 255;
-            cursor->v.cn[2] = 255;
-            cursor->v.cn[3] = previousAlpha;
-            cursor->v.flag = 0;
-            cursor++;
-            do {
-                dx = previousPosition.x - position.x;
-                dz = previousPosition.z - position.z;
-                dy = previousPosition.y - position.y;
-                eyeX = position.x - eye->x;
-                eyeY = position.y - eye->y;
-                eyeZ = position.z - eye->z;
-                normalX = dy * eyeZ - eyeY * dz;
-                normalY = dz * eyeX - eyeZ * dx;
-                normalZ = dx * eyeY - eyeX * dy;
-                lengthSquared = normalX * normalX + normalY * normalY + normalZ * normalZ;
-                if (lengthSquared == 0.0f) normalX = normalY = normalZ = 0.0f;
-                else {
-                    scale = entry->extent / sqrtf(lengthSquared);
-                    normalX = normalX * scale;
-                    normalY = normalY * scale;
-                    normalZ = normalZ * scale;
-                }
-                cursor->v.ob[0] = (s32)(position.x + normalX);
-                cursor->v.ob[1] = (s32)(position.y + normalY);
-                cursor->v.ob[2] = (s32)(position.z + normalZ);
-                cursor->v.tc[0] = entry->angle << 6;
-                cursor->v.tc[1] = 0x43C0;
-                cursor->v.cn[0] = 255;
-                cursor->v.cn[1] = 255;
-                cursor->v.cn[2] = 255;
-                cursor->v.cn[3] = alpha;
-                cursor->v.flag = 0;
-                cursor++;
-                cursor->v.ob[0] = (s32)(position.x - normalX);
-                cursor->v.ob[1] = (s32)(position.y - normalY);
-                cursor->v.ob[2] = (s32)(position.z - normalZ);
-                cursor->v.tc[0] = entry->angle << 6;
-                cursor->v.tc[1] = 0x4000;
-                cursor->v.cn[0] = 255;
-                cursor->v.cn[1] = 255;
-                cursor->v.cn[2] = 255;
-                cursor->v.cn[3] = alpha;
-                cursor->v.flag = 0;
-                cursor++;
-                gSPVertex(output++, cursor - 4, 4, 0);
-                gSP1Triangle(output++, 0, 1, 2, 0);
-                gSP1Triangle(output++, 1, 3, 2, 0);
-                if (previousPhase < phase) {
-                    /* Preserve the next segment before shifting both emitted seam vertices. */
-                    memcpy(cursor, cursor - 2, sizeof(Vtx) * 2);
-                    cursor[-2].v.tc[0] -= 0x4000;
-                    cursor++;
-                    cursor[-2].v.tc[0] -= 0x4000;
-                    cursor++;
-                }
-                previous = index--;
-                if (index < 0) {
-                    index = owner->capacity - 1;
-                }
-                entry = &entries[index];
-                previousPosition = entries[previous].position;
-                position = entry->position;
-                alpha = (entry->opacity * profile->alpha) >> 8;
-                previousPhase = phase;
-                phase = entry->angle;
-            } while (previous != owner->tail);
-        }
-    }
-    return output;
-}
-"""
+BOUND = 'c3911910a6e76206c4037278574fafc77352259521d3af12e546bfcca873dfc8'
 
 
 def retail(rom, pc, size):
@@ -224,19 +27,17 @@ class RibbonStudy(unittest.TestCase):
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
-        for pc, expected in ((CALLER, retail(rom, CALLER, 208)),
+        for pc, expected in ((ENTRY, retail(rom, ENTRY, 2384)),
+                             (CALLER, retail(rom, CALLER, 208)),
                              (0x8008A2A4 + 7 * 4, struct.pack('>I', ENTRY))):
             start = elf_slot_offset(elf, pc, len(expected))
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_E1280.c').read_text()
-        control, _ = compile_owner(ROOT, OUT, source, 'control')
-        for old, new in (
-                ('angleRange, pad32[4]', 'angleRange, fadeInCount, fadeInStep, fadeOutCount, fadeOutStep'),
-                ('u8 pad1C[9];', 'u8 pad1C[2];\n    u16 ribbonFlags;\n    u8 pad20[5];'),
-                ('s32 func_150B4710() {\n    return 0;\n}', CANDIDATE)):
-            self.assertEqual(source.count(old), 1)
-            source = source.replace(old, new)
+        start = source.index('Gfx *func_150B4710(')
+        stop = source.index('\n}', start) + 2
+        baseline = source[:start] + 's32 func_150B4710() { return 0; }' + source[stop:]
+        control, _ = compile_owner(ROOT, OUT, baseline, 'control')
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_150B4710'
         text, functions, relocs = parse_object(obj)
@@ -255,13 +56,41 @@ class RibbonStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 220)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 267)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
             self.assertEqual(struct.unpack_from('>H', body, 4 * index + 2)[0], offset)
-        self.assertEqual(body[40 * 4:41 * 4], target[49 * 4:50 * 4])
+        self.assertEqual(body[43 * 4 + 2:44 * 4], target[49 * 4 + 2:50 * 4])
+        for index in (275, 286, 405, 409, 412):
+            self.assertEqual(body[index*4:index*4+4], target[index*4:index*4+4])
         (OUT / 'bound.bin').write_bytes(body)
+        (OUT / 'retail.bin').write_bytes(target)
+        self.check_draw_registers()
+
+    def check_draw_registers(self):
+        def instructions(name):
+            data = subprocess.check_output([
+                'mips-linux-gnu-objdump', '-D', '-z', '-bbinary', '-mmips:4300', '-EB', str(OUT / name)])
+            return [line.split('\t', 2)[2] for line in data.decode().splitlines() if line.count('\t') >= 2]
+
+        # After the final setup call the temporary GPRs rotate as a group.
+        raw = instructions('bound.bin')
+        target = instructions('retail.bin')
+        self.assertEqual((len(raw), len(target)), (596, 596))
+        for i in range(153, 596):
+            raw[i] = re.sub(r'\bt[3-9]\b', lambda m: 't' + str((int(m[0][1]) + 1) % 7 + 3), raw[i])
+        # Independent angle load and address add, then two pairs of zero assignments.
+        for i, j in ((210, 211), (270, 273), (407, 410)):
+            raw[i], raw[j] = raw[j], raw[i]
+        for i in (173, 197, 211, 551):
+            self.assertTrue(raw[i].startswith('addu\t') and raw[i].endswith(',s2'))
+            op, left, right = raw[i].split(',')
+            raw[i] = ','.join((op, right, left))
+        floats = {2: 12, 12: 14, 14: 16, 16: 2}
+        for i in (*range(238, 282), *range(379, 419)):
+            raw[i] = re.sub(r'\$f(2|12|14|16)\b', lambda m: '$f' + str(floats[int(m[1])]), raw[i])
+        self.assertEqual(raw[153:], target[153:])
 
     def test_z_dispatch(self):
         try:
