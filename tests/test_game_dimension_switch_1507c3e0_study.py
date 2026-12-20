@@ -11,7 +11,7 @@ OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
 NAME = 'func_1507C3E0'
 ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
-BOUND_HASH = '2c2aaadbf4edd8c2946ff61b88e6714590bbca26c0d93ee701ca84afc18709d6'
+BOUND_HASH = 'dab85ac2a981b715ed72ed875c4991e1192a2a51c6583d87831d5da1e5eb9cfb'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
 CANDIDATE = r"""
 void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
@@ -84,11 +84,11 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
             radius = dims[BASE_RADIUS] = 60.0f;
             height = 80.0f;
         } else if ((state != NULL) && (state->unk17 != 0)) {
-            dims[BASE_RADIUS] = 70.0f; radius = dims[BASE_RADIUS];
+            radius = dims[BASE_RADIUS] = 70.0f;
             height = 300.0f;
         } else if (arg0->in_water != 0) {
+            height = dims[HEIGHT] = 180.0f;
             radius = dims[BASE_RADIUS] = 90.0f;
-            height = 180.0f;
         } else {
             radius = dims[BASE_RADIUS] = 60.0f;
             height = 180.0f;
@@ -96,7 +96,8 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
                 camera = (DimensionCameraA9260 *)arg0->camera;
                 if (((camera != NULL) && (camera->unk73C != 0)) ||
                     (state->unk197 != 0) || (state->unk1B3 != 0)) {
-                    dims[BASE_RADIUS] = radius + radius; radius = dims[BASE_RADIUS];
+                    dims[BASE_RADIUS] = radius + radius;
+                    radius = dims[BASE_RADIUS];
                 }
                 height += (f32)state->unk1A6;
             }
@@ -108,8 +109,8 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
         }
         break;
     case 0x25: case 0x2E:
-        dims[BASE_RADIUS] = 90.0f; radius = dims[BASE_RADIUS];
-        height = 70.0f;
+        height = dims[HEIGHT] = 70.0f;
+        radius = dims[BASE_RADIUS] = 90.0f;
         break;
     case 0x36:
         dims[BASE_RADIUS] = 90.0f; radius = dims[BASE_RADIUS];
@@ -225,7 +226,20 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack('>317I', body)
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 112)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 119)
+        # Compare branch locations, primary opcodes and targets independently
+        # of the remaining register allocation differences.
+        def branches(body):
+            return {(i, w >> 26, i + 1 + struct.unpack('>h', struct.pack('>H', w & 0xFFFF))[0])
+                    for i, w in enumerate(body)
+                    if w >> 26 in (1, 4, 5, 6, 7, 20, 21, 22, 23) or w >> 21 == 0x228}
+
+        expected_branches = branches(retail)
+        actual_branches = branches(words)
+        self.assertEqual({i for i, _, _ in expected_branches - actual_branches},
+                         {11, 287, 290, 298, 306})
+        self.assertEqual({i for i, _, _ in actual_branches - expected_branches},
+                         {10, 292, 301, 309})
         # The camera and two state flags share a radius-doubling path.
         for index, target in ((140, 166), (144, 150), (147, 156), (150, 156), (153, 159)):
             self.assertEqual(words[index] & 0xFC00FFFF, retail[index] & 0xFC00FFFF)
@@ -280,6 +294,18 @@ class DimensionLayout(unittest.TestCase):
                 self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
                 self.assertEqual(machine.mem_read(frame + 0x64, 4), bytes(4))
                 return frame
+
+            visited = set()
+            observed = set()
+
+            def record_path(emu, address, size, data):
+                index = (address - ENTRY) // 4
+                visited.add(index)
+                if 101 <= index <= 139:
+                    observed.add(index)
+
+            machine.hook_add(uc.UC_HOOK_CODE, record_path,
+                             begin=ENTRY, end=ENTRY + 316 * 4)
 
             results = []
             for k in range(32):
@@ -341,6 +367,41 @@ class DimensionLayout(unittest.TestCase):
                                      struct.pack('>ff', radius, height), (flags, extra))
                     self.assertEqual(machine.mem_read(0x140000, 6),
                                      struct.pack('>HHH', height & 0xFFFF, radius, radius), (flags, extra))
+            # Verify priority when several state and water flags are active.
+            # Trace a distinct instruction in each outcome, beyond the delay slots.
+            put(state + 0x197, 0, 1)
+            put(state + 0x1B3, 0, 1)
+            put(state + 0x1A6, 0, 2)
+            put(actor + 0x318, 0)
+            for mask in range(32):
+                present = bool(mask & 1)
+                put(actor + 0x31C, state if present else 0)
+                put(state + 4, int(bool(mask & 2)))
+                put(state + 0x17, int(bool(mask & 4)), 1)
+                put(actor + 0xAD, int(bool(mask & 8)), 1)
+                put(state + 0x4E, 1 if mask & 16 else 0, 1)
+                put(state + 0x4F, 0, 1)
+                if present and mask & 2:
+                    path, radius, height = 108, 60, 80
+                elif present and mask & 4:
+                    path, radius, height = 119, 70, 300
+                elif mask & 8:
+                    path, radius, height = 128, 90, 180
+                else:
+                    path, radius, height = 136, 60, 180
+                for speed in (39.0, 40.0):
+                    put_float(actor + 0x3C, speed)
+                    observed.clear()
+                    frame = run_case()
+                    self.assertEqual(observed & {108, 119, 128, 136}, {path}, mask)
+                    override = present and mask & 16 and speed < 40.0
+                    r, h = (110, 500) if override else (radius, height)
+                    self.assertEqual(machine.mem_read(frame + 0x98, 8), struct.pack('>ff', r, h))
+                    self.assertEqual(machine.mem_read(0x140000, 6), struct.pack('>HHH', h, r, r))
+            # Six duplicated instructions and the unsigned-conversion correction after
+            # a zero-extending halfword load were not reached in these fixtures.
+            self.assertEqual(set(range(317)) - visited,
+                             {28, 47, 70, 124, 135, 162, 163, 164, 235})
             return results
 
         retail = execute(rom[0xA9890:0xA9D90])
