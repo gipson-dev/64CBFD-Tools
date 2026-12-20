@@ -9,7 +9,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-attachment-strip-15197148-study'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = '992dd2b54da6f9c255f71154fdf46a70299afcbe84a00a765902b270a6014c31'
+BOUND = '5137002c5521ab455bcb8452a71eace06ebb6565e14801bd8f493d0febe36331'
 CANDIDATE = r"""
 typedef struct {
     u32 texture;
@@ -37,20 +37,22 @@ Gfx *func_15142FBC(Gfx *, u32, u32, u8 *);
 /* Draw a camera-facing strip through the attachment history, preserving texture wraps. */
 Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
     Vtx *cursor;
+    s32 index;
     EffectPoint15196438 position, previousPosition;
-    s32 index, previous;
+    s32 previous;
     EffectRecord15196748 *entry, *entries;
     EffectPayload15196438 *profile;
-    f32 dx, dy, dz, eyeX, eyeY, eyeZ, normalX, normalY, normalZ;
-    EffectPoint15196438 cross;
-    f32 *eye;
+    f32 dx, dy, dz, eyeX, eyeY, eyeZ;
+    f32 normalZ, normalX, normalY;
+    f32 crossY;
     u8 phase, previousPhase, sync;
     f32 firstWidth;
+    f32 *eye;
     EffectMaterial15197148 material;
     u32 texture;
+    f32 crossZ;
     f32 length, scale;
-    s32 alpha, u;
-    s32 seam;
+    s32 alpha;
     s16 textureBase;
 
     if (*(s8 *)(owner + 0x2C) >= 2) {
@@ -60,6 +62,7 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
             profile = *(EffectPayload15196438 **)(owner + 0x98);
             entries = *(EffectRecord15196748 **)(owner + 0x94);
             sync = 1;
+            /* The material points to a local copy of the texture word. */
             texture = D_800915B0.texture;
             material.texture = &texture;
             material.field4 = D_800915B0.fieldA;
@@ -76,8 +79,9 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
                 index = *(s8 *)(owner + 0x2E) - 1;
                 if (index < 0) index = owner[0x25] - 1;
                 previousPosition = *(EffectPoint15196438 *)(owner + 0x10);
-                position = entries[index].point;
-                phase = entries[index].field20;
+                entry = &entries[index];
+                position = entry->point;
+                phase = entry->field20;
                 previousPhase = phase;
                 firstWidth = profile->field5C;
             } else {
@@ -86,12 +90,12 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
                 index = previous - 1;
                 if (index < 0) index = owner[0x25] - 1;
                 previousPosition = entries[previous].point;
-                position = entries[index].point;
+                entry = &entries[index];
+                position = entry->point;
                 previousPhase = entries[previous].field20;
-                phase = entries[index].field20;
-                firstWidth = entries[index].size;
+                phase = entry->field20;
+                firstWidth = entry->size;
             }
-            entry = &entries[index];
             dx = previousPosition.axis[0] - position.axis[0];
             dy = previousPosition.axis[1] - position.axis[1];
             dz = previousPosition.axis[2] - position.axis[2];
@@ -111,11 +115,10 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
             }
             textureBase = 0x4000;
             alpha = (entry->mark * entry->lifetime) >> 8;
-            u = (previousPhase + 256) << 6;
             cursor->v.ob[0] = (s32)(previousPosition.axis[0] + normalX);
             cursor->v.ob[1] = (s32)(previousPosition.axis[1] + normalY);
             cursor->v.ob[2] = (s32)(previousPosition.axis[2] + normalZ);
-            cursor->v.tc[0] = u;
+            cursor->v.tc[0] = (previousPhase + 256) << 6;
             cursor->v.tc[1] = textureBase + 0x7C0;
             cursor->v.cn[0] = 255;
             cursor->v.cn[1] = 255;
@@ -126,7 +129,7 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
             cursor->v.ob[0] = (s32)(previousPosition.axis[0] - normalX);
             cursor->v.ob[1] = (s32)(previousPosition.axis[1] - normalY);
             cursor->v.ob[2] = (s32)(previousPosition.axis[2] - normalZ);
-            cursor->v.tc[0] = u;
+            cursor->v.tc[0] = (previousPhase + 256) << 6;
             cursor->v.tc[1] = textureBase;
             cursor->v.cn[0] = 255;
             cursor->v.cn[1] = 255;
@@ -141,24 +144,23 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
                 eyeX = position.axis[0] - eye[0];
                 eyeY = position.axis[1] - eye[1];
                 eyeZ = position.axis[2] - eye[2];
-                cross.axis[0] = dy * eyeZ - eyeY * dz;
-                cross.axis[1] = dz * eyeX - eyeZ * dx;
-                cross.axis[2] = dx * eyeY - eyeX * dy;
-                length = sqrtf(cross.axis[0] * cross.axis[0] + cross.axis[1] * cross.axis[1] + cross.axis[2] * cross.axis[2]);
-                if (length == 0.0f) normalX = normalY = normalZ = 0.0f;
+                normalX = dy * eyeZ - eyeY * dz;
+                crossY = dz * eyeX - eyeZ * dx;
+                crossZ = dx * eyeY - eyeX * dy;
+                length = sqrtf(normalX * normalX + crossY * crossY + crossZ * crossZ);
+                /* The tangent is consumed. Reuse dy and dz for the scaled side vector. */
+                if (length == 0.0f) normalX = dy = dz = 0.0f;
                 else {
                     scale = entry->size / length;
-                    normalX = cross.axis[0] * scale;
-                    normalY = cross.axis[1] * scale;
-                    normalZ = cross.axis[2] * scale;
+                    normalX = normalX * scale;
+                    dy = crossY * scale;
+                    dz = crossZ * scale;
                 }
                 alpha = (entry->mark * entry->lifetime) >> 8;
-                u = (phase + 256) << 6;
-                seam = previousPhase < phase;
                 cursor->v.ob[0] = (s32)(position.axis[0] + normalX);
-                cursor->v.ob[1] = (s32)(position.axis[1] + normalY);
-                cursor->v.ob[2] = (s32)(position.axis[2] + normalZ);
-                cursor->v.tc[0] = u;
+                cursor->v.ob[1] = (s32)(position.axis[1] + dy);
+                cursor->v.ob[2] = (s32)(position.axis[2] + dz);
+                cursor->v.tc[0] = (phase + 256) << 6;
                 cursor->v.tc[1] = textureBase + 0x7C0;
                 cursor->v.cn[0] = 255;
                 cursor->v.cn[1] = 255;
@@ -167,9 +169,9 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
                 cursor->v.flag = 0;
                 cursor++;
                 cursor->v.ob[0] = (s32)(position.axis[0] - normalX);
-                cursor->v.ob[1] = (s32)(position.axis[1] - normalY);
-                cursor->v.ob[2] = (s32)(position.axis[2] - normalZ);
-                cursor->v.tc[0] = u;
+                cursor->v.ob[1] = (s32)(position.axis[1] - dy);
+                cursor->v.ob[2] = (s32)(position.axis[2] - dz);
+                cursor->v.tc[0] = (phase + 256) << 6;
                 cursor->v.tc[1] = textureBase;
                 cursor->v.cn[0] = 255;
                 cursor->v.cn[1] = 255;
@@ -180,7 +182,7 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
                 gSPVertex(output++, cursor - 4, 4, 0);
                 gSP1Triangle(output++, 0, 1, 2, 0);
                 gSP1Triangle(output++, 1, 3, 2, 0);
-                if (seam) {
+                if (previousPhase < phase) {
                     /* Preserve the next segment before shifting both emitted seam vertices. */
                     memcpy(cursor, cursor - 2, sizeof(Vtx) * 2);
                     cursor[-2].v.tc[0] -= 0x4000;
@@ -246,8 +248,17 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 24)
-        self.assertEqual(body[:4], target[:4])
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 143)
+        self.assertEqual(body[:29 * 4], target[:29 * 4])
+        for code in (target, body):
+            words = struct.unpack('>556I', code)
+            self.assertEqual([i for i, word in enumerate(words) if word >> 26 == 3],
+                             [34, 84, 92, 97, 101, 111, 490])
+            for i, offset in ((128, 280), (129, 292), (147, 216), (160, 280),
+                              (161, 292), (182, 216), (517, 280), (518, 292)):
+                self.assertEqual(words[i] & 0xffff, offset, i)
+        for i in (34, 84, 92, 97, 101, 111, 490):
+            self.assertEqual(body[i*4:i*4+4], target[i*4:i*4+4])
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_dispatch(self):
@@ -281,21 +292,23 @@ class AttachmentStripStudy(unittest.TestCase):
                 sp = machine.reg_read(reg.UC_MIPS_REG_SP)
                 tail = bytes(machine.mem_read(sp + 16, max(0, arity - 4) * 4))
                 args = list((a, b, c, d)[:arity] + struct.unpack('>' + 'I' * (len(tail) // 4), tail))
-                # Compare pointed-to values because IDO puts the locals in different stack slots.
+                if pc != 0x151462C8:
+                    self.assertEqual(sp, 0x70000 - 56 - 312)
                 if pc == 0x15142E24:
                     pointer, = struct.unpack('>I', machine.mem_read(b, 4))
-                    self.assertTrue(sp <= pointer <= sp + 308 and sp <= b <= sp + 300)
+                    self.assertEqual((pointer, b), (sp + 196, sp + 200))
                     args[1] = bytes(machine.mem_read(pointer, 4) + machine.mem_read(b + 4, 1)
                                     + machine.mem_read(b + 6, 6))
                     self.assertEqual(args[1], texture[:4] + texture[10:11] + texture[4:10])
                 if pc in (0x15142E24, 0x15142C10, 0x1513F4E4, 0x15142FBC):
                     j = 9 if pc == 0x15142E24 else arity - 1
-                    self.assertTrue(sp <= args[j] < sp + 312)
+                    self.assertEqual(args[j], sp + 221)
                     self.assertEqual(machine.mem_read(args[j], 1), bytes([1]))
                     args[j] = 'sync'
                 calls.append((pc, args))
                 result = a + 8
                 if pc == 0x151D5D60:
+                    self.assertEqual(d, sp + 308)
                     self.assertEqual((a, b, c), (actor + 132, view & 0xFFFFFFFF, 32 * capacity + 160))
                     machine.mem_write(d, struct.pack('>I', vertices if available else 0))
                 elif pc == 0x10022EC0:
