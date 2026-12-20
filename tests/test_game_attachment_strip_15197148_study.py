@@ -9,7 +9,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-attachment-strip-15197148-study'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = '5137002c5521ab455bcb8452a71eace06ebb6565e14801bd8f493d0febe36331'
+BOUND = '46eafa793dcf3d3239476ff4dfa0d2f5bbf4802f6bc5cb31ee90843e48ddf1ad'
 CANDIDATE = r"""
 typedef struct {
     u32 texture;
@@ -96,12 +96,12 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
                 phase = entry->field20;
                 firstWidth = entry->size;
             }
-            dx = previousPosition.axis[0] - position.axis[0];
-            dy = previousPosition.axis[1] - position.axis[1];
-            dz = previousPosition.axis[2] - position.axis[2];
             eyeX = previousPosition.axis[0] - eye[0];
             eyeY = previousPosition.axis[1] - eye[1];
+            dz = previousPosition.axis[2] - position.axis[2];
+            dy = previousPosition.axis[1] - position.axis[1];
             eyeZ = previousPosition.axis[2] - eye[2];
+            dx = previousPosition.axis[0] - position.axis[0];
             normalX = dy * eyeZ - eyeY * dz;
             normalY = dz * eyeX - eyeZ * dx;
             normalZ = dx * eyeY - eyeX * dy;
@@ -138,12 +138,12 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
             cursor->v.flag = 0;
             cursor++;
             do {
-                dx = previousPosition.axis[0] - position.axis[0];
                 dz = previousPosition.axis[2] - position.axis[2];
                 dy = previousPosition.axis[1] - position.axis[1];
                 eyeX = position.axis[0] - eye[0];
-                eyeY = position.axis[1] - eye[1];
+                dx = previousPosition.axis[0] - position.axis[0];
                 eyeZ = position.axis[2] - eye[2];
+                eyeY = position.axis[1] - eye[1];
                 normalX = dy * eyeZ - eyeY * dz;
                 crossY = dz * eyeX - eyeZ * dx;
                 crossZ = dx * eyeY - eyeX * dy;
@@ -248,7 +248,7 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 143)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 151)
         self.assertEqual(body[:29 * 4], target[:29 * 4])
         for code in (target, body):
             words = struct.unpack('>556I', code)
