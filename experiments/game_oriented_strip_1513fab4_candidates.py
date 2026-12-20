@@ -6,7 +6,7 @@ BUILD='conker/build/game-oriented-strip-1513FAB4-study'
 SOURCE='conker/src/game_169510.c'
 FUNCTION='func_1513FAB4'
 ENTRY,ROM,WORDS,FRAME=0x1513FAB4,0x16CF64,336,152
-RAW_SHA256='bf0a51041506e47df6713da405d0e934d6e86cf8b3e058139a9b6ffde28370bf'
+RAW_SHA256='f7922e2c3e6320ed66277c544877c5da2fa30a68da3398d53310746f4046586d'
 CANDIDATE = r'''
 /* Build the view-facing strip between the scaled endpoints. */
 Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
@@ -37,15 +37,15 @@ Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
     delta.x = (*(f32 *)(actor + 64)) - (*(f32 *)(actor + 52));
     delta.y = (*(f32 *)(actor + 68)) - (*(f32 *)(actor + 56));
     delta.z = (*(f32 *)(actor + 72)) - (*(f32 *)(actor + 60));
-    delta.y *= factor;
-    delta.z *= factor;
     delta.x *= factor;
+    delta.z *= factor;
+    delta.y *= factor;
+    end.z = (*(f32 *)(actor + 60)) + delta.z;
     end.x = (*(f32 *)(actor + 52)) + delta.x;
     end.y = (*(f32 *)(actor + 56)) + delta.y;
-    end.z = (*(f32 *)(actor + 60)) + delta.z;
-    midpoint.x = (*(f32 *)(actor + 52)) + delta.x * 0.5f;
-    midpoint.y = (*(f32 *)(actor + 56)) + delta.y * 0.5f;
     midpoint.z = (*(f32 *)(actor + 60)) + delta.z * 0.5f;
+    midpoint.y = (*(f32 *)(actor + 56)) + delta.y * 0.5f;
+    midpoint.x = (*(f32 *)(actor + 52)) + delta.x * 0.5f;
     ray.x = midpoint.x - eye[0];
     ray.y = midpoint.y - eye[1];
     ray.z = midpoint.z - eye[2];
@@ -53,9 +53,9 @@ Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
     length = side.x * side.x + side.y * side.y + side.z * side.z;
     if (length != 0.0f) {
         factor = width / sqrtf(length);
-        side.z *= factor;
         side.x *= factor;
         side.y *= factor;
+        side.z *= factor;
     } else {
         side.x = 0;
         side.y = 0;
@@ -68,21 +68,23 @@ Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
         cursor->v.ob[2] = (s32)((*(f32 *)(actor + 60)) + side.z);
         cursor->v.flag = 0;
         vertex = cursor + 1;
+        cursor = vertex;
         midpoint.x = side.x;
         midpoint.y = side.y;
         midpoint.z = side.z;
         vertex->v.ob[0] = (s32)((*(f32 *)(actor + 52)) - midpoint.x);
+        vertex->v.flag = 0;
         vertex->v.ob[1] = (s32)((*(f32 *)(actor + 56)) - midpoint.y);
         vertex->v.ob[2] = (s32)((*(f32 *)(actor + 60)) - midpoint.z);
-        vertex->v.flag = 0;
-        vertex = cursor + 2;
-        vertex->v.flag = 0;
-        vertex->v.ob[0] = (s32)(end.x - midpoint.x);
-        vertex->v.ob[1] = (s32)(end.y - midpoint.y);
-        vertex->v.ob[2] = (s32)(end.z - midpoint.z);
-        vertex = cursor + 3;
+        vertex = cursor + 1;
         cursor = vertex;
-        cursor->v.flag = 0;
+        vertex->v.flag = 0;
+        vertex->v.ob[1] = (s32)(end.y - midpoint.y);
+        vertex->v.ob[0] = (s32)(end.x - midpoint.x);
+        vertex->v.ob[2] = (s32)(end.z - midpoint.z);
+        vertex = cursor + 1;
+        cursor = vertex;
+        vertex->v.flag = 0;
         vertex->v.ob[0] = (s32)(end.x + midpoint.x);
         vertex->v.ob[1] = (s32)(end.y + midpoint.y);
         vertex->v.ob[2] = (s32)(end.z + midpoint.z);
@@ -92,20 +94,18 @@ Vtx *func_1513FAB4(u8 *actor, u8 alternateOrder, f32 *scale, s16 view) {
         cursor->v.ob[2] = (s32)((*(f32 *)(actor + 60)) - side.z);
         cursor->v.flag = 0;
         cursor++;
-        midpoint.x = side.x;
-        midpoint.y = side.y;
-        cursor->v.ob[0] = (s32)(end.x - midpoint.x);
-        cursor->v.ob[1] = (s32)(end.y - midpoint.y);
+        cursor->v.ob[0] = (s32)(end.x - side.x);
+        cursor->v.ob[1] = (s32)(end.y - side.y);
         cursor->v.ob[2] = (s32)(end.z - side.z);
         cursor->v.flag = 0;
         cursor++;
-        cursor->v.ob[0] = (s32)(end.x + midpoint.x);
-        cursor->v.ob[1] = (s32)(end.y + midpoint.y);
+        cursor->v.ob[0] = (s32)(end.x + side.x);
+        cursor->v.ob[1] = (s32)(end.y + side.y);
         cursor->v.ob[2] = (s32)(end.z + side.z);
         cursor->v.flag = 0;
         cursor++;
-        cursor->v.ob[0] = (s32)((*(f32 *)(actor + 52)) + midpoint.x);
-        cursor->v.ob[1] = (s32)((*(f32 *)(actor + 56)) + midpoint.y);
+        cursor->v.ob[0] = (s32)((*(f32 *)(actor + 52)) + side.x);
+        cursor->v.ob[1] = (s32)((*(f32 *)(actor + 56)) + side.y);
         cursor->v.ob[2] = (s32)((*(f32 *)(actor + 60)) + side.z);
         cursor->v.flag = 0;
     }

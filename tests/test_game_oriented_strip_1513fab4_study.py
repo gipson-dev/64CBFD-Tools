@@ -119,21 +119,44 @@ class OrientedStripStudyTests(unittest.TestCase):
         self.assertEqual((count,raw_count),(587,587))
         self.assertEqual(mutations, {1, 2, 3, 4, 5})
         self.receipts['model']=dict(retail_cases=count,raw_nonprivate_cases=raw_count-len(mutations),raw_private_cases=len(mutations),raw_cases=raw_count,frame_words_checked_per_case=9,reachable_words=334,unreachable_duplicate_indices=sorted(missing),static_CFG_and_dynamic_coverage_agree=True,literal_helper_words=95,connected_copy_backend_cross_getter=True,actor_template_aliases_and_live_reads=True,private_helper_mutations=True,callee_saved_roles=True,raw_private_fault_identity_not_claimed=True,hardware_FCSR_and_nan_payload_not_emulated=True)
-    def test_final_cursor_store_is_observable_only_in_frame(self):
-        case = g.Case(vertexOrder=1, success=True)
-        initial = g.fixture(case)
-        expected = g.reference(initial, case)
-        mutant = list(self.words)
-        self.assertEqual(mutant[223] & 0xFFE0FFFF, 0xAFA00094)
-        mutant[223] = 0  # Suppress the alternate path's final cursor spill.
-        machine = g.Oracle(mutant, initial, case)
-        machine.run()
-        self.assertEqual(g.public(machine.memory, case), expected['observed'])
-        self.assertEqual(machine.r[2], expected['value'])
-        self.assertEqual(machine.semantic_calls, expected['semantic_calls'])
-        slot = machine.home - c.FRAME + 0x94
-        self.assertEqual(g.rd(expected['memory'], slot, 4, 'big'),
-                         g.rd(machine.memory, slot, 4, 'big') + 3 * 16)
+    def test_cursor_writes_for_both_orders(self):
+        # An intermediate cursor store can disappear without changing the
+        # final frame, vertex bytes or return value. Observe the stores in order.
+        class Traced(g.Oracle):
+            def execute(self, word):
+                super().execute(word)
+                if word & 0xFFE0FFFF == 0xAFA00094 and self.r[29] == self.home - c.FRAME:
+                    slot = self.r[29] + 0x94
+                    self.advances.append(g.rd(self.memory, slot, 4, 'big'))
+
+        def run(words, case):
+            machine = Traced(words, g.fixture(case), case)
+            machine.advances = []
+            machine.run()
+            return machine
+
+        for words in (self.words, self.truth):
+            stores = [i for i, w in enumerate(words) if w & 0xFFE0FFFF == 0xAFA00094]
+            self.assertEqual(len(stores), 6)
+            for order in (0, 1):
+                case = g.Case(vertexOrder=order, success=True)
+                expected = [g.output(case) + 16 * n for n in (1, 2, 3)]
+                good = run(words, case)
+                self.assertEqual(good.advances, expected)
+                self.assertEqual(run(words, replace(case, success=False)).advances, [])
+                redirected = run(words, replace(case, redirect=1))
+                self.assertEqual(redirected.advances, [g.ALT + 64 + 16 * n for n in (1, 2, 3)])
+                for j, index in enumerate(stores[:3] if order else stores[3:]):
+                    mutant = list(words)
+                    mutant[index] = 0
+                    changed = run(mutant, case)
+                    self.assertNotEqual(changed.advances, expected)
+                    if j == 2 and order:
+                        self.assertEqual(g.public(changed.memory, case), g.public(good.memory, case))
+                        self.assertEqual(changed.r[2], good.r[2])
+                        self.assertEqual(changed.semantic_calls, good.semantic_calls)
+                        slot = changed.home - c.FRAME + 0x94
+                        self.assertEqual(g.rd(changed.memory, slot, 4, 'big'), expected[1])
 
     def test_03_native32_typed_leaf_and_effective_controls(self):
         def run(label,body=None,opt='-O2',wrong_viewer=False):
