@@ -36,13 +36,21 @@ class AttachmentStripStudy(unittest.TestCase):
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
         stub = 's32 func_15197148() {\n    return 0;\n}'
-        first = source.rindex('typedef struct {', 0, source.index('} EffectTexture15197148;'))
-        last = source.index('\n}', source.index('Gfx *func_15197148(', first)) + 2
-        control, _ = compile_owner(ROOT, OUT, source[:first] + stub + source[last:], 'control')
+        # IDO changes the later selector 12 schedule when selector 2 is removed.
+        # Replay the original adoption order and check both transitions separately.
+        view = 'func_1519B4B8'
+        begin = source.index('extern u8 D_800BE616, *D_800BE628')
+        end = source.index('\n}', source.index('Gfx *func_1519B4B8(', begin)) + 2
+        prior = source[:begin] + 's32 func_1519B4B8() {\n    return 0;\n}' + source[end:]
+        first = prior.rindex('typedef struct {', 0, prior.index('} EffectTexture15197148;'))
+        last = prior.index('\n}', prior.index('Gfx *func_15197148(', first)) + 2
+        control, _ = compile_owner(ROOT, OUT, prior[:first] + stub + prior[last:], 'control')
+        intermediate, _ = compile_owner(ROOT, OUT, prior, 'intermediate')
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_15197148'
         text, functions, relocs = parse_object(obj)
-        self.assertEqual(same_functions(control, obj, (name,)), 68)
+        self.assertEqual(same_functions(control, intermediate, (name,)), 68)
+        self.assertEqual(same_functions(intermediate, obj, (view,)), 68)
         start = functions[name]['value']
         size = functions[name]['size']
         self.assertEqual(size, 556 * 4)
