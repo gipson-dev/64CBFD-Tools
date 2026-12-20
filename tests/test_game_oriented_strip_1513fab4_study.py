@@ -1,4 +1,5 @@
 """Semantic study only: the 336-word/frame152 source is not a retail match."""
+from dataclasses import replace
 import hashlib,json,re,struct,subprocess,unittest
 from pathlib import Path
 from tools.experiments import game_oriented_strip_1513fab4_candidates as c
@@ -86,9 +87,17 @@ class OrientedStripStudyTests(unittest.TestCase):
         self.receipts['owner']=dict(raw_words=336,raw_frame=152,retail_words=336,retail_frame=152,bound_word_differences_plus_extent=sum(a!=b for a,b in zip(self.words,self.truth)),raw_neighbors=58,pools_fixed=True,warnings_before=sum(before.values()),warnings_after=sum(after.values()),new_warnings=0,bindings=5,raw_sha256=c.RAW_SHA256,padding_not_qualified=True)
     def test_02_independent_public_model_original_helpers_and_saved_roles(self):
         seen=set();count=raw_count=0
+        mutations = set()
         for case in g.cases():
             initial=g.fixture(case);e=g.reference(initial,case)
-            for label,body in[('retail',self.truth)]+([]if case.private else[('raw',self.words)]):
+            if case.private:
+                control = replace(case, private=0)
+                baseline = g.reference(g.fixture(control), control)
+                changed = {k for k in ('observed', 'semantic_calls', 'value') if e[k] != baseline[k]}
+                expected = {1: {'observed', 'semantic_calls'}, 2: {'value'}}
+                self.assertEqual(changed, expected.get(case.private, {'observed'}), case)
+                mutations.add(case.private)
+            for label, body in [('retail', self.truth), ('raw', self.words)]:
                 m=g.Oracle(body,initial,case);r=m.r[:];f=m.f[:];m.run()
                 self.assertEqual((g.public(m.memory,case),m.semantic_calls,m.r[2]),(e['observed'],e['semantic_calls'],e['value']),(label,case))
                 self.assertEqual(m.r[16:24],r[16:24]);self.assertEqual((m.r[29],m.r[31]),(r[29],r[31]));self.assertEqual(m.f[20:],f[20:])
@@ -100,8 +109,9 @@ class OrientedStripStudyTests(unittest.TestCase):
         self.assertEqual(self.truth[139],self.truth[126]);self.assertEqual(self.truth[232],self.truth[148]);self.assertEqual((self.truth[125]>>26,self.truth[125]>>16&31,self.truth[147]>>26),(17,3,20))
         for entry,off,n in((g.COPY,0x22EC0,11),(g.BACKEND,0x203210,52),(g.CROSS,0xDAD60,19),(g.GETTER,0x171FE4,13)):
             self.assertEqual(self.elf[elf_slot_offset(self.elf,entry,n*4):elf_slot_offset(self.elf,entry,n*4)+n*4],self.rom[off:off+n*4]);self.assertGreater(len(seen&set(range(entry,entry+n*4,4))),0)
-        self.assertEqual((count,raw_count),(587,582))
-        self.receipts['model']=dict(retail_cases=count,raw_nonprivate_cases=raw_count,reachable_words=334,unreachable_duplicate_indices=sorted(missing),static_CFG_and_dynamic_coverage_agree=True,literal_helper_words=95,connected_copy_backend_cross_getter=True,actor_template_aliases_and_live_reads=True,private_helper_mutations=True,callee_saved_roles=True,raw_private_fault_identity_not_claimed=True,hardware_FCSR_and_nan_payload_not_emulated=True)
+        self.assertEqual((count,raw_count),(587,587))
+        self.assertEqual(mutations, {1, 2, 3, 4, 5})
+        self.receipts['model']=dict(retail_cases=count,raw_nonprivate_cases=raw_count-len(mutations),raw_private_cases=len(mutations),raw_cases=raw_count,reachable_words=334,unreachable_duplicate_indices=sorted(missing),static_CFG_and_dynamic_coverage_agree=True,literal_helper_words=95,connected_copy_backend_cross_getter=True,actor_template_aliases_and_live_reads=True,private_helper_mutations=True,callee_saved_roles=True,raw_private_fault_identity_not_claimed=True,hardware_FCSR_and_nan_payload_not_emulated=True)
     def test_03_native32_typed_leaf_and_effective_controls(self):
         def run(label,body=None,opt='-O2',wrong_viewer=False):
             text=native.harness(body)
