@@ -5,6 +5,8 @@ from pathlib import Path
 import struct
 import unittest
 
+from tools.tests.strip_mips import execute
+
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-attachment-strip-15197148-study'
@@ -207,20 +209,6 @@ SAVED = (*range(16, 24), 30, 31, *range(52, 64, 2))
 ARITY = {34: 5, 84: 11, 92: 6, 97: 3, 101: 3, 111: 4, 490: 3}
 
 
-def add(x, y):
-    if isinstance(x, int) and isinstance(y, int):
-        return (x + y) & 0xffffffff
-    if isinstance(x, int):
-        x, y = y, x
-    if isinstance(y, int):
-        if not y:
-            return x
-        if x[0] == 'offset':
-            return add(x[1], x[2] + y)
-        return ('offset', x, y)
-    return ('add', *sorted([x, y], key=repr))
-
-
 def trace(code, retail, decisions, loop=False, visited=None):
     start = 325 if retail else 324
     state = (16, 17, 8, 9) if retail else (17, 16, 7, 8)
@@ -245,73 +233,13 @@ def trace(code, retail, decisions, loop=False, visited=None):
     pc = start if loop else 0
     choices = iter(decisions)
 
+    def check_stack(off, width, op, reg):
+        assert width == (8 if 56 <= off < 104 else 1 if off in (204, 210, 211, 221) else 2 if off in (206, 208) else 4)
+
     def step(i):
         if visited is not None:
             visited.add(i)
-        w = code[i]
-        op, s, t, d, h, f = w >> 26, w >> 21 & 31, w >> 16 & 31, w >> 11 & 31, w >> 6 & 31, w & 63
-        u = w & 65535
-        n = u if u < 32768 else u - 65536
-        if not w:
-            return
-        if op in (32, 33, 35, 36, 37, 49, 53, 40, 41, 43, 57, 61):
-            reg = t + (32 if op >= 49 else 0)
-            addr = add(r[s], n)
-            local = not isinstance(addr, int) and addr[:2] == ('offset', ('sp',))
-            store = op in (40, 41, 43, 57, 61)
-            if local:
-                off = addr[2]
-                width = {40: 1, 41: 2, 61: 8, 53: 8}.get(op, 4)
-                assert width == (8 if 56 <= off < 104 else 1 if off in (204, 210, 211, 221) else 2 if off in (206, 208) else 4)
-                if store:
-                    stack[off] = r[reg]
-                else:
-                    r[reg] = stack[off]
-            elif store:
-                events.append(('store', op, addr, r[reg]))
-            else:
-                epoch = sum(e[0] in ('call', 'store') for e in events)
-                reads.append((op, addr, epoch))
-                r[reg] = ('load', op, addr, epoch)
-        elif op == 0:
-            if f == 33:
-                r[d] = add(r[s], r[t])
-            elif f == 37 and t == 0:
-                r[d] = r[s]
-            elif f in (0, 3):
-                r[d] = (f, r[t], h)
-            elif f == 25:
-                r['lo'] = ('mul', r[s], r[t])
-            elif f == 18:
-                r[d] = r['lo']
-            elif f in (35, 37, 42):
-                r[d] = (f, r[s], r[t])
-            else:
-                raise ValueError((i, f))
-        elif op == 17:
-            if s == 0:
-                r[t] = r[32+d]
-            elif s == 4:
-                r[32+d] = r[t]
-            elif s == 16 and f == 6:
-                r[32+h] = r[32+d]
-            elif s == 16 and f in (0, 1, 2, 3, 50):
-                r['cc' if f == 50 else 32+h] = ('float', f, r[32+d], r[32+t])
-            elif s == 16 and f in (4, 13):
-                r[32+h] = ('float', f, r[32+d])
-            else:
-                raise ValueError((i, w))
-        elif op == 9:
-            r[t] = add(r[s], n)
-        elif op == 15:
-            r[t] = u << 16
-        elif op == 13 and isinstance(r[s], int):
-            r[t] = r[s] | u
-        elif op in (10, 12, 13):
-            r[t] = (op, r[s], u)
-        else:
-            raise ValueError((i, w))
-        assert r[0] == 0
+        execute(code[i], r, stack, events, reads, check_stack)
 
     while True:
         if pc == start and not loop:
