@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "conker/src/game/generated_C1D70.c"
 OUT = ROOT / "conker/build/game-tiled-sprite-1509629c-study"
 NAME = "func_1509629C"
-BOUND_SHA256 = "129236fe9b7a11d7665c4f5c452f6a8872d552ee869aea4de103f2a33842c701"
+BOUND_SHA256 = "493758787b4fad00a3cdc833e1fb96d8c89b54fe6dba812e419e262bda0985ac"
 
 CANDIDATE = r"""
 Gfx *func_1509629C(Gfx *output, structC1D70Source *texture,
@@ -58,10 +58,9 @@ Gfx *func_1509629C(Gfx *output, structC1D70Source *texture,
 
     columns = (sourceWidth + width - 1) / width;
     rows = (sourceHeight + height - 1) / height;
-    x = screenX - sourceWidth * scaleX / twice;
+    screenX -= sourceWidth * scaleX / twice;
     screenY -= sourceHeight * scaleY / twice;
-    tile.unk0 = texture->unk0;
-    tile.unk0 += frame * columns * rows;
+    tile.unk0 = texture->unk0 + frame * columns * rows;
     tile.unk4 = 1;
     tile.unk6 = texture->unk6;
     tile.unkA = texture->unkA;
@@ -70,8 +69,9 @@ Gfx *func_1509629C(Gfx *output, structC1D70Source *texture,
     /* Every column starts with the remainder row. Only the last column narrows. */
     firstHeight = sourceHeight - (rows - 1) * height;
 
+    x = screenX;
     for (col = 0; col < columns;) {
-        rowHeight = firstHeight * scaleY / unit;
+        rowHeight = firstHeight * scaleY / 4096.0f;
         tile.unk8 = firstHeight;
         y = screenY;
         if (++col == columns) {
@@ -193,7 +193,14 @@ class SpriteOwner(unittest.TestCase):
         words = struct.unpack(">422I", body)
         self.assertEqual(words[0], 0x27BD0000 | ((-344) & 0xFFFF))
         self.assertEqual(words[270], retail[270])
-        self.assertEqual(sum(x == y for x, y in zip(words, retail)), 179)
+        self.assertEqual(sum(x == y for x, y in zip(words, retail)), 189)
+        # The two clipping paths and the command stores share the retail
+        # instruction sequence. The S increment is still allocated to t3.
+        self.assertEqual(words[281:325], retail[281:325])
+        self.assertEqual(words[326:392], retail[326:392])
+        self.assertEqual(words[325], 0x000B1400)  # sll v0,t3,16
+        self.assertEqual(retail[325], 0x000D1400)  # sll v0,t5,16
+        self.assertEqual(words[402:], retail[402:])
         self.assertEqual(SOURCE.read_bytes(), original)
         (OUT / "bound.bin").write_bytes(body)
 
