@@ -218,7 +218,7 @@ def native_harness(body):
   a,b=source.function_span(text,name);providers.append(text[a:b].replace('s32 func_15094F70(','static s32 actualFirst('))
  text=(r/'conker/src/game_16EE20.c').read_text().replace('Gfx *func_15142FBC(', 'void *func_15142FBC(');a,b=source.function_span(text,'func_15142FBC');renderer=text[a:b].replace('void *func_15142FBC(','static Gfx *actualRender(')
  return source.HEADERS+r'''
-typedef struct {u32 unk0;u16 unk4,unk6;u8 unk8,unk9,unkA,padB;} structC1D70Descriptor;
+typedef struct {u32 image;u16 width,height;u8 format,size,frames,padB;} structC1D70Descriptor;
 typedef char SourceSize[sizeof(structC1D70Source)==12?1:-1];
 typedef char DescriptorSize[sizeof(structC1D70Descriptor)==12?1:-1];
 typedef char GfxSize[sizeof(Gfx)==8?1:-1];
@@ -227,7 +227,7 @@ u8 D_800DD230[32] __attribute__((aligned(8))),D_800903F4[16] __attribute__((alig
 u32 D_800D2C9C,D_800A4AC8[8],D_800DD218,D_800DD21C;
 structC1D70Descriptor D_800D2C90;
 void func_15095060(structC1D70Source *,s32,u8 *);
-s32 func_150950D4(s32,structC1D70Descriptor *,s32,s32,s32,s32,s32,s32,s32,s32);
+Gfx *func_150950D4(Gfx *,structC1D70Descriptor *,s32,s32,s32,s32,s32,s32,s32,s32);
 static Gfx output[12],expectedOutput[12];static u32 tables[256];
 static u32 pattern,mutation,cache,indirect,oldBits;static s32 oldValue;static int error,firstCalls,drawCalls,renderCalls;
 static const u32 flags[4]={0,1,0xFFFFFFFFu,0x87654321u};
@@ -236,11 +236,11 @@ static const u32 high[4]={0,0x00FF00FFu,0x7FFFFFFFu,0x87654321u};
 static void afterDraw(void){if(mutation&1){D_800D2C9C=0x12345678;D_800A4AC8[6]=0x87650000;D_800A4AC8[7]=0xABCD;}
  if(mutation&2){D_800DCE40=(s16)0xBEEF;D_800DD220=(s32)0x87654321u;D_800DD224=-1;D_800DD228=NULL;}}
 '''+'\n'.join(providers)+'\n'+renderer+'\n'+body+r'''
-__attribute__((noinline)) s32 func_150950D4(s32 cursor,structC1D70Descriptor *d,s32 a,s32 b,s32 c,s32 e,s32 f,s32 g,s32 h,s32 i){
+__attribute__((noinline)) Gfx *func_150950D4(Gfx *cursor,structC1D70Descriptor *d,s32 a,s32 b,s32 c,s32 e,s32 f,s32 g,s32 h,s32 i){
  Gfx *p=(Gfx*)cursor;u32 wanted=indirect?tables[128+(oldValue>>8)]:0x123456;drawCalls++;
  if(p!=output+1||d!=&D_800D2C90||a||b||c||e||f!=1||g!=256||h!=256||i!=3){error=2;return cursor;}
- if(d->unk0!=wanted||d->unk4!=0x1234||d->unk6!=0xFEDC||d->unk8!=0x80||d->unk9!=0xFF||d->unkA!=0x91||d->padB!=0xA5||*(structC1D70Descriptor**)(D_800DD230+16)!=d){error=3;return cursor;}
- afterDraw();p->words.w0=0xBA000003;p->words.w1=(u32)oldValue;return(s32)(p+1);
+ if(d->image!=wanted||d->width!=0x1234||d->height!=0xFEDC||d->format!=0x80||d->size!=0xFF||d->frames!=0x91||d->padB!=0xA5||*(structC1D70Descriptor**)(D_800DD230+16)!=d){error=3;return cursor;}
+ afterDraw();p->words.w0=0xBA000003;p->words.w1=(u32)oldValue;return p+1;
 }
 __attribute__((noinline)) s32 func_15094F70(s32 cursor,structC1D70Source *src,s32 offset,u8 *scratch,s32 a,s32 b,s32 c,s32 mode,s32 selector){
  s32 n=(s16)(oldValue+128);firstCalls++;

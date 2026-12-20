@@ -100,9 +100,9 @@ s32 func_1501A490(Gfx *p,s16 view,s32 a,s32 b,s32 c,s32 d){
     return (s32)(p+1);
 }
 Gfx *func_1501A680(Gfx *p){return p+2;}
-s32 func_150950D4(s32 p,Texture150D1810 *t,s32 a,s32 b,s32 c,s32 d,s32 e,s32 f,s32 g,s32 h){
+Gfx *func_150950D4(Gfx *p,Texture150D1810 *t,s32 a,s32 b,s32 c,s32 d,s32 e,s32 f,s32 g,s32 h){
     if(t->count==4&&t->width==256&&t->y==3&&e==2&&f==256&&g==256&&h==3)checks++;
-    return p+24;
+    return p+3;
 }
 void func_151102CC(f32 m[4][4],f32 x,f32 y,f32 z){m[0][0]=z;}
 void func_150A7A48(f32 a[4][4],f32 b[4][4],f32 c[4][4]){
