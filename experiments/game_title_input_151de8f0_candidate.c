@@ -117,8 +117,9 @@ shiftRoster:
         }
         if (TITLE_MENU->stickX[i] > -50 && TITLE_MENU->stickX[i] < 50) {
             TITLE_MENU->repeatX[i] = 0;
-            D_8008FDDC &= ~(1 << i);
-        } else if (!(D_8008FDDC & (1 << i))) {
+            /* Clear only this port in the eight-bit horizontal inhibit mask. */
+            D_8008FDDC &= 0xFF - (1 << i);
+        } else if (!((1 << i) & D_8008FDDC)) {
             TITLE_MENU->repeatX[i] += D_800BE9E4;
             if (TITLE_MENU->repeatX[i] > 50) {
                 TITLE_MENU->repeatX[i] = 40;
@@ -137,12 +138,12 @@ shiftRoster:
     }
     /* Player zero drives the common menu. A and Start both confirm. */
     TITLE_ACTIONS(0) = TITLE_ACTIONS(1);
-    if (D_800C35EA != 1) goto timer;
-    D_8008FE24 = 0;
-    if (D_800E0A90 < 1350 && D_800BE930[0]) D_8008FD84 = 1;
-    return;
+    if (D_800C35EA == 1) {
+        D_8008FE24 = 0;
+        if (D_800E0A90 < 1350 && D_800BE930[0]) D_8008FD84 = 1;
+        return;
+    }
 
-timer:
     /* Fade the timed message and shorten its hold on confirm. */
     if (D_8008FEFC > 0) {
         D_8008FEFC -= D_800BE9E4;

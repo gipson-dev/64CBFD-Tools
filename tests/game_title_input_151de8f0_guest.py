@@ -109,6 +109,12 @@ def cases():
                     yield {**{i:(x,~x,buttons,old,-old,timer,timer)
                               for i,buttons in enumerate((0x8000,0x1000,0x4002,1))},
                            'mask':mask,'step':2}
+    # Center exactly one port. The other three stay held at the threshold.
+    for mask in range(256):
+        for centered in range(4):
+            yield {**{port:(0 if port==centered else 50,0,0,50,0,49,0)
+                      for port in range(4)},
+                   'mask':mask,'centered':centered,'step':2}
     yield {0:(90,90,0xffff,90,90,50,50),'lock':1}
     yield dict(drop=True,busy=1)
     for port in range(4):
@@ -183,7 +189,7 @@ if __name__=='__main__':
     moved=[j for (j,_),(k,_) in zip(expected,actual) if j!=k]
     assert set(moved)<={53,94}
     exact=sum(raw[j:j+4]==retail[j:j+4] for j in range(0,len(raw),4))
-    assert exact>=318
+    assert exact>=342
     print('Direct word matches',exact,'of 563, displaced retail calls',moved)
     ref=Runner(rom,retail,rom[0x250420:0x250450])
     test=Runner(rom,raw,table)
@@ -193,6 +199,8 @@ if __name__=='__main__':
         actual=test.run(case)
         assert result==actual,(case,result[0],actual[0],[(n,j,x,y)for n in range(1,5)
             for j,(x,y) in enumerate(zip(result[n],actual[n])) if x!=y][:8])
+        if 'centered' in case:
+            assert actual[2][0xdc]==case['mask'] & ~(1 << case['centered']),case
         seen.update(pc for pc,args in result[0])
     assert seen==set(ARGC)
     # A press must enter the shared action set even when the stick is idle.
