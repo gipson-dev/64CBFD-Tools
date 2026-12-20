@@ -9,7 +9,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-ribbon-150b4710-study'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = 'c2436dc32ea47a8988db3d7b2b561c27de57a6f71b5c383d72dfd2e30164fdba'
+BOUND = '62c37d2da330c1a89c61720a9a5fccd50e5c1d8b41188350e67d5adc1edb2f46'
 CANDIDATE = r"""
 #include <math.h>
 
@@ -26,57 +26,55 @@ Gfx *func_15142FBC(Gfx *, u32, u32, u8 *);
 /* Build a camera-facing ribbon from the live ring, preserving texture seams. */
 Gfx *func_150B4710(ParticleRingOwner150B40E8 *owner, Gfx *output, s16 view) {
     Vtx *cursor;
-    ParticleRingAux150B40E8 *profile;
-    ParticleRingRecord150B40E8 *entries;
-    ParticleRingRecord150B40E8 *entry;
-    ParticlePosition150B3F5C *eye;
-    f32 eyeX, eyeY, eyeZ, dx, dy, dz;
-    f32 normalX, normalY, normalZ;
+    s16 remaining;
     ParticlePosition150B3F5C position, previousPosition;
     s32 index, previous;
+    ParticleRingAux150B40E8 *profile;
+    f32 dx, dy, dz;
+    ParticleRingRecord150B40E8 *entry;
+    f32 normalX, normalY, normalZ;
+    f32 eyeX, eyeY, eyeZ;
+    ParticlePosition150B3F5C *eye;
     u8 phase, previousPhase;
     s16 alpha, previousAlpha;
     u8 sync, factor;
-    s16 remaining;
     f32 lengthSquared, scale;
+    ParticleRingRecord150B40E8 *entries;
 
     if (owner->count >= 2) {
         func_151D5D60((u8 *)owner + 0x84, view, owner->capacity * 32 + 0xA0, &cursor, NULL);
         if (cursor != NULL) {
-            profile = owner->aux;
-            entries = owner->records;
             eye = (ParticlePosition150B3F5C *)(D_800DBFF0 + view * 0x9A0 + 0x2F8);
+            entries = owner->records;
             sync = 1;
+            profile = owner->aux;
             factor = 0;
             if (profile->flags & 2) {
-                s32 forwardIndex;
                 remaining = profile->fadeInCount;
-                forwardIndex = owner->tail;
+                index = owner->tail;
                 /* Retail enters once even when the fade count initially equals zero. */
                 do {
-                    entries[forwardIndex].opacity = factor;
+                    entries[index].opacity = factor;
                     factor += profile->fadeInStep;
-                    forwardIndex++;
-                    if (forwardIndex == owner->capacity) forwardIndex = 0;
+                    index++;
+                    if (index == owner->capacity) index = 0;
                     remaining = (s16)(remaining - 1);
-                } while (remaining != 0 && forwardIndex != owner->head);
+                } while (remaining != 0 && index != owner->head);
             }
             /* The backward fade overwrites marks where the two passes overlap. */
             if (profile->flags & 4) {
                 s32 backwardIndex;
-                s16 backwardRemaining;
-                u8 backwardFactor;
                 backwardIndex = owner->head - 1;
-                backwardFactor = 0;
-                backwardRemaining = profile->fadeOutCount;
+                remaining = profile->fadeOutCount;
+                factor = 0;
                 if (backwardIndex < 0) backwardIndex = owner->capacity - 1;
                 do {
-                    entries[backwardIndex].opacity = backwardFactor;
-                    backwardFactor += profile->fadeOutStep;
+                    entries[backwardIndex].opacity = factor;
+                    factor += profile->fadeOutStep;
                     backwardIndex--;
                     if (backwardIndex < 0) backwardIndex = owner->capacity - 1;
-                    backwardRemaining = (s16)(backwardRemaining - 1);
-                } while (backwardRemaining != 0 && backwardIndex != owner->head);
+                    remaining = (s16)(remaining - 1);
+                } while (remaining != 0 && backwardIndex != owner->head);
             }
             output = func_15142E24(output, D_80091238, 0, 0, 0, 0, 146, 0, NULL, &sync, 3);
             output = func_15142B7C(output, 1, 0x160600);
@@ -86,9 +84,9 @@ Gfx *func_150B4710(ParticleRingOwner150B40E8 *owner, Gfx *output, s16 view) {
             if (owner->ribbonFlags & 2) {
                 index = owner->head - 1;
                 if (index < 0) index = owner->capacity - 1;
-                previousPosition = owner->position;
                 entry = &entries[index];
-                previousAlpha = (entry->opacity * profile->alpha) >> 8;
+                previousPosition = owner->position;
+                previousAlpha = (profile->alpha * entry->opacity) >> 8;
                 previousPhase = entry->angle;
             } else {
                 previous = owner->head - 1;
@@ -97,26 +95,26 @@ Gfx *func_150B4710(ParticleRingOwner150B40E8 *owner, Gfx *output, s16 view) {
                 if (index < 0) index = owner->capacity - 1;
                 entry = &entries[previous];
                 previousPosition = entry->position;
-                previousAlpha = (entry->opacity * profile->alpha) >> 8;
+                previousAlpha = (profile->alpha * entry->opacity) >> 8;
                 previousPhase = entry->angle;
             }
             entry = &entries[index];
             position = entry->position;
             alpha = (entry->opacity * profile->alpha) >> 8;
             phase = entry->angle;
+            dx = previousPosition.x - position.x;
+            dy = previousPosition.y - position.y;
+            dz = previousPosition.z - position.z;
             eyeX = previousPosition.x - eye->x;
             eyeY = previousPosition.y - eye->y;
             eyeZ = previousPosition.z - eye->z;
-            dy = previousPosition.y - position.y;
-            dz = previousPosition.z - position.z;
-            dx = previousPosition.x - position.x;
             normalX = dy * eyeZ - eyeY * dz;
             normalY = dz * eyeX - eyeZ * dx;
             normalZ = dx * eyeY - eyeX * dy;
             lengthSquared = normalX * normalX + normalY * normalY + normalZ * normalZ;
             if (lengthSquared == 0.0f) normalX = normalY = normalZ = 0.0f;
             else {
-                scale = entry->extent / sqrtf(lengthSquared);
+                scale = entries[index].extent / sqrtf(lengthSquared);
                 normalX = normalX * scale;
                 normalY = normalY * scale;
                 normalZ = normalZ * scale;
@@ -145,12 +143,12 @@ Gfx *func_150B4710(ParticleRingOwner150B40E8 *owner, Gfx *output, s16 view) {
             cursor->v.flag = 0;
             cursor++;
             do {
+                dx = previousPosition.x - position.x;
+                dz = previousPosition.z - position.z;
+                dy = previousPosition.y - position.y;
                 eyeX = position.x - eye->x;
                 eyeY = position.y - eye->y;
                 eyeZ = position.z - eye->z;
-                dy = previousPosition.y - position.y;
-                dz = previousPosition.z - position.z;
-                dx = previousPosition.x - position.x;
                 normalX = dy * eyeZ - eyeY * dz;
                 normalY = dz * eyeX - eyeZ * dx;
                 normalZ = dx * eyeY - eyeX * dy;
@@ -195,8 +193,7 @@ Gfx *func_150B4710(ParticleRingOwner150B40E8 *owner, Gfx *output, s16 view) {
                     cursor[-2].v.tc[0] -= 0x4000;
                     cursor++;
                 }
-                previous = index;
-                index--;
+                previous = index--;
                 if (index < 0) {
                     index = owner->capacity - 1;
                 }
@@ -246,7 +243,7 @@ class RibbonStudy(unittest.TestCase):
         self.assertGreater(same_functions(control, obj, (name,)), 0)
         start = functions[name]['value']
         size = functions[name]['size']
-        self.assertEqual(size, 595 * 4)
+        self.assertEqual(size, 596 * 4)
         body = bytearray(text[start:start + size])
         for offset, refs in relocs.items():
             if start <= offset < start + size:
@@ -258,7 +255,12 @@ class RibbonStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 119)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 220)
+        # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
+        self.assertEqual(body[:4], target[:4])
+        for index, offset in ((166, 256), (217, 268)):
+            self.assertEqual(struct.unpack_from('>H', body, 4 * index + 2)[0], offset)
+        self.assertEqual(body[40 * 4:41 * 4], target[49 * 4:50 * 4])
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_dispatch(self):
