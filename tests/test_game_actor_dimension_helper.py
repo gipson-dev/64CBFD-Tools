@@ -10,6 +10,12 @@ from tools.tests.test_game_oriented_record_overlap import START, TYPES
 
 
 class GameActorDimensionHelperTests(unittest.TestCase):
+    optimization = "-O2"
+
+    @classmethod
+    def owner_source(cls):
+        return (cls.project / "src/game/generated_A9260.c").read_text()
+
     @classmethod
     def setUpClass(cls):
         cls.compiler = shutil.which("cc")
@@ -18,7 +24,7 @@ class GameActorDimensionHelperTests(unittest.TestCase):
         cls.directory = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.directory.cleanup)
         cls.path = Path(cls.directory.name)
-        cls.flags = ["-m32", "-O2", "-std=c99", "-ffreestanding", "-nostdlib",
+        cls.flags = ["-m32", cls.optimization, "-std=c99", "-ffreestanding", "-nostdlib",
                      "-static", "-fno-pie", "-no-pie", "-fno-stack-protector",
                      "-fno-strict-aliasing", "-msse2", "-mfpmath=sse", "-ffp-contract=off"]
         probe = cls.path / "probe.c"
@@ -34,7 +40,7 @@ class GameActorDimensionHelperTests(unittest.TestCase):
         if result.returncode:
             raise unittest.SkipTest("32-bit host execution probe failed")
         cls.project = Path(__file__).resolve().parents[2] / "conker"
-        source = (cls.project / "src/game/generated_A9260.c").read_text()
+        source = cls.owner_source()
         shared = (cls.project / "include/structs.h").read_text()
         actor = re.search(r"struct struct127 \{\n.*?\n\};", shared, re.S)
         if actor is None:

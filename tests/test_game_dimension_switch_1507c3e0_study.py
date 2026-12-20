@@ -1,4 +1,4 @@
-"""Private IDO layout experiment for the actor dimension switch. No installation."""
+"""Check raw IDO layouts and the retail schedule for the actor dimension switch."""
 import hashlib
 from pathlib import Path
 import struct
@@ -25,7 +25,7 @@ def rom_offset(pc):
 CANDIDATE = r"""
 void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
     enum { CLEAR_SLOT = 11, BASE_RADIUS = 24, HEIGHT = 25 };
-    /* Layout probe only. The three slots map to sp+0x64, 0x98 and 0x9C. */
+    /* Keep the scratch clear and both published floats in their retail stack slots. */
     volatile f32 dims[26];
     f32 height;
     DimensionStateA9260 *state;
@@ -322,6 +322,15 @@ class DimensionLayout(unittest.TestCase):
                 self.assertEqual(struct.unpack_from('>H', body, index * 4 + 2)[0], raw)
                 struct.pack_into('>H', body, index * 4 + 2, bound)
         self.assertEqual(refs, expected)
+        if digest == BOUND_HASH:
+            from tools.tests.game_dimension_1507c3e0_schedule import schedule
+            scheduled = schedule(body)
+            self.assertEqual(scheduled, rom[0xA9890:0xA9D84])
+            self.assertEqual(scheduled + bytes(12), rom[0xA9890:0xA9D90])
+            if ',func_1507C3E0,' in (ROOT / 'conker/retail_word_patches.us.csv').read_text():
+                self.assertIn(CANDIDATE.strip(), source)
+                pos = elf_slot_offset(elf, ENTRY, 1280)
+                self.assertEqual(elf[pos:pos + 1280], scheduled + bytes(12))
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack(f'>{size // 4}I', body)
         outputs = digest == OUTPUT_HASH

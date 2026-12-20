@@ -17,6 +17,10 @@ class PrivateOwnerLink:
     def proposed_source(self):
         return self.study.proposed(self.study.SOURCE.read_text())
 
+    def private_ledger(self, ledger):
+        self.assertNotIn(',' + self.study.NAME + ',', ledger)
+        return ledger
+
     def test_private_link(self):
         study = self.study
         conker = study.ROOT / 'conker'
@@ -31,14 +35,14 @@ class PrivateOwnerLink:
 
         original = fingerprints()
         self.addCleanup(lambda: self.assertEqual(fingerprints(), original))
-        self.assertNotIn(',' + study.NAME + ',', inputs[-1].read_text())
+        ledger = self.private_ledger(inputs[-1].read_text())
         with tempfile.TemporaryDirectory(dir='/tmp') as work:
             root = Path(work)
             mirror = root / 'conker'
             (mirror / src.parent).mkdir(parents=True)
             (mirror / obj.parent).mkdir(parents=True)
-            for item in ('asm', 'include', 'tools', 'retail_layout.us.txt',
-                         'retail_word_patches.us.csv', 'Makefile'):
+            (mirror / inputs[-1].name).write_text(ledger)
+            for item in ('asm', 'include', 'tools', 'retail_layout.us.txt', 'Makefile'):
                 (mirror / item).symlink_to(conker / item)
             for item in ('ido', 'tools'):
                 (root / item).symlink_to(study.ROOT / item)
