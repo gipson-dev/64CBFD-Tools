@@ -11,7 +11,7 @@ OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
 NAME = 'func_1507C3E0'
 ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
-BOUND_HASH = 'fabe71ed2bbb43b1a674aa050e69c9405193ca71f1d1928f7f8137502a1c0bf6'
+BOUND_HASH = '566fbab4e868e9cd33c9316618f082c0128d0ac2dd5211a58b9f047dbf879837'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
 SITES = (0x1503625C, 0x1503A538, 0x15044680, 0x1505CDCC, 0x1507C3AC,
          0x15085618, 0x150AB2BC, 0x1511A194, 0x1511E4C8, 0x15124E64,
@@ -96,8 +96,10 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
             radius = dims[BASE_RADIUS] = 70.0f;
             height = 300.0f;
         } else if (arg0->in_water != 0) {
-            height = dims[HEIGHT] = 180.0f;
-            radius = dims[BASE_RADIUS] = 90.0f;
+            /* IDO keeps the integer and float assignments in separate registers. */
+            height = 180.0f;
+            dims[BASE_RADIUS] = 90;
+            radius = 90.0f;
         } else {
             radius = dims[BASE_RADIUS] = 60.0f;
             height = 180.0f;
@@ -118,12 +120,14 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
         }
         break;
     case 0x25: case 0x2E:
-        height = dims[HEIGHT] = 70.0f;
-        radius = dims[BASE_RADIUS] = 90.0f;
+        height = 70.0f;
+        dims[BASE_RADIUS] = 90;
+        radius = 90.0f;
         break;
     case 0x36:
-        dims[BASE_RADIUS] = 90.0f; radius = dims[BASE_RADIUS];
         height = D_8009B688;
+        dims[BASE_RADIUS] = 90;
+        radius = 90.0f;
         break;
     case 0x9A:
         radius = dims[BASE_RADIUS] = 45.0f;
@@ -145,8 +149,9 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
             radius = dims[BASE_RADIUS] = 150.0f;
             height = 300.0f;
         } else {
-            dims[BASE_RADIUS] = 90.0f; radius = dims[BASE_RADIUS];
             height = 250.0f;
+            dims[BASE_RADIUS] = 90;
+            radius = 90.0f;
         }
         break;
     default:
@@ -235,7 +240,7 @@ class DimensionLayout(unittest.TestCase):
         expected = {}
         for hi, lo, symbol, addend in (
                 (77, 79, '.rodata', 0), (88, 90, '.rodata', 280), (96, 98, '.rodata', 468),
-                (198, 202, 'D_8009B688', 0), (224, 225, 'D_800BE616', 0),
+                (196, 197, 'D_8009B688', 0), (224, 225, 'D_800BE616', 0),
                 (251, 264, 'D_800B85A4', 0)):
             address = (TABLE if symbol == '.rodata' else int(symbol[2:], 16)) + addend
             for index, kind, raw, bound in ((hi, 'HI16', 0, (address + 0x8000) >> 16),
@@ -246,7 +251,21 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack('>317I', body)
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 122)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 126)
+        # These four paths transfer 90.0f to two different FPRs and store
+        # the first one in the branch delay slot at sp + 0x98.
+        self.assertEqual(words[4] >> 16, 0x27A8)  # addiu t0, sp, frame offset
+        for index in (131, 192, 199, 237):
+            self.assertEqual(words[index - 1], 0x3C0142B4)
+            for pos in (index, index + 1):
+                self.assertEqual(words[pos] & 0xFFFF07FF, 0x44810000)
+            first = words[index] >> 11 & 31
+            self.assertNotEqual(first, words[index + 1] >> 11 & 31)
+            self.assertEqual(words[index + 2], retail[index + 2])
+            store = words[index + 3]
+            self.assertEqual(store >> 16, 0xE500 | first)
+            self.assertEqual((words[4] & 0xFFFF) + (store & 0xFFFF), 0x98)
+
         # Compare branch locations, primary opcodes and targets independently
         # of the remaining register allocation differences.
         def branches(body):
