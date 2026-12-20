@@ -11,6 +11,12 @@ ACTOR, CAMERA, EYE, MESH, ATTACHED = 0x10000, 0x12000, 0x14000, 0x16000, 0x18000
 HELPERS = (0x15144CEC, 0x15144B34, 0x151D5D60, 0x10022EC0, 0x151028AC, 0x151C96DC, 0x15141818)
 
 
+def case_group(i):
+    if i < 512:
+        return i % 32, i // 32
+    return 32 + i % 8, (i - 512) // 8
+
+
 def replay(rom, code):
     from unicorn import Uc, UC_ARCH_MIPS, UC_HOOK_CODE, UC_MODE_BIG_ENDIAN, UC_MODE_MIPS32
     from unicorn import mips_const as r
@@ -60,8 +66,8 @@ def replay(rom, code):
         put(address, 'I', 0x03E00008)
         cpu.hook_add(UC_HOOK_CODE, hook, begin=address, end=address, user_data=j)
 
-    for i in range(512):
-        case, group = i % 32, i // 32
+    for i in range(640):
+        case, group = case_group(i)
         view, frame, fresh = group % 4, (group >> 2) & 1, group >> 3
         selector = (i % 3) if case == 0 else (i + group) % 4 - 1
         calls = []
@@ -77,15 +83,23 @@ def replay(rom, code):
             flags |= 4
         if case >= 12:
             flags |= 0x10
-        if case in (15, 22):
+        if case in (15, 22, 39):
             flags |= 0x10000
         put(ACTOR + 0x58, 'I', flags)
         put(ACTOR + 0x34, 'fff', 4, 5, 6)
         end = (4, 5, 6) if case == 8 else (4, 5, 506) if case >= 16 else (7, 6, 10)
         put(ACTOR + 0x40, 'fff', *end)
         eye = (4, 45, 6) if case == 9 else (24, 16, -100 if case in (10, 15, 22) else 100 + i)
+        if case >= 32:
+            # Use an origin of zero so the single-precision threshold survives subtraction.
+            put(ACTOR + 0x34, '6f', 0, 0, 0, 0, 0, 500)
+            eye = ((0, 5, 0.0001), (0, 5, 0.000101), (0.0001, 5, 0.0001),
+                   (0.000101, 5, 0.0001), (0, 0, 64), (0, 0, 63),
+                   (1, 0, 0), (1, 0, 0))[case - 32]
         put(EYE, 'fff', *eye)
         put(ACTOR + 0x110, '9f', 15, 20, 6, 7, 0.1, 0.02, 1, 0.4, 1 if case == 11 else 0.0005)
+        if case in (36, 37):
+            put(ACTOR + 0x130, 'f', 1 / 64)
         put(ACTOR + 0x154, 'If', ATTACHED if case % 3 else 0, 1.25)
         put(ACTOR + 0x15C + view * 2, 'H', 0 if case in (12, 13) else (i * 373) & 65535)
         put(ACTOR + 0x164 + view, 'B', 128)
@@ -115,7 +129,7 @@ def compare(rom, candidate):
         if a != b:
             raise AssertionError(f'Case {i} differs in fields {[j for j in range(5) if a[j] != b[j]]}')
         count += bool(a[0])
-    print(f'512 cases, {count} quads, {len(candidate) // 4} words')
+    print(f'640 cases, {count} quads, {len(candidate) // 4} words')
 
 
 def make_candidate(source):
@@ -188,6 +202,17 @@ extern f32 fabsf(f32);
 
 
 class BillboardTest(unittest.TestCase):
+    def test_strict_cutoffs(self):
+        rom = ROM.read_bytes()
+        # Change one c.lt.s to c.le.s at a time. Equality must reject the draw.
+        for word, case in ((225, 514), (230, 512), (255, 516)):
+            with self.subTest(word=word):
+                altered = bytearray(rom[0x16DD54:0x16E654])
+                self.assertEqual(altered[word * 4 + 3], 0x3C)
+                altered[word * 4 + 3] = 0x3E
+                with self.assertRaisesRegex(AssertionError, f'Case {case} differs'):
+                    compare(rom, bytes(altered))
+
     def test_threshold_mutation(self):
         rom = ROM.read_bytes()
         altered = bytearray(rom[0x16DD54:0x16E654])
@@ -200,14 +225,14 @@ class BillboardTest(unittest.TestCase):
         rom = ROM.read_bytes()
         self.assertEqual(rom[0x22E8E0:0x22E8E4], struct.pack('>I', ENTRY))
         rows = list(replay(rom, rom[0x16DD54:0x16E654]))
-        self.assertEqual(len(rows), 512)
+        self.assertEqual(len(rows), 640)
         for i, (result, calls, actor, mesh, attachment) in enumerate(rows):
-            case = i % 32
-            view = i // 32 % 4
-            frame = i // 128 % 2
-            expected = case not in (*range(8), 9, 10, 11)
+            case, group = case_group(i)
+            view = group % 4
+            frame = group // 4 % 2
+            expected = case not in (*range(8), 9, 10, 11, 32, 34, 36, 38)
             self.assertEqual(result, MESH + frame * 64 if expected else 0, i)
-            self.assertEqual(calls.count(3), 2 if i >= 256 and case >= 8 else 0)
+            self.assertEqual(calls.count(3), 2 if group >= 8 and case >= 8 else 0)
             if expected:
                 if case in (12, 13):
                     self.assertEqual(actor[0x164 + view], 143 if case == 12 else 112)
@@ -215,7 +240,12 @@ class BillboardTest(unittest.TestCase):
                     self.assertEqual(attachment[48], actor[92] * actor[43] >> 8)
                 for j in range(frame * 64, frame * 64 + 64, 16):
                     self.assertEqual(mesh[j + 6:j + 8], bytes(2))
-        trace = b''.join(struct.pack('>I', row[0]) + b''.join(row[1:]) for row in rows)
+        def pack(row):
+            return struct.pack('>I', row[0]) + b''.join(row[1:])
+
+        trace = b''.join(map(pack, rows[:512]))
+        edges = b''.join(map(pack, rows[512:]))
+        self.assertEqual(hashlib.sha256(edges).hexdigest(), 'e9de5e97d5b57f29dab42a1d5623a6a503f15624d539688f81a212cfa3114461')
         self.assertEqual(hashlib.sha256(trace).hexdigest(), 'ad1c506db924bacf2c70dec2946b4a9c533ce9a6d5be3510721f4ddaabed6a42')
 
 
