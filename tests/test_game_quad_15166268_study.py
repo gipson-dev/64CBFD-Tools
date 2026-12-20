@@ -1,0 +1,217 @@
+"""Private rotating quad study. Compile the owner before running the MIPS test."""
+import hashlib
+from pathlib import Path
+import random
+import struct
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / 'conker/src/game/generated_193430.c'
+OUT = ROOT / 'conker/build/game-quad-15166268-study'
+NAME = 'func_15166268'
+ENTRY = 0x15166268
+BOUND_HASH = '6a2e90c32564736671f96815cd814f553115aa0ae54004e74878812f07b2f5f9'
+CANDIDATE = r"""
+typedef struct {
+    u8 pad[16];
+    Vtx v[2][4];
+    s8 dx, dz;
+    u8 life, total, mode, plane;
+    s16 step, x, y, z, radius;
+    u8 pitch, yaw;
+} Quad193430;
+
+typedef struct { f32 x, y, z; } Point193430;
+extern u8 D_800BE9C0;
+f32 func_15048A40(u8);
+f32 func_150489B0(u8);
+
+/* Emit a double-buffered quad in the horizontal, directed or rotated plane. */
+Gfx *func_15166268(Gfx *dl, Quad193430 *q, s32 unused) {
+    s32 life, x, y, z, r, alpha, half, fade, dx, dz, i;
+    Point193430 p[4];
+    f32 sx, cy;
+    volatile f32 cx, sy; /* Experimental spills across the angle calls. */
+    f32 temp, tz;
+
+    life = q->life;
+    if (life) {
+        /* Keep this load group together for IDO -g3 scheduling. */
+        x = q->x; y = q->y; r = q->radius; z = q->z;
+        half = q->total >> 1;
+        fade = q->total * 3 / 4;
+        if (life < half) {
+            q->step = q->step * 14 / 15;
+            if (q->step <= 0) q->step = 1;
+        }
+        life = q->life;
+        if (life < fade) alpha = life * 255 / fade;
+        else alpha = 255;
+
+        if (q->plane == 0) {
+            q->v[D_800BE9C0][0].v.ob[0] = x - r;
+            q->v[D_800BE9C0][0].v.ob[2] = z - r;
+            q->v[D_800BE9C0][1].v.ob[0] = x + r;
+            q->v[D_800BE9C0][1].v.ob[2] = z - r;
+            q->v[D_800BE9C0][2].v.ob[0] = x + r;
+            q->v[D_800BE9C0][2].v.ob[2] = z + r;
+            q->v[D_800BE9C0][3].v.ob[0] = x - r;
+            q->v[D_800BE9C0][3].v.ob[2] = z + r;
+        } else if (q->plane == 1) {
+            dx = q->dx * r / 127;
+            dz = q->dz * r / 127;
+            q->v[D_800BE9C0][0].v.ob[0] = x - dx;
+            q->v[D_800BE9C0][0].v.ob[1] = y + r;
+            q->v[D_800BE9C0][0].v.ob[2] = z - dz;
+            q->v[D_800BE9C0][1].v.ob[0] = x + dx;
+            q->v[D_800BE9C0][1].v.ob[1] = y + r;
+            q->v[D_800BE9C0][1].v.ob[2] = z + dz;
+            q->v[D_800BE9C0][2].v.ob[0] = x + dx;
+            q->v[D_800BE9C0][2].v.ob[1] = y - r;
+            q->v[D_800BE9C0][2].v.ob[2] = z + dz;
+            q->v[D_800BE9C0][3].v.ob[0] = x - dx;
+            q->v[D_800BE9C0][3].v.ob[1] = y - r;
+            q->v[D_800BE9C0][3].v.ob[2] = z - dz;
+        } else {
+            p[0].x = -r; p[0].y = r;  p[0].z = 0;
+            p[1].x = r;  p[1].y = r;  p[1].z = 0;
+            p[2].x = r;  p[2].y = -r; p[2].z = 0;
+            p[3].x = -r; p[3].y = -r; p[3].z = 0;
+            sx = func_15048A40(q->pitch);
+            sy = func_15048A40(q->yaw);
+            cx = func_150489B0(q->pitch);
+            cy = func_150489B0(q->yaw);
+            {
+                Point193430 *pt;
+                for (i = 0, pt = p; pt < p + 4; i++, pt++) {
+                    temp = cx * pt->y - sx * pt->z;
+                    tz = sx * pt->y + cx * pt->z;
+                    pt->y = temp;
+                    pt->z = tz;
+                    temp = cy * pt->x - sy * tz;
+                    pt->z = cy * tz + sy * pt->x;
+                    pt->x = temp;
+                    q->v[D_800BE9C0][i].v.ob[0] = pt->x + x;
+                    q->v[D_800BE9C0][i].v.ob[1] = pt->y + y;
+                    q->v[D_800BE9C0][i].v.ob[2] = pt->z + z;
+                }
+            }
+        }
+        gDPPipeSync(dl++);
+        gDPSetPrimColor(dl++, 0, 0, 255, 255, 255, alpha);
+        gSPVertex(dl++, q->v[D_800BE9C0], 4, 0);
+        gSP1Triangle(dl++, 0, 1, 2, 0);
+        gSP1Triangle(dl++, 0, 2, 3, 0);
+    }
+    return dl;
+}
+"""
+
+
+def retail(pc, size):
+    with (ROOT / 'conker/conker.us.bin').open('rb') as rom:
+        rom.seek(pc - 0x15000000 + 0x2D4B0)
+        return rom.read(size)
+
+
+class QuadLayout(unittest.TestCase):
+    def test_owner(self):
+        from tools.experiments.game_remaining_donor_candidates import compile_owner
+        from tools.pad_generated_object import parse_object
+        from tools.experiments.game_actor_state_tick_integration import same_functions
+
+        OUT.mkdir(parents=True, exist_ok=True)
+        source = SOURCE.read_text()
+        stub = 's32 func_15166268() {\n    return 0;\n}'
+        self.assertEqual(source.count(stub), 1)
+        control, _ = compile_owner(ROOT, OUT, source, 'control')
+        obj, _ = compile_owner(ROOT, OUT, source.replace(stub, CANDIDATE), 'trial')
+        self.assertGreater(same_functions(control, obj, (NAME,)), 0)
+        text, functions, relocations = parse_object(obj)
+        start = functions[NAME]['value']
+        self.assertEqual(functions[NAME]['size'], 1616)
+        body = bytearray(text[start:start + 1616])
+        for offset, refs in relocations.items():
+            if start <= offset < start + len(body):
+                ((kind, symbol),) = refs
+                addr = {'D_800BE9C0': 0x800BE9C0, 'func_15048A40': 0x15048A40,
+                        'func_150489B0': 0x150489B0}[symbol]
+                add = {'R_MIPS_HI16': (addr + 32768) >> 16, 'R_MIPS_LO16': addr & 65535,
+                       'R_MIPS_26': (addr >> 2) & 0x3FFFFFF}[kind]
+                word, = struct.unpack_from('>I', body, offset - start)
+                struct.pack_into('>I', body, offset - start, word + add)
+        words = struct.unpack('>404I', body)
+        original = struct.unpack('>404I', retail(ENTRY, 1616))
+        diff = [i for i in range(404) if words[i] != original[i]]
+        self.assertEqual([i for i in diff if i < 200], [107])
+        self.assertEqual(words[357:], original[357:])
+        self.assertEqual(len(diff), 123)
+        self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_HASH)
+        (OUT / 'bound.bin').write_bytes(body)
+
+    def test_z_guest(self):
+        try:
+            import unicorn as uc
+            from unicorn import mips_const as reg
+        except ImportError:
+            self.skipTest('Run with Unicorn after the owner test')
+        trial = (OUT / 'bound.bin').read_bytes()
+        self.assertEqual(hashlib.sha256(trial).hexdigest(), BOUND_HASH)
+        helpers = retail(0x150489B0, 0xC0)
+        with (ROOT / 'conker/conker.us.bin').open('rb') as rom:
+            rom.seek(0x2275E0 + 0x9A220 - 0x82B20)
+            table = rom.read(260)
+        self.assertEqual(hashlib.sha256(table).hexdigest(),
+                         '63d5e433f26fc064a7de67354337d256cd4b91ffcfa8cff53bcf92e1181adf46')
+
+        def simulate(body):
+            cpu = uc.Uc(uc.UC_ARCH_MIPS, uc.UC_MODE_BIG_ENDIAN | uc.UC_MODE_MIPS32)
+            cpu.mem_map(0, 0x200000)
+            cpu.mem_map(0x15000000, 0x200000)
+            cpu.mem_write(ENTRY, body)
+            cpu.mem_write(0x150489B0, helpers)
+            cpu.mem_write(0x9A220, table)
+            rng = random.Random(1093)
+
+            def record(machine, pc, size, data):
+                trace.append((pc, machine.reg_read(reg.UC_MIPS_REG_A0) & 255))
+
+            for pc in (0x15048A40, 0x150489B0):
+                cpu.hook_add(uc.UC_HOOK_CODE, record, begin=pc, end=pc)
+            for i in range(4096 + 65536):
+                trace = []
+                buf = bytearray(rng.randbytes(168))
+                buf[146] = (0, 1, 4, 8, 15, 16, 22, 255)[i // 8 % 8]
+                buf[147] = (20, 0, 255, 1)[i // 64 % 4]
+                buf[149] = (0, 1, 2, 255)[i // 2 % 4]
+                buf[160:162] = bytes((i // 8 % 256, (i // 8 * 73) % 256))
+                if i >= 4096:
+                    buf[146] = 1 + i % 255
+                    buf[149] = 2
+                    buf[160:162] = struct.pack('>H', i - 4096)
+                cpu.mem_write(0xBE9C0, bytes([i % 2]))
+                cpu.mem_write(0x101000, bytes(buf))
+                cpu.mem_write(0x100000, b'X' * 64)
+                cpu.reg_write(reg.UC_MIPS_REG_A0, 0x80100000)
+                cpu.reg_write(reg.UC_MIPS_REG_A1, 0x80101000)
+                cpu.reg_write(reg.UC_MIPS_REG_A2, 0)
+                cpu.reg_write(reg.UC_MIPS_REG_SP, 0x180000)
+                cpu.reg_write(reg.UC_MIPS_REG_RA, ENTRY + 4096)
+                cpu.emu_start(ENTRY, ENTRY + 4096, count=1000)
+                self.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_PC), ENTRY + 4096)
+                self.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_SP), 0x180000)
+                live = bool(buf[146])
+                self.assertEqual(cpu.reg_read(reg.UC_MIPS_REG_V0), 0x80100000 + 40 * live)
+                self.assertEqual(len(trace), 6 if live and buf[149] > 1 else 0)
+                dl = bytes(cpu.mem_read(0x100000, 64))
+                self.assertEqual(dl[40 * live:], b'X' * (64 - 40 * live))
+                if live:
+                    self.assertEqual(int.from_bytes(dl[20:24], 'big'), 0x80101010 + 64 * (i % 2))
+                    fade = buf[147] * 3 // 4
+                    self.assertEqual(dl[15], buf[146] * 255 // fade if buf[146] < fade else 255)
+                yield dl, bytes(cpu.mem_read(0x101000, 168)), trace
+
+        reference = simulate(retail(ENTRY, 1616))
+        for i, pair in enumerate(zip(reference, simulate(trial), strict=True)):
+            self.assertEqual(*pair, msg=f'quad case {i}')
+        self.assertEqual(i + 1, 69632)
