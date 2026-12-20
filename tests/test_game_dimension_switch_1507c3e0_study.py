@@ -11,7 +11,7 @@ OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
 NAME = 'func_1507C3E0'
 ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
-BOUND_HASH = '296d888acc82c81878eb0d3cefb9b31d209296efc9f8f6e6a79eecadfe145732'
+BOUND_HASH = '2c2aaadbf4edd8c2946ff61b88e6714590bbca26c0d93ee701ca84afc18709d6'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
 CANDIDATE = r"""
 void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
@@ -96,7 +96,7 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *volatile arg2, u16 *arg3) {
                 camera = (DimensionCameraA9260 *)arg0->camera;
                 if (((camera != NULL) && (camera->unk73C != 0)) ||
                     (state->unk197 != 0) || (state->unk1B3 != 0)) {
-                    dims[BASE_RADIUS] = 120.0f; radius = dims[BASE_RADIUS];
+                    dims[BASE_RADIUS] = radius + radius; radius = dims[BASE_RADIUS];
                 }
                 height += (f32)state->unk1A6;
             }
@@ -225,7 +225,11 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack('>317I', body)
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 108)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 112)
+        # The camera and two state flags share a radius-doubling path.
+        for index, target in ((140, 166), (144, 150), (147, 156), (150, 156), (153, 159)):
+            self.assertEqual(words[index] & 0xFC00FFFF, retail[index] & 0xFC00FFFF)
+            self.assertEqual(index + 1 + (words[index] & 0xFFFF), target)
         # Five early exits and the unscaled path converge at the retail output block.
         for index in (18, 26, 45, 54, 68, 277):
             self.assertEqual(words[index] >> 26, 4)
@@ -261,6 +265,22 @@ class DimensionLayout(unittest.TestCase):
             def put_float(address, value):
                 machine.mem_write(address & 0xFFFFFF, struct.pack('>f', value))
 
+            def run_case(omitted_mask=0):
+                machine.reg_write(reg.UC_MIPS_REG_SP, stack)
+                machine.reg_write(reg.UC_MIPS_REG_RA, stop)
+                machine.reg_write(reg.UC_MIPS_REG_A0, actor)
+                for n in range(3):
+                    put(0x140000 + 2 * n, 0x5555, 2)
+                    omitted = omitted_mask & (1 << n)
+                    machine.reg_write(reg.UC_MIPS_REG_A1 + n, 0 if omitted else 0x80140000 + 2 * n)
+                frame = (stack & 0xFFFFFF) - 160
+                machine.mem_write(frame, b'\xCD' * 160)
+                machine.emu_start(ENTRY, stop, count=500)
+                self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_PC), stop)
+                self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
+                self.assertEqual(machine.mem_read(frame + 0x64, 4), bytes(4))
+                return frame
+
             results = []
             for k in range(32):
                 put(actor, (1, 0, 45, 4, 44, 1)[k - 26] if k >= 26 else 1)
@@ -287,22 +307,40 @@ class DimensionLayout(unittest.TestCase):
                 put(0xBE616, k % 2, 1)
                 for subtype in range(256):
                     put(actor + 4, subtype, 1)
-                    machine.reg_write(reg.UC_MIPS_REG_SP, stack)
-                    machine.reg_write(reg.UC_MIPS_REG_RA, stop)
-                    machine.reg_write(reg.UC_MIPS_REG_A0, actor)
-                    for n in range(3):
-                        put(0x140000 + 2 * n, 0x5555, 2)
-                        omitted = 16 <= k < 24 and k & (1 << n)
-                        machine.reg_write(reg.UC_MIPS_REG_A1 + n, 0 if omitted else 0x80140000 + 2 * n)
-                    frame = (stack & 0xFFFFFF) - 160
-                    machine.mem_write(frame, b'\xCD' * 160)
-                    machine.emu_start(ENTRY, stop, count=500)
-                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_PC), stop)
-                    self.assertEqual(machine.reg_read(reg.UC_MIPS_REG_SP), stack)
-                    self.assertEqual(machine.mem_read(frame + 0x64, 4), bytes(4))
+                    frame = run_case(k if 16 <= k < 24 else 0)
                     outputs = bytes(machine.mem_read(0x140000, 6))
                     dimensions = bytes(machine.mem_read(frame + 0x98, 8))
                     results.append((outputs, dimensions))
+            # Isolate the three independent doubling triggers without attachment
+            # or scale adjustments. A missing camera must suppress only its flag.
+            put(actor, 1)
+            put(actor + 4, 0, 1)
+            put(actor + 5, 0, 1)
+            put(actor + 0xAD, 0, 1)
+            put(actor + 0x13C, 0, 1)
+            put_float(actor + 0x14C, 1)
+            put_float(actor + 0x150, 1)
+            put(state + 4, 0)
+            put(state + 0x17, 0, 1)
+            put(state + 0x4E, 0, 1)
+            for flags in range(32):
+                has_state = bool(flags & 1)
+                has_camera = bool(flags & 2)
+                put(actor + 0x31C, state if has_state else 0)
+                put(actor + 0x318, camera if has_camera else 0)
+                put(camera + 0x73C, int(bool(flags & 4)), 2)
+                put(state + 0x197, int(bool(flags & 8)), 1)
+                put(state + 0x1B3, int(bool(flags & 16)), 1)
+                doubled = has_state and ((has_camera and flags & 4) or flags & 24)
+                radius = 120 if doubled else 60
+                for extra in (0, 23, 0x8000, 0xFFFF):
+                    put(state + 0x1A6, extra, 2)
+                    height = 180 + (extra if has_state else 0)
+                    frame = run_case()
+                    self.assertEqual(machine.mem_read(frame + 0x98, 8),
+                                     struct.pack('>ff', radius, height), (flags, extra))
+                    self.assertEqual(machine.mem_read(0x140000, 6),
+                                     struct.pack('>HHH', height & 0xFFFF, radius, radius), (flags, extra))
             return results
 
         retail = execute(rom[0xA9890:0xA9D90])
