@@ -79,3 +79,30 @@ class TiledSpriteTest(unittest.TestCase):
                         0xE1000000, (s << 16) | t,
                         0xF1000000, (dx << 16) | dy,
                     ))
+
+    def test_retail_trace_and_packet_change(self):
+        try:
+            import unicorn  # noqa: F401
+        except ImportError:
+            self.skipTest("Requires Unicorn")
+        from itertools import islice
+        from tools.experiments.tiled_sprite_trace import check, trace
+
+        rom = Path(__file__).resolve().parents[2] / "conker/conker.us.bin"
+        if not rom.exists():
+            self.skipTest("Requires local US retail image")
+        retail = rom.read_bytes()[0xC374C:0xC3DE4]
+        check(retail, retail)
+        # Case 27 clips a partial first row above the screen. Both columns
+        # must restart with that row height or the second T correction drifts.
+        record, _ = next(islice(trace(retail), 27, None))
+        tiles = list(struct.iter_unpack("<12I", record[4:]))
+        self.assertEqual([tile[3] for tile in tiles], [5, 16, 5, 16])
+        self.assertEqual([tile[9] & 0xFFFF for tile in tiles], [11728, 11632, 11728, 11632])
+
+        # Change the normal horizontal texture origin by one texel.
+        altered = bytearray(retail)
+        self.assertEqual(struct.unpack_from(">I", altered, 48 * 4)[0], 0x24182000)
+        struct.pack_into(">I", altered, 48 * 4, 0x24182020)
+        with self.assertRaisesRegex(ValueError, "packet mismatch in case 0$"):
+            check(retail, bytes(altered))
