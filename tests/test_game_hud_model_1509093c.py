@@ -3,9 +3,11 @@
 Run as a module with --source and --raw to check a full game_BC510.c candidate
 and its relocated, big-endian function bytes. Add --build to verify an isolated
 Make build against those bytes, or use --build alone with --source to replay
-the padded slot. A successful replay does not establish byte equality.
+the padded slot. --patches adds headerless HUD-only rows to a temporary ledger.
+A successful replay does not establish byte equality.
 """
 import argparse
+import csv
 import hashlib
 from pathlib import Path
 import struct
@@ -141,7 +143,26 @@ void *allocate_memory(s32,s32,s32,s32);
         return subprocess.check_output([exe])
 
 
-def build_slot(source):
+def candidate_ledger(ledger, extra):
+    """Accept only unique, in-slot word replacements for this private candidate."""
+    if b',func_1509093C,' in ledger:
+        raise ValueError('Production already has HUD updater patches')
+    seen = set()
+    for line in extra.splitlines():
+        row = next(csv.reader([line], strict=True))
+        if (len(row) != 11 or row[:2] != ['game_BC510', 'func_1509093C']
+                or row[8:] != ['', '', 'false']):
+            raise ValueError('Expected a HUD updater word replacement')
+        offset = int(row[2], 0)
+        if offset not in range(0, 0x8B8, 4) or offset in seen:
+            raise ValueError('Invalid or repeated HUD updater offset')
+        seen.add(offset)
+    if not seen:
+        raise ValueError('Empty patch list')
+    return ledger.rstrip(b'\r\n') + b'\n' + extra.rstrip().encode() + b'\n'
+
+
+def build_slot(source, patches=None):
     """Compile the owner in isolation and reject overflow or changed neighbors."""
     from tools.experiments.game_actor_state_tick_integration import same_functions, symbol_rows
     from tools.experiments.game_paired_ground_constructor_match import payload
@@ -155,8 +176,13 @@ def build_slot(source):
         stage = root / 'conker'
         (stage / 'src').mkdir(parents=True)
         (stage / 'build/src').mkdir(parents=True)
-        for item in ('include', 'tools', 'retail_layout.us.txt', 'asm', 'Makefile', 'retail_word_patches.us.csv'):
+        for item in ('include', 'tools', 'retail_layout.us.txt', 'asm', 'Makefile'):
             (stage / item).symlink_to(project / item)
+        ledger = 'retail_word_patches.us.csv'
+        data = (project / ledger).read_bytes()
+        if patches is not None:
+            data = candidate_ledger(data, patches.read_text())
+        (stage / ledger).write_bytes(data)
         for item in ('ido', 'tools'):
             (root / item).symlink_to(ROOT / item)
         (stage / 'src/game_BC510.c').write_text(source)
@@ -196,6 +222,16 @@ def verify_candidate(source, raw):
 
 
 class HudModelReferenceTest(unittest.TestCase):
+    def test_private_ledger(self):
+        row = 'game_BC510,func_1509093C,0x8B4,0x00000000,0x00000000,-,-,test,,,false'
+        self.assertEqual(candidate_ledger(b'header\n', row), b'header\n' + row.encode() + b'\n')
+        for invalid in ('', row + '\n' + row, row.replace('8B4', '8B8'), row.replace('8B4', '001'),
+                        row.replace('9093C', '911F4'), row.replace('false', 'true')):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                candidate_ledger(b'header\n', invalid)
+        with self.assertRaises(ValueError):
+            candidate_ledger(row.encode(), row)
+
     def test_us_model(self):
         rom = ROM.read_bytes()
         code = rom[0xBDDEC:0xBE6A4]
@@ -232,13 +268,16 @@ if __name__ == '__main__':
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--raw', type=Path)
     parser.add_argument('--build', action='store_true')
+    parser.add_argument('--patches', type=Path, help='headerless local HUD word replacements for --build')
     args = parser.parse_args()
+    if args.patches and not args.build:
+        parser.error('--patches requires --build')
     if not args.build and not args.raw:
         parser.error('supply --build, --raw or both')
     source = args.source.read_text()
     raw = args.raw.read_bytes() if args.raw else None
     if args.build:
-        slot = build_slot(source)
+        slot = build_slot(source, args.patches)
         if raw is not None and raw != slot:
             raise ValueError('Supplied bytes differ from the isolated Make slot')
         raw = slot
