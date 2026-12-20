@@ -1,4 +1,4 @@
-"""Private rotating quad study. Compile the owner before running the MIPS test."""
+"""Rotating quad production regression. Compile the owner before running the MIPS test."""
 import hashlib
 from pathlib import Path
 import random
@@ -16,110 +16,12 @@ ENTRY = 0x15166268
 BOUND_HASH = '0f1a1597d273aef3beec6f5eeb7357170e3bea051924bdf839887edc9da9f930'
 # Retail MIPS output in case order, 64 command bytes then the entire 168-byte record.
 OUTPUT_HASH = 'fa5058f4d80416d1ddb590d3531d5ae8874c9c1168e091074302f84bff77500d'
-CANDIDATE = r"""
-typedef struct {
-    u8 pad[16];
-    Vtx v[2][4];
-    s8 dx, dz;
-    u8 life, total, mode, plane;
-    s16 step, x, y, z, radius;
-    u8 pitch, yaw;
-    u8 tail[6]; /* Both constructors allocate 0xA8 bytes. */
-} Quad193430;
 
-typedef struct { f32 x, y, z; } Point193430;
-extern u8 D_800BE9C0;
-f32 func_15048A40(u8);
-f32 func_150489B0(u8);
 
-/* Emit a double-buffered quad in the horizontal, directed or rotated plane. */
-Gfx *func_15166268(Gfx *dl, Quad193430 *q, s16 unused) {
-    s32 life, x, y, z, r, alpha, half, fade, dx, dz, i;
-    Point193430 p[4];
-    f32 sx;
-    enum { SIN_YAW, COS_PITCH };
-    f32 trig[2];
-    f32 cy, temp, tz;
-
-    life = q->life;
-    if (life) {
-        /* Keep this load group together for IDO -g3 scheduling. */
-        x = q->x; y = q->y; r = q->radius; z = q->z;
-        half = q->total >> 1;
-        fade = q->total * 3 / 4;
-        if (life < half) {
-            q->step = q->step * 14 / 15;
-            if (q->step <= 0) q->step = 1;
-        }
-        life = q->life;
-        if (life < fade) alpha = life * 255 / fade;
-        else alpha = 255;
-
-        if (q->plane == 0) {
-            q->v[D_800BE9C0][0].v.ob[0] = x - r;
-            q->v[D_800BE9C0][0].v.ob[2] = z - r;
-            q->v[D_800BE9C0][1].v.ob[0] = x + r;
-            q->v[D_800BE9C0][1].v.ob[2] = z - r;
-            q->v[D_800BE9C0][2].v.ob[0] = x + r;
-            q->v[D_800BE9C0][2].v.ob[2] = z + r;
-            q->v[D_800BE9C0][3].v.ob[0] = x - r;
-            q->v[D_800BE9C0][3].v.ob[2] = z + r;
-        } else if (q->plane == 1) {
-            dx = q->dx * r / 127;
-            dz = q->dz * r / 127;
-            q->v[D_800BE9C0][0].v.ob[0] = x - dx;
-            q->v[D_800BE9C0][0].v.ob[1] = y + r;
-            q->v[D_800BE9C0][0].v.ob[2] = z - dz;
-            q->v[D_800BE9C0][1].v.ob[0] = x + dx;
-            q->v[D_800BE9C0][1].v.ob[1] = y + r;
-            q->v[D_800BE9C0][1].v.ob[2] = z + dz;
-            q->v[D_800BE9C0][2].v.ob[0] = x + dx;
-            q->v[D_800BE9C0][2].v.ob[1] = y - r;
-            q->v[D_800BE9C0][2].v.ob[2] = z + dz;
-            q->v[D_800BE9C0][3].v.ob[0] = x - dx;
-            q->v[D_800BE9C0][3].v.ob[1] = y - r;
-            q->v[D_800BE9C0][3].v.ob[2] = z - dz;
-        } else {
-            p[0].x = -r; p[0].y = r;  p[0].z = 0;
-            p[1].x = r;  p[1].y = r;  p[1].z = 0;
-            p[2].x = r;  p[2].y = -r; p[2].z = 0;
-            p[3].x = -r; p[3].y = -r; p[3].z = 0;
-            sx = func_15048A40(q->pitch);
-            /* Stage the next angle before spilling the preceding result.
-             * The scratch integer becomes the vertex index after the calls. */
-            temp = func_15048A40(q->yaw);
-            i = q->pitch;
-            trig[SIN_YAW] = temp;
-            tz = func_150489B0(i);
-            i = q->yaw;
-            trig[COS_PITCH] = tz;
-            cy = func_150489B0(i);
-            {
-                Point193430 *pt;
-                for (i = 0, pt = p; pt < p + 4; i++, pt++) {
-                    /* Carry the pitched depth into both yaw expressions. */
-                    temp = trig[COS_PITCH];
-                    tz = temp * pt->z + sx * pt->y;
-                    pt->y = temp * pt->y - sx * pt->z;
-                    temp = trig[SIN_YAW];
-                    pt->z = cy * tz + temp * pt->x;
-                    pt->x = cy * pt->x - temp * tz;
-                    /* Retail truncates to a word before storing the low half. */
-                    q->v[D_800BE9C0][i].v.ob[0] = (s16)(s32)(pt->x + x);
-                    q->v[D_800BE9C0][i].v.ob[1] = (s16)(s32)(pt->y + y);
-                    q->v[D_800BE9C0][i].v.ob[2] = (s16)(s32)(pt->z + z);
-                }
-            }
-        }
-        gDPPipeSync(dl++);
-        gDPSetPrimColor(dl++, 0, 0, 255, 255, 255, alpha);
-        gSPVertex(dl++, q->v[D_800BE9C0], 4, 0);
-        gSP1Triangle(dl++, 0, 1, 2, 0);
-        gSP1Triangle(dl++, 0, 2, 3, 0);
-    }
-    return dl;
-}
-"""
+def quad_source(source):
+    first = source.rindex('typedef struct {', 0, source.index('} Quad193430;'))
+    end = source.index('\n}', source.index('Gfx *func_15166268(', first)) + 2
+    return source[first:end]
 
 
 def retail(pc, size):
@@ -150,19 +52,21 @@ class QuadLayout(unittest.TestCase):
         from tools.experiments.game_actor_state_tick_integration import same_functions, elf_slot_offset
 
         # The type-4 descriptor and the caller slice must also be live in the build.
-        elf = (ROOT / 'conker/build/conker.us.elf').read_bytes()
+        elf = (SOURCE.parents[2] / 'build/conker.us.elf').read_bytes()
         rom = (ROOT / 'conker/conker.us.bin').read_bytes()
-        for pc, expected in ((0x151677A8, retail(0x151677A8, 0x138)),
+        for pc, expected in ((ENTRY, retail(ENTRY, 1616)),
+                             (0x151677A8, retail(0x151677A8, 0x138)),
                              (0x8008B578, rom[0x230038:0x23006C])):
             offset = elf_slot_offset(elf, pc, len(expected))
             self.assertEqual(elf[offset:offset + len(expected)], expected)
         OUT.mkdir(parents=True, exist_ok=True)
         source = SOURCE.read_text()
         stub = 's32 func_15166268() {\n    return 0;\n}'
-        self.assertEqual(source.count(stub), 1)
-        control, _ = compile_owner(ROOT, OUT, source, 'control')
-        obj, _ = compile_owner(ROOT, OUT, source.replace(stub, CANDIDATE), 'trial')
-        self.assertGreater(same_functions(control, obj, (NAME,)), 0)
+        previous = source.replace(quad_source(source), stub)
+        self.assertEqual(previous.count(stub), 1)
+        control, _ = compile_owner(ROOT, OUT, previous, 'control')
+        obj, _ = compile_owner(ROOT, OUT, source, 'trial')
+        self.assertEqual(same_functions(control, obj, (NAME,)), 4)
         text, functions, relocations = parse_object(obj)
         start = functions[NAME]['value']
         self.assertEqual(functions[NAME]['size'], 1616)
@@ -261,10 +165,10 @@ class QuadLayout(unittest.TestCase):
         pos = 0x2275E0 + 0x9A220 - 0x82B20
         table = struct.pack('<65I', *struct.unpack_from('>65I', rom, pos))
         payload = table + b''.join(records())
-        source = '#include <ultra64.h>\n' + CANDIDATE + NATIVE
+        source = '#include <ultra64.h>\n' + quad_source(SOURCE.read_text()) + '\n' + NATIVE
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / 'quad'
-            for opt in ('-O0', '-O2'):
+            for opt in ('-O0', '-O2', '-O3'):
                 cmd = ['gcc', opt, '-m32', '-mstackrealign', '-mincoming-stack-boundary=2',
                        '-msse2', '-mfpmath=sse', '-fno-strict-aliasing', '-fno-stack-protector',
                        '-no-pie', '-nostdlib', '-static', '-fno-builtin', '-fsanitize=float-cast-overflow',
@@ -272,9 +176,19 @@ class QuadLayout(unittest.TestCase):
                        '-D_LANGUAGE_C', '-DF3DEX_GBI_2', '-D_MIPS_SZLONG=32', '-x', 'c', '-', '-o', exe]
                 build = subprocess.run(cmd, cwd=ROOT, input=source.encode(), capture_output=True)
                 self.assertEqual(build.returncode, 0, build.stderr.decode()[-1200:])
-                result = subprocess.check_output([exe], input=payload)
+                result = subprocess.check_output([exe], input=payload, timeout=20)
                 self.assertEqual(len(result), 69632 * 232)
                 self.assertEqual(hashlib.sha256(result).hexdigest(), OUTPUT_HASH, opt)
+
+            for old, new in [('life * 255', 'life * 254'), ('q->step * 14', 'q->step * 13'),
+                             ('q->dz * r / 127', 'q->dz * r / 126'), ('cy * tz +', 'cy * tz -'),
+                             ('0, 2, 3, 0);', '0, 1, 3, 0);')]:
+                self.assertEqual(source.count(old), 1)
+                subprocess.run(cmd, cwd=ROOT, input=source.replace(old, new).encode(),
+                               capture_output=True, check=True)
+                mutated = subprocess.check_output([exe], input=payload, timeout=20)
+                self.assertEqual(len(mutated), len(result))
+                self.assertNotEqual(hashlib.sha256(mutated).hexdigest(), OUTPUT_HASH, old)
 
     def test_z_dispatch(self):
         """Run the original type-4 list walk with controlled live-in registers."""
