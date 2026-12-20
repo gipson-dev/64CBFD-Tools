@@ -183,7 +183,7 @@ if __name__=='__main__':
     moved=[j for (j,_),(k,_) in zip(expected,actual) if j!=k]
     assert set(moved)<={53,94,375,382,392}
     exact=sum(raw[j:j+4]==retail[j:j+4] for j in range(0,len(raw),4))
-    assert exact>=289
+    assert exact>=293
     print('Direct word matches',exact,'of 563, displaced retail calls',moved)
     ref=Runner(rom,retail,rom[0x250420:0x250450])
     test=Runner(rom,raw,table)

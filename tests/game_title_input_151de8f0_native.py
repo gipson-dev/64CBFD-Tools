@@ -4,6 +4,18 @@ import subprocess
 import tempfile
 
 HARNESS = r"""
+_Static_assert(__builtin_offsetof(TitleInputView, fade) == 8, "fade offset");
+_Static_assert(__builtin_offsetof(TitleInputView, actions) == 32, "actions offset");
+_Static_assert(__builtin_offsetof(TitleInputView, page) == 44, "page offset");
+_Static_assert(__builtin_offsetof(TitleInputView, stickX) == 46, "stickX offset");
+_Static_assert(__builtin_offsetof(TitleInputView, stickY) == 50, "stickY offset");
+_Static_assert(__builtin_offsetof(TitleInputView, repeatX) == 54, "repeatX offset");
+_Static_assert(__builtin_offsetof(TitleInputView, repeatY) == 58, "repeatY offset");
+_Static_assert(__builtin_offsetof(TitleInputView, mode) == 62, "mode offset");
+_Static_assert(__builtin_offsetof(TitleInputView, submenu) == 63, "submenu offset");
+_Static_assert(__builtin_offsetof(TitleInputView, previousSubmenu) == 64, "previousSubmenu offset");
+_Static_assert(__builtin_offsetof(TitleInputView, field41) == 65, "field41 offset");
+
 static s8 menu[96] __attribute__((aligned(4)));
 static s32 camera[12];
 static u8 *messages[144];

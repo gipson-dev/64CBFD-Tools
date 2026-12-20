@@ -36,8 +36,20 @@ s32 func_151E1744(void);
 void func_151E2284(void);
 void func_151E1214(void);
 
-#define TITLE_ACTIONS(port) (((u16 *)(D_8008FDD4 + 32))[port])
-#define TITLE_FIELD(offset) (D_8008FDD4[offset])
+/* Partial view of the shared title state. Offsets are checked in the native test. */
+typedef struct {
+    s8 reserved00[8];
+    f32 fade;
+    s8 reserved0C[20];
+    u16 actions[5];
+    s8 reserved2A[2];
+    s8 page, reserved2D;
+    s8 stickX[4], stickY[4], repeatX[4], repeatY[4];
+    s8 mode, submenu, previousSubmenu, field41;
+} TitleInputView;
+
+#define TITLE_MENU ((TitleInputView *)D_8008FDD4)
+#define TITLE_ACTIONS(port) (TITLE_MENU->actions[port])
 
 /* Convert stick crossings and button presses into per-port menu actions. */
 void func_151DE8F0(void) {
@@ -88,38 +100,38 @@ shiftRoster:
     for (i = 0; i != 4; i++) {
         TITLE_ACTIONS(i + 1) = 0;
         if (!D_800E0B96) {
-            if (TITLE_FIELD(50 + i) > -50 && D_800BE918[i].stick_y <= -50) TITLE_ACTIONS(i + 1) |= 2;
-            if (TITLE_FIELD(50 + i) < 50 && D_800BE918[i].stick_y >= 50) TITLE_ACTIONS(i + 1) |= 1;
-            if (TITLE_FIELD(46 + i) > -50 && D_800BE918[i].stick_x <= -50) TITLE_ACTIONS(i + 1) |= 4;
-            if (TITLE_FIELD(46 + i) < 50 && D_800BE918[i].stick_x >= 50) TITLE_ACTIONS(i + 1) |= 8;
+            if (TITLE_MENU->stickY[i] > -50 && D_800BE918[i].stick_y <= -50) TITLE_ACTIONS(i + 1) |= 2;
+            if (TITLE_MENU->stickY[i] < 50 && D_800BE918[i].stick_y >= 50) TITLE_ACTIONS(i + 1) |= 1;
+            if (TITLE_MENU->stickX[i] > -50 && D_800BE918[i].stick_x <= -50) TITLE_ACTIONS(i + 1) |= 4;
+            if (TITLE_MENU->stickX[i] < 50 && D_800BE918[i].stick_x >= 50) TITLE_ACTIONS(i + 1) |= 8;
             if (D_800BE930[i] & 0x1000) TITLE_ACTIONS(i + 1) |= 0x10;
             if (D_800BE930[i] & 0x8000) TITLE_ACTIONS(i + 1) |= 0x10;
             if (D_800BE930[i] & 0x4000) TITLE_ACTIONS(i + 1) |= 0x20;
             if (D_800BE930[i] & 2) TITLE_ACTIONS(i + 1) |= 0x40;
             if (D_800BE930[i] & 1) TITLE_ACTIONS(i + 1) |= 0x80;
-            TITLE_FIELD(50 + i) = D_800BE918[i].stick_y;
-            TITLE_FIELD(46 + i) = D_800BE918[i].stick_x;
+            TITLE_MENU->stickY[i] = D_800BE918[i].stick_y;
+            TITLE_MENU->stickX[i] = D_800BE918[i].stick_x;
         } else {
-            TITLE_FIELD(46 + i) = 0;
-            TITLE_FIELD(50 + i) = 0;
+            TITLE_MENU->stickX[i] = 0;
+            TITLE_MENU->stickY[i] = 0;
         }
-        if (TITLE_FIELD(46 + i) > -50 && TITLE_FIELD(46 + i) < 50) {
-            TITLE_FIELD(54 + i) = 0;
+        if (TITLE_MENU->stickX[i] > -50 && TITLE_MENU->stickX[i] < 50) {
+            TITLE_MENU->repeatX[i] = 0;
             D_8008FDDC &= ~(1 << i);
         } else if (!(D_8008FDDC & (1 << i))) {
-            TITLE_FIELD(54 + i) += D_800BE9E4;
-            if (TITLE_FIELD(54 + i) > 50) {
-                TITLE_FIELD(54 + i) = 40;
-                TITLE_FIELD(46 + i) = 0;
+            TITLE_MENU->repeatX[i] += D_800BE9E4;
+            if (TITLE_MENU->repeatX[i] > 50) {
+                TITLE_MENU->repeatX[i] = 40;
+                TITLE_MENU->stickX[i] = 0;
             }
         }
-        if (TITLE_FIELD(50 + i) > -50 && TITLE_FIELD(50 + i) < 50) {
-            TITLE_FIELD(58 + i) = 0;
+        if (TITLE_MENU->stickY[i] > -50 && TITLE_MENU->stickY[i] < 50) {
+            TITLE_MENU->repeatY[i] = 0;
         } else {
-            TITLE_FIELD(58 + i) += D_800BE9E4;
-            if (TITLE_FIELD(58 + i) > 50) {
-                TITLE_FIELD(58 + i) = 40;
-                TITLE_FIELD(50 + i) = 0;
+            TITLE_MENU->repeatY[i] += D_800BE9E4;
+            if (TITLE_MENU->repeatY[i] > 50) {
+                TITLE_MENU->repeatY[i] = 40;
+                TITLE_MENU->stickY[i] = 0;
             }
         }
     }
@@ -153,20 +165,20 @@ timer:
         }
     }
     D_800DBFF0[11] = 0x80000;
-    func_1000E7A0(4, TITLE_FIELD(62));
+    func_1000E7A0(4, TITLE_MENU->mode);
     if (D_8008FDD4 && D_8008FDA4 >= 5) {
-        TITLE_FIELD(64) = TITLE_FIELD(63);
-        opacity = (*(f32 *)(D_8008FDD4 + 8) + (-0.5f)) * 512.0f;
+        TITLE_MENU->previousSubmenu = TITLE_MENU->submenu;
+        opacity = (TITLE_MENU->fade + (-0.5f)) * 512.0f;
         if (opacity > 255) opacity = 255;
         else if (opacity < 0) opacity = 0;
         D_800E0A94 = opacity;
         /* Allow navigation during the fade, but suppress confirmation. */
-        if (*(f32 *)(D_8008FDD4 + 8) >= 0.5f) {
-            if (*(f32 *)(D_8008FDD4 + 8) < 1.0f) TITLE_ACTIONS(0) &= ~0x10;
-            switch (TITLE_FIELD(62)) {
+        if (TITLE_MENU->fade >= 0.5f) {
+            if (TITLE_MENU->fade < 1.0f) TITLE_ACTIONS(0) &= ~0x10;
+            switch (TITLE_MENU->mode) {
             case 0:
-                if (TITLE_FIELD(44) != 1) D_8008FEF8 = 0;
-                switch (TITLE_FIELD(44)) {
+                if (TITLE_MENU->page != 1) D_8008FEF8 = 0;
+                switch (TITLE_MENU->page) {
                 case 1: func_151DF1BC(); break;
                 case 2: func_151DF574(); break;
                 case 3:
@@ -177,7 +189,7 @@ timer:
                 break;
             case 1:
                 D_8008FDA8 = -1;
-                switch (TITLE_FIELD(63)) {
+                switch (TITLE_MENU->submenu) {
                 case 0: func_151E0424(); break;
                 case 2: func_151E09DC(); break;
                 case 3: func_151E2284(); break;
@@ -189,8 +201,8 @@ timer:
         } else {
             D_800E0A96 = -1;
             D_800E0A95 = 255;
-            TITLE_FIELD(63) = 0;
-            TITLE_FIELD(65) = 0;
+            TITLE_MENU->submenu = 0;
+            TITLE_MENU->field41 = 0;
             D_8008FE40 = 1;
             D_8008FE44[0] = 0;
             D_8008FE2C = 0;
@@ -204,5 +216,5 @@ timer:
         }
     }
 }
+#undef TITLE_MENU
 #undef TITLE_ACTIONS
-#undef TITLE_FIELD
