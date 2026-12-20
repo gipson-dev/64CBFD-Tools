@@ -11,7 +11,7 @@ OUT = ROOT / 'conker/build/game-dimension-switch-1507c3e0-study'
 NAME = 'func_1507C3E0'
 ENTRY = 0x1507C3E0
 TABLE = 0x8009B4A0
-BOUND_HASH = '0011b08374f14c8a8bad05ac3582e5d6e1eec8d129c7a53db2e608e2fa26a8cb'
+BOUND_HASH = '94a9212123031532391e7b8254f623b1bbcfaaa8821f1e3e1ee7531de85c3923'
 ROM_TABLE = 0x2275E0 + TABLE - 0x80082B20
 SITES = (0x1503625C, 0x1503A538, 0x15044680, 0x1505CDCC, 0x1507C3AC,
          0x15085618, 0x150AB2BC, 0x1511A194, 0x1511E4C8, 0x15124E64,
@@ -44,14 +44,16 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
     if (arg0->interaction_state == 0x2D) {
         camera = (DimensionCameraA9260 *)arg0->camera;
         height = camera->unk960;
-        radius = dims[BASE_RADIUS] = camera->unk95C;
+        radius = camera->unk95C;
         dims[HEIGHT] = height;
+        dims[BASE_RADIUS] = radius;
         goto publish;
     }
     if (arg0->interaction_state == 4) {
         height = (f32)arg0->unkE6 * 6.0f;
-        radius = dims[BASE_RADIUS] = (f32)arg0->unkE4 * 3.0f;
+        radius = (f32)arg0->unkE4 * 3.0f;
         dims[HEIGHT] = height;
+        dims[BASE_RADIUS] = radius;
         goto publish;
     }
     if (arg0->interaction_state == 0x2C) {
@@ -60,9 +62,10 @@ void func_1507C3E0(struct127 *arg0, u16 *arg1, u16 *arg2, u16 *arg3) {
         goto publish;
     }
     if (arg0->unk5 == 5) {
+        height = (f32)arg0->unkE6 + (f32)arg0->unkE6;
         radius = (f32)arg0->unkE4;
-        dims[HEIGHT] = (f32)arg0->unkE6 + (f32)arg0->unkE6;
         dims[BASE_RADIUS] = radius;
+        dims[HEIGHT] = height;
         goto publish;
     }
 
@@ -187,8 +190,7 @@ publish:
             **radiusOutput = (u16)(s32)radius;
         }
     }
-}
-""".strip()
+}""".strip()
 
 
 def proposed(source):
@@ -252,7 +254,7 @@ class DimensionLayout(unittest.TestCase):
         self.assertEqual(refs, expected)
         retail = struct.unpack_from('>317I', rom, 0xA9890)
         words = struct.unpack('>317I', body)
-        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 126)
+        self.assertEqual(sum(x == y for x, y in zip(retail, words)), 130)
         # These four paths transfer 90.0f to two different FPRs and store
         # the first one in the branch delay slot at sp + 0x98.
         self.assertEqual(words[4] >> 16, 0x27A8)  # addiu t0, sp, frame offset
@@ -266,6 +268,19 @@ class DimensionLayout(unittest.TestCase):
             store = words[index + 3]
             self.assertEqual(store >> 16, 0xE500 | first)
             self.assertEqual((words[4] & 0xFFFF) + (store & 0xFFFF), 0x98)
+
+        # Camera and state 4 publish height first. Type 5 reverses the
+        # stores, but still reads the signed height before the radius.
+        self.assertEqual(words[60:62], retail[60:62])
+        for code, reg, offset in ((retail, 29, 0), (words, 8, words[4] & 0xFFFF)):
+            for index, field in ((23, 0x960), (24, 0x95C)):
+                self.assertEqual(code[index] >> 26, 0x31)  # lwc1
+                self.assertEqual(code[index] & 0xFFFF, field)
+            for index, load, slot in ((25, 23, 0x9C), (27, 24, 0x98),
+                                      (44, 23, 0x9C), (46, 24, 0x98),
+                                      (67, 24, 0x98), (69, 23, 0x9C)):
+                fpr = (code[load] >> 16) & 31
+                self.assertEqual(code[index], 0xE4000000 | reg << 21 | fpr << 16 | (slot - offset))
 
         # Compare branch locations, primary opcodes and targets independently
         # of the remaining register allocation differences.
