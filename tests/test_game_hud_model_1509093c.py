@@ -144,19 +144,29 @@ void *allocate_memory(s32,s32,s32,s32);
 
 
 def candidate_ledger(ledger, extra):
-    """Accept only unique, in-slot word replacements for this private candidate."""
+    """Permit one moved instruction if the original word and relocation survive."""
     if b',func_1509093C,' in ledger:
         raise ValueError('Production already has HUD updater patches')
     seen = set()
+    omitted = None
+    replacements = set()
     for line in extra.splitlines():
         row = next(csv.reader([line], strict=True))
         if (len(row) != 11 or row[:2] != ['game_BC510', 'func_1509093C']
-                or row[8:] != ['', '', 'false']):
+                or row[8:10] != ['', ''] or row[10] not in ('true', 'false')):
             raise ValueError('Expected a HUD updater word replacement')
         offset = int(row[2], 0)
         if offset not in range(0, 0x8B8, 4) or offset in seen:
             raise ValueError('Invalid or repeated HUD updater offset')
         seen.add(offset)
+        if row[10] == 'true':
+            if omitted is not None or int(row[4], 0) != 0 or row[6] != '-':
+                raise ValueError('Expected a single moved HUD instruction')
+            omitted = (int(row[3], 0), row[5])
+        elif row[5] != row[6] or int(row[3], 0) != int(row[4], 0):
+            replacements.add((int(row[4], 0), row[6]))
+    if omitted is not None and omitted not in replacements:
+        raise ValueError('Missing destination for moved HUD instruction')
     if not seen:
         raise ValueError('Empty patch list')
     return ledger.rstrip(b'\r\n') + b'\n' + extra.rstrip().encode() + b'\n'
@@ -222,6 +232,16 @@ def verify_candidate(source, raw):
 
 
 class HudModelReferenceTest(unittest.TestCase):
+    def test_moved_address(self):
+        source = 'game_BC510,func_1509093C,0x34C,0x3C040000,0,R_MIPS_HI16:D_800D2558,-,move,,,true'
+        dest = 'game_BC510,func_1509093C,0x2B8,0x1825,0x3C040000,-,R_MIPS_HI16:D_800D2558,move,,,false'
+        rows = source + '\n' + dest
+        self.assertEqual(candidate_ledger(b'h', rows), b'h\n' + rows.encode() + b'\n')
+        for invalid in (source, rows + '\n' + source.replace('34C', '350'),
+                        rows.replace('2558', '2554', 1), rows.replace('3C04', '3C05', 1)):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                candidate_ledger(b'h', invalid)
+
     def test_private_ledger(self):
         row = 'game_BC510,func_1509093C,0x8B4,0x00000000,0x00000000,-,-,test,,,false'
         self.assertEqual(candidate_ledger(b'header\n', row), b'header\n' + row.encode() + b'\n')
