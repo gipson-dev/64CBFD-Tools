@@ -54,9 +54,9 @@ typedef struct {
 /* Convert stick crossings and button presses into per-port menu actions. */
 void func_151DE8F0(void) {
     s32 i;
+    s32 portMask;
     s32 alpha;
     s32 opacity;
-    s16 ticks;
     s32 rosterIndex;
     s16 countdown;
 
@@ -115,11 +115,12 @@ shiftRoster:
             TITLE_MENU->stickX[i] = 0;
             TITLE_MENU->stickY[i] = 0;
         }
+        portMask = 1 << i;
         if (TITLE_MENU->stickX[i] > -50 && TITLE_MENU->stickX[i] < 50) {
             TITLE_MENU->repeatX[i] = 0;
             /* Clear only this port in the eight-bit horizontal inhibit mask. */
-            D_8008FDDC &= 0xFF - (1 << i);
-        } else if (!((1 << i) & D_8008FDDC)) {
+            D_8008FDDC &= ~portMask;
+        } else if (!(portMask & D_8008FDDC)) {
             TITLE_MENU->repeatX[i] += D_800BE9E4;
             if (TITLE_MENU->repeatX[i] > 50) {
                 TITLE_MENU->repeatX[i] = 40;
@@ -138,12 +139,14 @@ shiftRoster:
     }
     /* Player zero drives the common menu. A and Start both confirm. */
     TITLE_ACTIONS(0) = TITLE_ACTIONS(1);
-    if (D_800C35EA == 1) {
-        D_8008FE24 = 0;
-        if (D_800E0A90 < 1350 && D_800BE930[0]) D_8008FD84 = 1;
-        return;
+    if (D_800C35EA != 1) goto timer;
+    D_8008FE24 = 0;
+    if (D_800E0A90 < 1350 && D_800BE930[0]) {
+        D_8008FD84 = D_800C35EA;
     }
+    return;
 
+timer:
     /* Fade the timed message and shorten its hold on confirm. */
     countdown = D_8008FEFC;
     if (countdown > 0) {
@@ -151,13 +154,12 @@ shiftRoster:
         D_8008FEFC = countdown;
         if (countdown > 60) {
             if (countdown > 180) {
-                alpha = 255 - ((countdown - 180) << 3);
+                alpha = 255 - ((D_8008FEFC - 180) << 3);
                 if (alpha < 0) alpha = 0;
             } else {
-                ticks = countdown - 60;
-                alpha = ticks << 3;
+                alpha = (s16)(D_8008FEFC - 60) << 3;
                 if (alpha > 255) alpha = 255;
-                if (alpha == 255 && D_8008FEFC > 120) D_8008FEFC = 140;
+                if (alpha == 255 && countdown > 120) D_8008FEFC = 140;
                 if (TITLE_ACTIONS(0) & 0x10) D_8008FEFC = 120;
             }
             func_1504332C(255, 50, 50, alpha - (alpha >> 2));

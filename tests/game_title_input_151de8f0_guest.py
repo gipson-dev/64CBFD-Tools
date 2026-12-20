@@ -199,7 +199,8 @@ if __name__=='__main__':
     moved=[j for (j,_),(k,_) in zip(expected,actual) if j!=k]
     assert set(moved)<={53,94}
     exact=sum(raw[j:j+4]==retail[j:j+4] for j in range(0,len(raw),4))
-    assert exact>=367
+    assert exact>=396
+    assert raw[124*4:300*4]==retail[124*4:300*4]
     assert raw[530*4:]==retail[530*4:]
     assert raw[373*4:397*4]==retail[373*4:397*4]
     print('Direct word matches',exact,'of 563, displaced retail calls',moved)
@@ -250,10 +251,10 @@ if __name__=='__main__':
     # Recompile an overbroad demo predicate and check the noncanonical input.
     with tempfile.TemporaryDirectory() as tmp:
         mutant=Path(tmp)/source.name
-        predicate='D_800C35EA == 1'
+        predicate='D_800C35EA != 1'
         original=source.read_text()
         assert original.count(predicate)==1
-        mutant.write_text(original.replace(predicate,'D_800C35EA != 0'))
+        mutant.write_text(original.replace(predicate,'D_800C35EA == 0'))
         code,pool=compile_candidate(source.parents[2]/'conker',mutant)
         wrong=Runner(rom,code,pool)
         for flag in (0,1,2):
