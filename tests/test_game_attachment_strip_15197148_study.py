@@ -9,7 +9,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-attachment-strip-15197148-study'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = '46eafa793dcf3d3239476ff4dfa0d2f5bbf4802f6bc5cb31ee90843e48ddf1ad'
+BOUND = '089c68bce317deacdcd85c91be9185f54d26243d393553c74ec2344dad5759e1'
 CANDIDATE = r"""
 typedef struct {
     u32 texture;
@@ -52,16 +52,15 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
     u32 texture;
     f32 crossZ;
     f32 length, scale;
-    s32 alpha;
-    s16 textureBase;
+    s16 alpha, u;
+    u32 textureBase;
 
     if (*(s8 *)(owner + 0x2C) >= 2) {
         func_151D5D60(owner + 0x84, view, (owner[0x25] << 5) + 160, &cursor, NULL);
         if (cursor) {
             eye = (f32 *)&D_800DBFF0[view].unk2F8;
-            profile = *(EffectPayload15196438 **)(owner + 0x98);
-            entries = *(EffectRecord15196748 **)(owner + 0x94);
             sync = 1;
+            profile = *(EffectPayload15196438 **)(owner + 0x98);
             /* The material points to a local copy of the texture word. */
             texture = D_800915B0.texture;
             material.texture = &texture;
@@ -70,6 +69,7 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
             material.height = D_800915B0.height;
             material.fieldA = D_800915B0.field8;
             material.fieldB = D_800915B0.field9;
+            entries = *(EffectRecord15196748 **)(owner + 0x94);
             output = func_15142E24(output, &material, 0, 0, 256, 256, 0, 4, NULL, &sync, 3);
             output = func_15142C10(output, profile->mode, profile->mode, profile->mode, 255, &sync);
             output = func_15142B7C(output, 1, 0x160600);
@@ -115,11 +115,12 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
             }
             textureBase = 0x4000;
             alpha = (entry->mark * entry->lifetime) >> 8;
+            u = (previousPhase + 256) << 6;
             cursor->v.ob[0] = (s32)(previousPosition.axis[0] + normalX);
             cursor->v.ob[1] = (s32)(previousPosition.axis[1] + normalY);
             cursor->v.ob[2] = (s32)(previousPosition.axis[2] + normalZ);
-            cursor->v.tc[0] = (previousPhase + 256) << 6;
-            cursor->v.tc[1] = textureBase + 0x7C0;
+            cursor->v.tc[0] = u;
+            cursor->v.tc[1] = 0x47C0;
             cursor->v.cn[0] = 255;
             cursor->v.cn[1] = 255;
             cursor->v.cn[2] = 255;
@@ -129,7 +130,7 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
             cursor->v.ob[0] = (s32)(previousPosition.axis[0] - normalX);
             cursor->v.ob[1] = (s32)(previousPosition.axis[1] - normalY);
             cursor->v.ob[2] = (s32)(previousPosition.axis[2] - normalZ);
-            cursor->v.tc[0] = (previousPhase + 256) << 6;
+            cursor->v.tc[0] = u;
             cursor->v.tc[1] = textureBase;
             cursor->v.cn[0] = 255;
             cursor->v.cn[1] = 255;
@@ -156,12 +157,14 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
                     dy = crossY * scale;
                     dz = crossZ * scale;
                 }
-                alpha = (entry->mark * entry->lifetime) >> 8;
+                alpha = entry->mark;
+                alpha = (alpha * entry->lifetime) >> 8;
+                u = (phase + 256) << 6;
                 cursor->v.ob[0] = (s32)(position.axis[0] + normalX);
                 cursor->v.ob[1] = (s32)(position.axis[1] + dy);
                 cursor->v.ob[2] = (s32)(position.axis[2] + dz);
-                cursor->v.tc[0] = (phase + 256) << 6;
-                cursor->v.tc[1] = textureBase + 0x7C0;
+                cursor->v.tc[0] = u;
+                cursor->v.tc[1] = 0x47C0;
                 cursor->v.cn[0] = 255;
                 cursor->v.cn[1] = 255;
                 cursor->v.cn[2] = 255;
@@ -171,7 +174,7 @@ Gfx *func_15197148(u8 *owner, Gfx *output, s16 view) {
                 cursor->v.ob[0] = (s32)(position.axis[0] - normalX);
                 cursor->v.ob[1] = (s32)(position.axis[1] - dy);
                 cursor->v.ob[2] = (s32)(position.axis[2] - dz);
-                cursor->v.tc[0] = (phase + 256) << 6;
+                cursor->v.tc[0] = u;
                 cursor->v.tc[1] = textureBase;
                 cursor->v.cn[0] = 255;
                 cursor->v.cn[1] = 255;
@@ -248,7 +251,7 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 151)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 157)
         self.assertEqual(body[:29 * 4], target[:29 * 4])
         for code in (target, body):
             words = struct.unpack('>556I', code)
@@ -320,12 +323,19 @@ class AttachmentStripStudy(unittest.TestCase):
 
             for pc in helpers:
                 cpu.hook_add(uc.UC_HOOK_CODE, helper, begin=pc, end=pc)
-            for i in range(256):
+            for i in range(288):
                 calls = []
                 capacity, live, view = 3 + i % 7, i // 7 % 2, i % 9 - 4
                 head, steps = i // 4 % capacity, 1 + i // 3 % (capacity - 1)
                 count = (0, 1, 255)[i % 11] if i % 11 < 3 else capacity
                 available = i % 13 != 0
+                # Exercise the minimum drawable count with both history sources.
+                edge = i >= 256
+                if edge:
+                    count, steps, live, available = 2, 1, i & 1, True
+                    lifetime = (-32768, -1, 1, 32767)[(i >> 1) & 3]
+                    mark = 255 if i & 8 else 0
+                    phase = 255 if i & 16 else 0
                 obj = bytearray(160)
                 obj[49], obj[37], obj[44] = 2, capacity, count
                 obj[45], obj[46] = (head - steps - 1 + live) % capacity, head
@@ -337,13 +347,15 @@ class AttachmentStripStudy(unittest.TestCase):
                 cpu.mem_write(eye, struct.pack('>3f', *((k * 31 - i) / 2 for k in range(3))))
                 texture = bytes((k * 73 + i * 11) % 256 for k in range(12))
                 cpu.mem_write(0x915B0, texture)
-                cpu.mem_write(profile + 81, bytes([i]))
+                cpu.mem_write(profile + 81, bytes([i & 255]))
                 cpu.mem_write(profile + 92, struct.pack('>f', (i % 15 - 4) * 1.75))
                 for j in range(capacity):
                     xyz = [0 if i % 5 == 0 else ((j * 37 + k * 43 + i * 17) % 89 - 41) * 2.25 for k in range(3)]
                     cpu.mem_write(samples + 36 * j, struct.pack(
-                        '>3f12xfhxBB3x', *xyz, (j + 2) * 1.75, (i + j * 17) % 513 - 128,
-                        (i * 71 + j * 11) % 256, (j * 47 + i * 13) % 256))
+                        '>3f12xfhxBB3x', *xyz, (j + 2) * 1.75,
+                        lifetime if edge else (i + j * 17) % 513 - 128,
+                        mark if edge else (i * 71 + j * 11) % 256,
+                        phase if edge else (j * 47 + i * 13) % 256))
                 cpu.mem_write(vertices, b'X' * 640)
                 cpu.mem_write(dl, b'X' * 320)
                 cpu.reg_write(reg.UC_MIPS_REG_SP, 0x70000)
@@ -360,6 +372,12 @@ class AttachmentStripStudy(unittest.TestCase):
                 expected = helpers[:7 if drawn else 2 if 2 <= count < 128 else 1]
                 self.assertEqual(tuple(call[0] for call in calls[:len(expected)]), expected)
                 self.assertTrue(all(call[0] == helpers[-1] for call in calls[len(expected):]))
+                if edge:
+                    for vertex in range(4):
+                        data = cpu.mem_read(vertices + vertex * 16, 16)
+                        self.assertEqual(data[15], ((mark * lifetime) >> 8) & 255)
+                        self.assertEqual(struct.unpack_from('>HH', data, 8),
+                                         ((phase + 256) << 6, 0x4000 if vertex & 1 else 0x47C0))
                 yield calls, cpu.mem_read(samples, capacity * 36), cpu.mem_read(vertices, 640), cpu.mem_read(dl, 320)
 
         for i, (original, candidate) in enumerate(zip(simulate(retail(rom, ENTRY, 2224)), simulate(trial))):
