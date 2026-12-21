@@ -132,7 +132,7 @@ def replay(code, seed, cases = None):
             for ch in channels:
                 if rng.randrange(3)==0:continue
                 pack(keys+8*count, 'fBBh', rng.randrange(-80, 80)*0.125, rng.randrange(2), ch, frame)
-                count+ = 1
+                count += 1
         pack(0x31000+2*i, 'H', 0 if rng.randrange(10)==0 else count)
     if cases is not None:
 
