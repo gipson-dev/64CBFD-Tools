@@ -7,9 +7,9 @@ s8 D_800E0A96;
 u8 D_800E0A94, D_800E0A95, D_800E0B94, D_8008FD74;
 u32 D_800E9D00;
 s32 D_800BE9E4, D_800E0A88;
-s8 D_8008FF00, D_8008FF2C, D_8008FF24, D_8008FF28, D_8008FDB0, D_800BE91B;
+s8 D_8008FF00, D_8008FDB0, D_800BE91B;
 s8 D_800AB804[] = {4,9,10,9,5,10,5,14,5};
-u8 D_8008FF04, D_8008FF08[27], D_8008FF30, D_800BE3DE, D_800AB810[2];
+u8 D_8008FF04, D_8008FF08[27], D_800BE3DE, D_800AB810[2];
 static u8 *strings[80];
 u8 **D_800E0B88 = strings;
 static u32 rows[1024][512], *cursor, *limit;
@@ -41,7 +41,7 @@ u16 func_10010F30(s32 id, u16 vol, u8 pan, s16 a, u8 b) {
     emit(6); emit(id); emit(vol); emit(pan); emit(a); emit(b); return 0;
 }
 void func_151E30C4(void) {}
-#include "chapter_151df574_candidate.inc"
+#include "chapter.h"
 
 extern const u32 cases[1024][28];
 __asm__(".pushsection .rodata\n.balign 4\ncases:\n.incbin \"cases.bin\"\n.popsection");
@@ -54,16 +54,16 @@ __attribute__((force_align_arg_pointer)) void _start(void) {
         cursor = rows[k];
         limit = cursor + 496;
         D_8008FF00 = v[0];
-        D_8008FF2C = v[1];
+        chapterStep = v[1];
         D_800E0A94 = v[2];
         D_800E0A95 = v[3];
         D_800E0A96 = v[4];
         D_800BE3DE = v[5];
-        D_8008FF24 = v[6];
-        D_8008FF28 = v[7];
+        scrollOffset = v[6];
+        previousRow = v[7];
         D_8008FDB0 = v[8];
         D_800BE91B = v[9];
-        D_8008FF30 = v[10];
+        pulsePhase = v[10];
         D_8008FF04 = v[11];
         D_800E0B94 = v[12];
         D_8008FD74 = v[13];
@@ -75,16 +75,16 @@ __attribute__((force_align_arg_pointer)) void _start(void) {
         limit = rows[k]+512;
         cursor = rows[k]+496;
         emit((u8)D_8008FF00);
-        emit((u8)D_8008FF2C);
+        emit((u8)chapterStep);
         emit((u8)D_800E0A94);
         emit((u8)D_800E0A95);
         emit((u8)D_800E0A96);
         emit((u8)D_800BE3DE);
-        emit((u8)D_8008FF24);
-        emit((u8)D_8008FF28);
+        emit((u8)scrollOffset);
+        emit((u8)previousRow);
         emit((u8)D_8008FDB0);
         emit((u8)D_800BE91B);
-        emit((u8)D_8008FF30);
+        emit((u8)pulsePhase);
         emit((u8)D_8008FF04);
         emit((u8)D_800E0B94);
         emit((u8)D_8008FD74);

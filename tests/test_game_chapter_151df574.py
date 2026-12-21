@@ -1,6 +1,7 @@
-"""Private chapter selector reconstruction. Compare retail actions and drawing traces."""
+"""Chapter selector. Compare retail actions and drawing traces."""
 from pathlib import Path
 import random
+import re
 import shlex
 import struct
 import subprocess
@@ -100,20 +101,36 @@ SOURCE = 'src/game/generated_20AE20.c'
 NAME = 'func_151DF574'
 
 
+def guard_rows(raw, refs):
+    # The two saved registers exchange roles after their prologue saves.
+    rows = []
+    for i, word in enumerate(struct.unpack('>625I', raw)):
+        new = word
+        op = word >> 26
+        if 11 <= i < 613 and op not in (2, 3):
+            for shift in ((21, 16, 11) if not op else (21, 16)):
+                if (word >> shift & 31) in (20, 21):
+                    new ^= 1 << shift
+        rel = refs.get(4*i, [])
+        old = ':'.join(rel[0]) if rel else '-'
+        assert len(rel) <= 1
+        bound = old.replace(':.data', ':D_8008FF24')
+        if new != word or old != bound:
+            note = ('Bind chapter selector local state to retail data' if old != bound
+                    else 'Exchange chapter selector saved registers s4 and s5')
+            rows.append(f'generated_20AE20,func_151DF574,0x{i*4:X},0x{word:08X},0x{new:08X},'
+                        f'{old},{bound},{note},,,false')
+    return rows
+
+
 def compile_candidate():
     from tools.experiments.game_actor_state_tick_integration import symbol_rows
     from tools.experiments.game_paired_ground_constructor_match import payload
     from tools.experiments.game_path_heading_turn_roles import bound_blob
 
     text = (C/SOURCE).read_text()
-    body = (FIX/'chapter_151df574_candidate.inc').read_text().strip()
-    stub = 's32 func_151DF574() {\n    return 0;\n}'
-    if stub in text:
-        assert text.count(stub) == 1
-        text = text.replace('s32 func_151DF574(void);', 'void func_151DF574(void);')
-        text = text.replace(stub, body)
-    else:
-        assert body in text
+    begin = text.index('/* Chapter selector.')
+    body = text[begin:text.index('\n}', begin)+2]
     make = subprocess.check_output(['make', '-n', '-W', SOURCE, 'build/'+SOURCE+'.o'],
                                    cwd=C, text=True)
     args, = [shlex.split(line) for line in make.splitlines()
@@ -125,11 +142,33 @@ def compile_candidate():
         src.write_text(text)
         subprocess.run(args[:-3]+['-o', str(obj), str(src)], cwd=C, check=True)
         raw, refs = payload(obj, NAME)
+        data = Path(tmp)/'state.bin'
+        subprocess.run(['mips-linux-gnu-objcopy', '-O', 'binary', '-j', '.data', obj, data], check=True)
+        assert data.read_bytes() == ROM.read_bytes()[0x2349E4:0x2349F4]
     elf = (C/'build/conker.us.elf').read_bytes()
     symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
     assert symbols[NAME] == ENTRY
+    assert symbols['D_8008FF24'] == 0x8008FF24
+    symbols['.data'] = symbols['D_8008FF24']
+    guards = [r for r in (C/'retail_word_patches.us.csv').read_text().splitlines() if f',{NAME},' in r]
+    assert guard_rows(raw, refs) == guards and len(guards) == 72
+    from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+    linked = elf_slot_offset(elf, ENTRY, 2500)
+    retail = ROM.read_bytes()[0x20CA24:0x20D3E8]
+    assert elf[linked:linked+2500] == retail
+    padded, bindings = payload(C/('build/'+SOURCE+'.o'), NAME)
+    assert struct.pack('>625I', *bound_blob(padded, bindings, symbols, elf_order=True)) == retail
     words = bound_blob(raw, refs, symbols, elf_order=True)
-    return struct.pack('>%dI' % len(words), *words)
+    # Independently verify the closed register exchange on the bound instructions.
+    compact = struct.pack('>625I', *words)
+    expected = bytearray(compact)
+    for line in guards:
+        _, _, offset, before, after, *_ = line.split(',')
+        at = int(offset, 16)
+        delta = int(before, 16) ^ int(after, 16)
+        struct.pack_into('>I', expected, at, words[at//4] ^ delta)
+    assert expected == retail
+    return compact, body
 
 
 @unittest.skipUnless(sys.platform.startswith('linux') and find_spec('unicorn') and ROM.is_file()
@@ -142,7 +181,7 @@ class ChapterSelector(unittest.TestCase):
         code = rom[0x20CA24:0x20D3E8]
         self.assertEqual(rom[0x20C518:0x20C51C], struct.pack('>I', 0x0C000000 | (ENTRY >> 2)))
         ref = b''.join(replay(code))
-        candidate = compile_candidate()
+        candidate, body = compile_candidate()
         self.assertEqual(candidate[:4], code[:4])
         for i, row in enumerate(replay(candidate)):
             self.assertEqual(row, ref[i*2048:(i+1)*2048], i)
@@ -153,11 +192,17 @@ class ChapterSelector(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder/'cases.bin').write_bytes(b''.join(struct.pack('<28I', *v) for v in cases()))
+            # Expose the four statics to the native harness for per-case seeding and readback.
+            locals_ = re.findall(r'^    static [su]8 .*?;', body, re.M)
+            self.assertEqual(len(locals_), 2)
+            for decl in locals_:
+                body = body.replace(decl, '')
+            (folder/'chapter.h').write_text('\n'.join(locals_+[body]))
             fixture = FIX / 'chapter_151df574.c'
             for opt in ('-O0', '-O2'):
                 exe = folder/'test'
                 subprocess.run(native_command(opt) + ['-Wno-unused-variable', '-fno-strict-aliasing',
-                                                      '-Wa,-I,'+tmp, str(fixture), '-o', str(exe)],
+                                                      '-I', tmp, '-Wa,-I,'+tmp, str(fixture), '-o', str(exe)],
                                check=True, cwd=ROOT)
                 actual = subprocess.check_output([exe])
                 self.assertEqual(len(actual), len(ref))
