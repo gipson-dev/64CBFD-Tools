@@ -106,7 +106,7 @@ def compare_padded(obj, production, expected, relocs):
     )
 
 
-def check(source, mirror):
+def check(source, mirror, scheduled=False):
     mirror.mkdir()
     for folder in ["ido", "tools"]:
         (mirror.parent / folder).symlink_to(ROOT / folder, target_is_directory=True)
@@ -146,8 +146,30 @@ def check(source, mirror):
         raw, refs, original, elf_order=True
     ):
         raise ValueError("Binding changes linked instructions")
+    lines = (C / ledger).read_text().splitlines()
+    prefix = f"generated_6E770,{NAME},"
+    if scheduled:
+        from tools.experiments.game_text_150417ac_schedule import (
+            normalize_renderer,
+            guard_rows,
+        )
+
+        expected, relocs = normalize_renderer(raw, refs)
+        rows = list(guard_rows(raw, refs))
+        if [r for r in lines if r.startswith(prefix)] != rows:
+            raise ValueError("Renderer ledger disagrees with the derived schedule")
+        linked = bound_blob(expected, relocs, syms, elf_order=False)
+        slot = (C / "conker.us.bin").read_bytes()[0x6EC5C:0x6FD84]
+        if struct.pack(">1098I", *linked) != slot:
+            raise ValueError("Scheduled renderer differs from the US slot")
+        print("Checked renderer ledger rows", len(rows))
+        subprocess.run(["make", str(TARGET)], cwd=mirror, check=True)
+        compare_padded(mirror / TARGET, C / TARGET, expected, relocs)
+        if (mirror / TARGET).read_bytes() != (C / TARGET).read_bytes():
+            raise ValueError("Rebuilt object differs from production")
+        return
     with (mirror / ledger).open("w", newline="") as f:
-        f.write((C / ledger).read_text().rstrip("\n") + "\n")
+        f.writelines(line + "\n" for line in lines if not line.startswith(prefix))
         writer = csv.writer(f, lineterminator="\n")
         for at in sorted(changed):
             writer.writerow(
@@ -173,10 +195,15 @@ def check(source, mirror):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
+    parser.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="Derive the ledger, verify retail bytes and compare the complete production object",
+    )
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         path = Path(tmp)
-        check(args.source, path / "conker")
+        check(args.source, path / "conker", args.scheduled)
 
 
 if __name__ == "__main__":
