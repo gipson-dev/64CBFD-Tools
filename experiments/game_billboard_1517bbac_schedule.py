@@ -1,0 +1,239 @@
+"""Derive the billboard schedule from the pinned IDO object without a reference image."""
+
+import hashlib, struct
+
+
+def order():
+    m = list(range(1286))
+    # Move the step reload before the branch and fill its delay slot.
+    m[191:197] = [192, 193, 191, 194, 196, 195]
+    m[197:278] = range(198, 279)
+    # Fold two allocator argument moves into the size shift.
+    m[278] = 280
+    m[279:429] = range(282, 432)
+    # Keep count*4 in a stack slot for texture addressing as well as count*64.
+    m[429:435] = [432, 432, 433, 435, 434, 435]
+    m[435:559] = range(436, 560)
+    for i, j in [(458, 460), (477, 478), (523, 524), (35, 36), (37, 38)]:
+        m[i], m[j] = m[j], m[i]
+    # Split the likely delay load between the branch exit and the common join.
+    m[559:562] = [561, 560, 568]
+    m[566:569] = [279, 567, 566]
+    m[738:757] = [739, 740, 743, 738, *range(744, 756), 756, 742, 741]
+    m[783:788] = [781, 784, 785, 783, 281]
+    m[788:1160] = range(786, 1158)
+    for i in (938, 959):
+        m[i], m[i + 1] = m[i + 1], m[i]
+    # Issue both products using the same signed width. Retain X instead of spilling it.
+    m[1160:1208] = [
+        1162,
+        1158,
+        1160,
+        1161,
+        1159,
+        1203,
+        1163,
+        1167,
+        1168,
+        1170,
+        1171,
+        1172,
+        1164,
+        *range(1173, 1182),
+        1165,
+        1166,
+        1182,
+        1183,
+        1184,
+        1169,
+        *range(1185, 1191),
+        1193,
+        1194,
+        1195,
+        1197,
+        1198,
+        1199,
+        1201,
+        1202,
+        1204,
+        1205,
+        1206,
+        1207,
+        1192,
+        1196,
+    ]
+    assert len(m) == 1286
+    return m
+
+
+def fields(a):
+    op = a >> 26
+    if not op:
+        return (21, 16, 11)
+    if op in (2, 3, 17):
+        return ()
+    if op in (49, 57):
+        return (21,)
+    return (21, 16)
+
+
+def rename(i, r):
+    t = {14: 25, 25: 15, 15: 24, 24: 14}
+    if 438 <= i <= 439 and r == 15:
+        return r
+    if i == 460 and r == 25:
+        return 15
+    if i == 478 and r == 25:
+        return 24
+    if 463 <= i <= 481 and i != 477 and r == 24:
+        return r
+    if 476 <= i <= 518 and r in (2, 4):
+        return r
+    if 521 <= i <= 522 and r == 25:
+        return 14
+    if i in (521, 522, 524) and r == 24:
+        return r
+    if 740 <= i <= 753 and r == 14:
+        return r
+    if 986 <= i <= 1007 and r == 4:
+        return r
+    if i == 1150 or i == 1271:
+        return r
+    if 1182 <= i <= 1183 and r == 15:
+        return r
+    if i == 278:
+        return {4: 18, 24: 4}.get(r, r)
+    if i < 284:
+        return r
+    if i < 429:
+        return t.get(r, r)
+    if i < 435:
+        return {429: {25: 3}, 430: {18: 3}, 434: {25: 3}}.get(i, {}).get(r, r)
+    if i < 562:
+        if i < 446:
+            return {24: 3, 25: 24, 15: 25}.get(r, r)
+        if i < 519:
+            return {2: 4, 4: 2, 25: 14, 14: 15, 15: 25, 24: 14}.get(r, r)
+        return t.get(r, r)
+    if i < 1143:
+        if i == 566:
+            return 2 if r == 18 else r
+        if 741 <= i <= 756 and r == 3:
+            return 2
+        if i == 783 and r == 24:
+            return 3
+        if i == 786:
+            return {18: 3, 3: 15}.get(r, r)
+        if i == 787:
+            return {24: 15, 4: 3}.get(r, r)
+        if 920 <= i <= 1012:
+            return {**t, 4: 6, 8: 6, 6: 7}.get(r, r)
+        if 1017 <= i <= 1053:
+            return {**t, 6: 4, 4: 6, 7: 5}.get(r, r)
+        if 1089 <= i <= 1096 and r == 20:
+            return 18
+        return t.get(r, r)
+    if i < 1150:
+        return {14: 15, 15: 25, 25: 14}.get(r, r)
+    if i in (1153, 1164):
+        p = 16 if i == 1153 else 11
+        return {4: p, p: 4}.get(r, r)
+    if i < 1186:
+        if i == 1161 and r == 24:
+            return 5
+        if i == 1165 and r == 24:
+            return 17
+        if i <= 1162:
+            t = {14: 25}
+        return {
+            **t,
+            8: 17,
+            7: 10,
+            6: 31,
+            31: 18,
+            9: 5,
+            5: 6 if i <= 1162 or i == 1170 else 8,
+            4: 9,
+        }.get(r, r)
+    if i < 1199:
+        return {14: 24, 24: 15, 15: 14, 31: 18, 4: 9, 10: 7}.get(r, r)
+    if i < 1272:
+        return {
+            24: 25,
+            25: 24,
+            5: 8,
+            6: 31 if i == 1206 else 4,
+            31: 18,
+            7: 10,
+            4: 9,
+            8: 5,
+        }.get(r, r)
+    return r
+
+
+def schedule(w):
+    m = order()
+    labels = {j: i for i, j in enumerate(m)}
+    labels[279] = 278
+    for i, j in enumerate(m):
+        a = w[j]
+        op = a >> 26
+        for h in fields(a):
+            a = (a & ~(31 << h)) | (rename(i, w[j] >> h & 31) << h)
+        if op in (1, 4, 5, 6, 7, 20, 21, 22, 23) or a >> 21 == 0x228:
+            target = j + 1 + ((a + 32768 & 65535) - 32768)
+            addr = {560: 576, 567: 575}.get(i, labels[target])
+            if i == 567:
+                a -= 16 << 26
+            a = (a & 0xFFFF0000) | ((addr - i - 1) & 65535)
+        if op in (35, 43) and (a >> 21 & 31) == 29:
+            slot = a & 65535
+            if i == 783:
+                slot = 88
+            elif i == 434:
+                slot = 88
+            elif slot in (92, 96, 100, 104):
+                slot += 4
+            elif slot == 160:
+                slot = 144
+            a = (a & 0xFFFF0000) | slot
+        if i in (429, 430, 786):
+            a -= (4 if i == 429 else 2) << 6
+        yield a
+
+
+def rows(raw, refs):
+    if (
+        hashlib.sha256(raw).hexdigest()
+        != "83df1876f05a1bd2ba89ee824b5ddbc7553d238f8298329de07e9e581693e2a7"
+        or hashlib.sha256(repr(sorted(refs.items())).encode()).hexdigest()
+        != "450f823fec563fb8d92936bf5fe454d0d3c15ef1215b12e2e344a31d4da61e63"
+    ):
+        raise ValueError("billboard IDO payload or relocation drift")
+
+    def rel(i):
+        r = refs.get(i * 4, [])
+        assert len(r) <= 1
+        return ":".join(r[0]) if r else "-"
+
+    w = struct.unpack(">1286I", raw)
+    for i, (j, b) in enumerate(zip(order(), schedule(w))):
+        if w[i] == b and rel(i) == rel(j):
+            continue
+        reason = (
+            "Restore billboard register allocation and spill slots"
+            if i == j
+            else "Restore billboard instruction order and register allocation"
+        )
+        yield f"generated_1A89B0,func_1517BBAC,0x{i*4:03X},0x{w[i]:08X},0x{b:08X},{rel(i)},{rel(j)},{reason},,,false"
+
+
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tools.experiments.game_paired_ground_constructor_match import payload
+
+    raw, refs = payload(Path(sys.argv[1]), "func_1517BBAC")
+    print("\n".join(rows(raw, refs)))
