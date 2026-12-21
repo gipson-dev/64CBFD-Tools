@@ -19,7 +19,7 @@ s32 func_151E565C(void) {
     s32 scores[16];
     s32 limit, metric;
     s16 points, rival, threshold;
-    s8 mask;
+    u8 mask;
 
     if (D_800E0C20) return 1;
     if (D_800E0BE0[3] >= 3 && D_8008FD78 <= 0) {
@@ -28,6 +28,7 @@ s32 func_151E565C(void) {
     }
 
     if (D_8008FDC8) {
+        limit = D_8008FD8C;
         threshold = -1;
         for (i = 0; i < D_8008FD8C; i++) {
             if (D_800E0BE6 && ROUND_POINTS(i) >= D_800E0BE6) {
@@ -38,9 +39,9 @@ s32 func_151E565C(void) {
                 D_800E0AB0[i] = D_800E0AA9--;
             }
         }
+        eligible = *(s8 *)&D_800BE618 - D_8008FD70;
         D_800E0AAA = -1;
-        if (*(s8 *)&D_800BE618 - D_8008FD70 < 2 || D_8008FD94 - D_8008FD70 <= 0)
-            finished = 1;
+        if (eligible < 2 || D_8008FD94 - D_8008FD70 <= 0) finished = 1;
         if (D_8008FDC0 & 0x80) {
             for (i = 0; i < D_8008FD90; i++) {
                 if (D_800E0AB0[i] != -1) {
@@ -62,7 +63,7 @@ s32 func_151E565C(void) {
                 points = ROUND_POINTS(i);
                 if (points >= threshold) points += 1000;
                 points -= ((s16 *)D_800E0AD0)[i];
-                for (j = 0; j < D_8008FD8C; j++) {
+                for (j = 0; j < limit; j++) {
                     if (j == i || D_800E0AB0[j] != -1 || D_80087270[j] == 10) continue;
                     rival = ROUND_POINTS(j);
                     if (rival >= threshold) rival += 1000;
@@ -87,7 +88,7 @@ s32 func_151E565C(void) {
         slot = i;
         bonus = func_150859AC(slot, 4);
         stat = func_150859AC(slot, 3);
-        scores[team + 4] += stat * 6 + bonus;
+        scores[team + 4] += (stat * 4 - stat) * 2 + bonus;
         scores[team + 8] = func_150859AC(team, 6);
         scores[team + 12] += ROUND_TIE(i);
     }
@@ -103,8 +104,7 @@ s32 func_151E565C(void) {
         limit = D_800E0BE0[0x12];
         break;
     case 9:
-        metric = 0;
-        if (D_800E0BE0[3] < 3) metric = 4;
+        metric = D_800E0BE0[3] >= 3 ? 0 : 4;
         break;
     }
     if (limit > 0) {
