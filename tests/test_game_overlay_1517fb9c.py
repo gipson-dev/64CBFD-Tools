@@ -106,20 +106,34 @@ SOURCE = 'src/game/generated_1AC2F0.c'
 NAME = 'func_1517FB9C'
 
 
+def guard_rows(raw, refs):
+    # IDO assigns seven spill slots differently. Move every access, including
+    # both stores on alternate branches, and keep all instruction fields intact.
+    slots = {0: 4, 4: 8, 8: 64, 64: 68, 68: 72, 72: 76, 76: 80}
+    rows = []
+    for i, word in enumerate(struct.unpack('>633I', raw)):
+        if (word >> 21 & 31) != 29 or word >> 26 not in (35, 43, 49, 57):
+            continue
+        offset = word & 65535
+        assert offset != 80
+        if offset in slots:
+            assert i*4 not in refs
+            new = word - offset + slots[offset]
+            rows.append(f'generated_1AC2F0,func_1517FB9C,0x{i*4:X},0x{word:08X},0x{new:08X},'
+                        '-,-,Normalize reflected overlay stack spill locations,,,false')
+    assert len(rows) == 16
+    return rows
+
+
 def compile_candidate(body, original=None):
     from tools.experiments.game_paired_ground_constructor_match import payload
     from tools.experiments.game_path_heading_turn_roles import bound_blob
     from tools.experiments.game_actor_state_tick_integration import symbol_rows
 
     text = (C/SOURCE).read_text()
-    stub = 's32 func_1517FB9C() {\n    return 0;\n}'
-    if stub in text:
-        assert text.count(stub) == 1
-        text = text.replace(stub, body)
-    else:
-        assert (original or body) in text
-        if original:
-            text = text.replace(original, body, 1)
+    assert text.count(original or body) == 1
+    if original:
+        text = text.replace(original, body, 1)
     make = subprocess.check_output(['make', '-n', '-W', SOURCE, 'build/'+SOURCE+'.o'],
                                    cwd=C, text=True)
     args, = [shlex.split(line) for line in make.splitlines()
@@ -135,6 +149,22 @@ def compile_candidate(body, original=None):
     symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
     assert symbols[NAME] == ENTRY
     words = bound_blob(raw, refs, symbols, elf_order=True)
+    if not original:
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+        rows = guard_rows(raw, refs)
+        ledger = (C/'retail_word_patches.us.csv').read_text().splitlines()
+        assert [line for line in ledger if f',{NAME},' in line] == rows
+        adjusted = bytearray(struct.pack('>633I', *words))
+        for line in rows:
+            _, _, offset, before, after, *_ = line.split(',')
+            assert words[int(offset, 16)//4] == int(before, 16)
+            struct.pack_into('>I', adjusted, int(offset, 16), int(after, 16))
+        retail = ROM.read_bytes()[0x1AD04C:0x1ADA30]
+        assert adjusted == retail
+        padded, bindings = payload(C/('build/'+SOURCE+'.o'), NAME)
+        assert struct.pack('>633I', *bound_blob(padded, bindings, symbols, elf_order=True)) == retail
+        at = elf_slot_offset(elf, ENTRY, len(retail))
+        assert elf[at:at+len(retail)] == retail
     return struct.pack('>%dI' % len(words), *words)
 
 
@@ -142,7 +172,7 @@ def compile_candidate(body, original=None):
                      and ROM.is_file() and (C/'build/conker.us.elf').is_file(),
                      'requires Linux, Unicorn and the built US checkout')
 class OverlayCorners(unittest.TestCase):
-    def test_candidate_commands(self):
+    def test_overlay_commands(self):
         # All four calls are in func_15180580. Only the retail caller is available.
         rom = ROM.read_bytes()
         call = struct.pack('>I', 0x0C000000 | (ENTRY >> 2))
@@ -150,7 +180,9 @@ class OverlayCorners(unittest.TestCase):
         self.assertEqual([i for i in range(0x1ADA30, 0x1AE9AC, 4) if rom[i:i+4] == call], expected)
         retail = rom[0x1AD04C:0x1ADA30]
         self.assertEqual(len(retail), 633*4)
-        body = (Path(__file__).parent/'fixtures/overlay_1517fb9c_candidate.inc').read_text().strip()
+        text = (C/SOURCE).read_text()
+        start = text.index('Gfx *func_1517FB9C(')
+        body = text[start:text.index('\n}', start)+2]
         direct = compile_candidate(body)
         self.assertEqual(verify(body, direct, retail), 1024)
         # Changing a real SDK argument must change the emitted packets.
