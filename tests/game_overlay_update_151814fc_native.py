@@ -103,8 +103,8 @@ def compile_raw(source, conker, dest):
         subprocess.run(['mips-linux-gnu-objcopy','-j','.rodata','-O','binary','owner.o','constants.bin'],cwd=p,check=True)
         rom=(conker/'conker.us.bin').read_bytes()
         orig=rom[0x1ae9ac:0x1af178]
-        assert (p/'constants.bin').read_bytes()[12:36]==rom[0x24bd54:0x24bd6c]
-        addresses={'.rodata':0x800a7288}
+        assert (p/'constants.bin').read_bytes()[12:44]==rom[0x24bd4c:0x24bd6c]
+        addresses={'.rodata':0x800a7280}
         bindings = {}
         for off, entries in relocs.items():
             if not pos <= off < pos+1984:
