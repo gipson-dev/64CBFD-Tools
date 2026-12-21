@@ -94,10 +94,18 @@ def check_owner(temp, draft, rom):
                                elf_order=True)
     retail = struct.unpack_from('>578I', rom, 0x212B0C)
     assert words[0] == retail[0] == 0x27BDFF40
-    for i in (288, 292, 306, 370):
-        assert words[i] == retail[i]
+    # Keep the finish flag in a3 until its team-path spill, -1 in s5,
+    # and both outer player-count reads in s2. The two aggregation reads
+    # still use a different temporary, so check only their bound address.
+    for i in (11, 23, 30, 34, 35, 256, 267, 288, 292, 306, 370, 443, 444):
+        assert words[i] == retail[i], (i, hex(words[i]), hex(retail[i]))
+    for i in (265, 316):
+        assert bindings[i * 4] == [('R_MIPS_LO16', 'D_8008FD8C')]
+        assert words[i] & 0xffff == retail[i] & 0xffff
     print(len(new_funcs) - 1, 'neighbors unchanged, 11 retail targets, 4 calls aligned')
-    print(sum(a == b for a, b in zip(words, retail)), 'of 578 words match')
+    matches = sum(a == b for a, b in zip(words, retail))
+    assert matches >= 237, matches
+    print(matches, 'of 578 words match')
     return struct.pack('>578I', *words), table
 
 
