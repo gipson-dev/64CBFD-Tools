@@ -34,7 +34,7 @@ from unicorn.mips_const import (
 )
 
 
-def makevm(rom, code, pool):
+def makevm(rom, code, pool, *, capture_cosine=False):
     pc = 0x150417AC
     stop = 0x151FFFF0
     u = Uc(UC_ARCH_MIPS, UC_MODE_BIG_ENDIAN | UC_MODE_MIPS32)
@@ -105,6 +105,19 @@ def makevm(rom, code, pool):
     for h in [0x15042C40, 0x15047C00, 0x150415E0, 0x15094F70, 0x15095A48]:
         u.hook_add(UC_HOOK_CODE, hook, begin=h, end=h)
 
+    if capture_cosine:
+        from unicorn.mips_const import UC_MIPS_REG_F0
+
+        def cosine_return(u, p, n, data):
+            events.append(("result", u.reg_read(UC_MIPS_REG_F0)))
+
+        # Observe f0 after the return delay slot of each retail cosine call.
+        for i in (247, 336):
+            assert struct.unpack_from(">I", code, 4 * i)[0] == 0x0C000000 | (
+                0x15047C00 >> 2 & 0x3FFFFFF
+            )
+            addr = pc + 4 * (i + 2)
+            u.hook_add(UC_HOOK_CODE, cosine_return, begin=addr, end=addr)
     initial = u.context_save()
 
     def run(t):
@@ -167,6 +180,59 @@ def makevm(rom, code, pool):
     return run
 
 
+def inputs():
+    r = random.Random(2159)
+    pick = r.choice
+    cases = [None, b"", b"A", b"AA", b" A", bytes(range(161, 188)), b"A\xbcX", b"\xbc"]
+    cases.extend(bytes([i, 65]) for i in range(161, 188))
+    cases.extend(
+        bytes(
+            pick(
+                [
+                    32,
+                    65,
+                    66,
+                    67,
+                    68,
+                    69,
+                    70,
+                    81,
+                    162,
+                    165,
+                    166,
+                    167,
+                    168,
+                    174,
+                    185,
+                    187,
+                    188,
+                ]
+            )
+            for _ in range(r.randint(1, 18))
+        )
+        for j in range(2048)
+    )
+    for i, data in enumerate(cases):
+        t = (
+            (data, 12.25, 7.5, 1.0, 1.0, 4096.0, 4096.0, 5000, 0x1234, 0, 200)
+            if i < 35
+            else (
+                data,
+                pick([-22.25, -3.5, 0.0, 123.0, 330.0]),
+                pick([-10.0, -1.5, 7.0, 258.0]),
+                pick([1.0, 0.75]),
+                pick([0.5, 1.0]),
+                pick([4096.0, 3000.0, 6000.0]),
+                pick([4096.0, 3072.0, 7000.0]),
+                pick([0, 5, 20, 5000]),
+                r.randrange(65536),
+                pick([0, 0x80000000]),
+                pick([10, 127, 255]),
+            )
+        )
+        yield t
+
+
 def qualify(obj, d):
     root = Path(__file__).resolve().parents[2] / "conker"
     rom = (root / "conker.us.bin").read_bytes()
@@ -219,57 +285,9 @@ def qualify(obj, d):
     assert pool[:4] == rom[0x23D5D0:0x23D5D4] and pool[-4:] == rom[0x23D640:0x23D644]
     retail = makevm(rom, slot, rom[0x23D5D0:0x23D644])
     candidate = makevm(rom, code, pool)
-    r = random.Random(2159)
-    pick = r.choice
-    cases = [None, b"", b"A", b"AA", b" A", bytes(range(161, 188)), b"A\xbcX", b"\xbc"]
-    cases.extend(bytes([i, 65]) for i in range(161, 188))
-    cases.extend(
-        bytes(
-            pick(
-                [
-                    32,
-                    65,
-                    66,
-                    67,
-                    68,
-                    69,
-                    70,
-                    81,
-                    162,
-                    165,
-                    166,
-                    167,
-                    168,
-                    174,
-                    185,
-                    187,
-                    188,
-                ]
-            )
-            for _ in range(r.randint(1, 18))
-        )
-        for j in range(2048)
-    )
     failures = 0
     counts = collections.Counter()
-    for i, data in enumerate(cases):
-        t = (
-            (data, 12.25, 7.5, 1.0, 1.0, 4096.0, 4096.0, 5000, 0x1234, 0, 200)
-            if i < 35
-            else (
-                data,
-                pick([-22.25, -3.5, 0.0, 123.0, 330.0]),
-                pick([-10.0, -1.5, 7.0, 258.0]),
-                pick([1.0, 0.75]),
-                pick([0.5, 1.0]),
-                pick([4096.0, 3000.0, 6000.0]),
-                pick([4096.0, 3072.0, 7000.0]),
-                pick([0, 5, 20, 5000]),
-                r.randrange(65536),
-                pick([0, 0x80000000]),
-                pick([10, 127, 255]),
-            )
-        )
+    for i, t in enumerate(inputs()):
         a = retail(t)
         b = candidate(t)
         counts.update(e[0] for e in a[1])
@@ -288,7 +306,7 @@ def qualify(obj, d):
                     a[3:],
                     b[3:],
                 )
-    print("failures", failures, "of", len(cases), counts)
+    print("failures", failures, "of", i + 1, counts)
     if failures:
         raise SystemExit(1)
 
