@@ -233,7 +233,26 @@ def inputs():
         yield t
 
 
-def qualify(obj, d):
+def check_layout(words, pool, slot, rom):
+    expected = struct.unpack(">1098I", slot)
+    if (
+        len(words) != len(expected)
+        or words[0] != expected[0]
+        or words[-1] != expected[-1]
+    ):
+        raise ValueError("Renderer size or stack adjustment differs")
+
+    def calls(code):
+        return [(i, w) for i, w in enumerate(code) if w >> 26 == 3]
+
+    if calls(words) != calls(expected):
+        raise ValueError("Renderer call positions or destinations differ")
+    if pool != rom[0x23D5D0:0x23D644]:
+        raise ValueError("Renderer constants or jump table destinations differ")
+    print("Layout matched", len(calls(words)), "calls and", len(pool), "pool bytes")
+
+
+def qualify(obj, d, require_layout=False):
     root = Path(__file__).resolve().parents[2] / "conker"
     rom = (root / "conker.us.bin").read_bytes()
     slot = rom[0x6EC5C:0x6FD84]
@@ -244,6 +263,17 @@ def qualify(obj, d):
     # cosine constants and intervening 27-way table with their runtime addresses.
     syms[".rodata"] = 0x80098AC4
     raw, refs = payload(obj, name)
+    # IDO can address the blue and pulse bytes separately. Only bind
+    # aliases seen in this object, using the verified production array.
+    symbols = {n for rows in refs.values() for _, n in rows}
+    for alias, delta in (("D_800CBD59", 1), ("D_800CBD5B", 3)):
+        if alias in symbols:
+            base = syms["D_800CBD58"]
+            if (
+                base != 0x800CBD58
+                or syms.setdefault(alias, base + delta) != base + delta
+            ):
+                raise ValueError(f"Unexpected color binding for {alias}")
     words = bound_blob(raw, refs, syms, elf_order=True)
     code = struct.pack(">%dI" % len(words), *words)
     print(
@@ -283,6 +313,8 @@ def qualify(obj, d):
         + p[0xBC:0xC0]
     )
     assert pool[:4] == rom[0x23D5D0:0x23D5D4] and pool[-4:] == rom[0x23D640:0x23D644]
+    if require_layout:
+        check_layout(words, pool, slot, rom)
     retail = makevm(rom, slot, rom[0x23D5D0:0x23D644])
     candidate = makevm(rom, code, pool)
     failures = 0
@@ -314,5 +346,11 @@ def qualify(obj, d):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("object", type=Path)
+    parser.add_argument(
+        "--require-layout",
+        action="store_true",
+        help="Check frame, length, calls and relocated jump table before replay",
+    )
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        qualify(parser.parse_args().object, Path(directory))
+        qualify(args.object, Path(directory), args.require_layout)
