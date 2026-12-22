@@ -104,7 +104,7 @@ void func_151D5404(struct17*p,f32 a,f32 b,f32 c,s16 d,s16 e,u8 s,s32 context){
 void func_151D5334(struct17*p,f32 a,f32 b,f32 c,u8 d,u8 s,s32 context){
  u32 args[]={(u32)p,word(a),word(b),word(c),d,s,(u32)context};observe(0x151D5334,args,7);}
 void func_151D5514(struct17*p,u8 s,s32 c){u32 a[]={(u32)p,s,(u32)c};observe(0x151D5514,a,3);}
-void func_151D40D4(struct17*p,struct17*q,void*s,void*g,s32 a,s32 b,s32 c,s32 d){
+void func_151D40D4(struct17*p,struct17*q,void*s,void*g,struct17*a,s32 b,s32 c,s32 d){
  u32 args[]={(u32)p,(u32)q,(u32)s,(u32)g,(u32)a,(u32)b,(u32)c,(u32)d};observe(0x151D40D4,args,8);}
 void func_15055A2C(s32 a,f32 x,f32 y,f32 z,s32 b){u32 args[]={(u32)a,word(x),word(y),word(z),(u32)b};observe(0x15055A2C,args,5);}
 u8*func_151541B8(struct17*p,f32 a,f32 b,f32 c,f32 d,u8 s,s32 context){
