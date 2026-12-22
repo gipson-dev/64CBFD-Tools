@@ -31,7 +31,15 @@ class BurstTraceTests(unittest.TestCase):
     def test_constant_relocations_only(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as f:
             rows = [r for r in csv.reader(f) if r[1] == 'func_150FF840']
-        self.assertEqual(len(rows), 14)
+        # The first three scale factors now bind directly to retail symbols.
+        pairs = ((0x074, 0x078), (0x088, 0x08C), (0x0B4, 0x0B8),
+                 (0x18C, 0x19C), (0x1A0, 0x1A4), (0x1A8, 0x1AC), (0x26C, 0x298))
+        for index, (hi, lo) in enumerate(pairs):
+            symbol = f'D_{0x800A2170 + 4 * index:08X}'
+            self.assertEqual(self.refs[hi], [('R_MIPS_HI16', symbol)])
+            self.assertEqual(self.refs[lo], [('R_MIPS_LO16', symbol)])
+        self.assertCountEqual([int(row[2], 16) for row in rows],
+                              [offset for pair in pairs[3:] for offset in pair])
         for row in rows:
             kind, symbol = row[6].split(':')
             self.assertEqual(row[5], kind + ':.rodata')
