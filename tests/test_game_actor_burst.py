@@ -146,8 +146,8 @@ u8 *func_151541B8(f32 *p,f32 b,f32 c,f32 d,f32 e,u8 f,s32 g){
 s32 func_15136C3C(TimedMotionActor *a,u8 b,u8 c,u8 d,u8 e,u8 f,u8 g,s32 h){
     emit(0x15136C3C);owner(a);emit(b);emit(c);emit(d);emit(e);emit(f);emit(g);emit(h);return 0;
 }
-void func_151D40D4(f32 *p,f32 *b,void *c,void *d,s32 e,s32 f,s32 g,s32 h){
-    emit(0x151D40D4);point(p);emit((u32)b);owner(c);owner(d);emit(e);emit(f);emit(g);emit(h);
+void func_151D40D4(struct17 *p,struct17 *b,void *c,void *d,struct17 *e,s32 f,s32 g,s32 h){
+    emit(0x151D40D4);fp(p->unk0);fp(p->unk4);fp(p->unk8);emit((u32)b);owner(c);owner(d);emit((u32)e);emit(f);emit(g);emit(h);
 }
 static int run(void){
     for(i=0;i<128;i++){
