@@ -28,11 +28,12 @@ class DirectionalBurst150FFD84Tests(unittest.TestCase):
             self.assertEqual(self.linked(0x800A218C, 16), rom.read(16))
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.reader(ledger) if len(r) > 1 and r[1] == 'func_150FFD84']
-        self.assertEqual(len(rows), 8)
-        for row in rows:
-            self.assertTrue(row[5].endswith(':.rodata'))
-            self.assertEqual(row[5].split(':')[0], row[6].split(':')[0])
-            self.assertEqual(int(row[3], 16) & 0xFFFF0000, int(row[4], 16))
+        self.assertEqual(rows, [])
+        pairs = ((0x180, 0x184), (0x18C, 0x198), (0x1A0, 0x1A4), (0x1AC, 0x1B0))
+        for index, (hi, lo) in enumerate(pairs):
+            self.assertEqual(self.refs[hi], [('R_MIPS_HI16', 'D_800A2170')])
+            self.assertEqual(self.refs[lo], [('R_MIPS_LO16', 'D_800A2170')])
+            self.assertEqual(struct.unpack_from('>H', self.raw, lo + 2)[0], 0x1C + 4 * index)
 
     def test_retail_caller_and_styles(self):
         with (self.root / 'conker.us.bin').open('rb') as rom:

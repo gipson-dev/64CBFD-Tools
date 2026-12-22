@@ -31,20 +31,41 @@ class BurstTraceTests(unittest.TestCase):
     def test_constant_relocations_only(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as f:
             rows = [r for r in csv.reader(f) if r[1] == 'func_150FF840']
-        # The first three scale factors now bind directly to retail symbols.
+        # Three named scale factors precede four offsets from the pool base.
+        self.assertEqual(rows, [])
         pairs = ((0x074, 0x078), (0x088, 0x08C), (0x0B4, 0x0B8),
                  (0x18C, 0x19C), (0x1A0, 0x1A4), (0x1A8, 0x1AC), (0x26C, 0x298))
         for index, (hi, lo) in enumerate(pairs):
-            symbol = f'D_{0x800A2170 + 4 * index:08X}'
+            symbol = f'D_{0x800A2170 + 4 * index:08X}' if index < 3 else 'D_800A2170'
             self.assertEqual(self.refs[hi], [('R_MIPS_HI16', symbol)])
             self.assertEqual(self.refs[lo], [('R_MIPS_LO16', symbol)])
-        self.assertCountEqual([int(row[2], 16) for row in rows],
-                              [offset for pair in pairs[3:] for offset in pair])
+            self.assertEqual(struct.unpack_from('>H', self.raw, lo + 2)[0],
+                             0 if index < 3 else 4 * index)
+
+    def test_six_point_constant_bindings(self):
+        obj = self.root / 'build/src/game/generated_12C1E0.c.o'
+        raw, refs = payload(obj, 'func_150FF474')
+        self.assertEqual(len(raw), 576)
+        with (self.root / 'conker.us.bin').open('rb') as rom:
+            rom.seek(0x12C924)
+            self.assertEqual(self.linked(0x150FF474, 576), rom.read(576))
+            rom.seek(0x246BE4)
+            self.assertEqual(self.linked(0x800A2124, 12), rom.read(12))
+        with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
+            rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_150FF474']
+        pairs = ((0xE4, 0xE8), (0xEC, 0xF0), (0x104, 0x114))
+        self.assertCountEqual([int(r['offset'], 16) for r in rows],
+                              [offset for pair in pairs for offset in pair])
+        for index, (hi, lo) in enumerate(pairs):
+            symbol = f'D_{0x800A2124 + index * 4:08X}'
+            self.assertEqual(refs[hi], [('R_MIPS_HI16', symbol)])
+            self.assertEqual(refs[lo], [('R_MIPS_LO16', symbol)])
         for row in rows:
-            kind, symbol = row[6].split(':')
-            self.assertEqual(row[5], kind + ':.rodata')
-            self.assertEqual(int(row[3], 16) & 0xffff0000, int(row[4], 16))
-            self.assertEqual(self.refs[int(row[2], 16)], [(kind, symbol)])
+            offset = int(row['offset'], 16)
+            kind, symbol = refs[offset][0]
+            self.assertEqual(row['expected_relocations'], kind + ':.rodata')
+            self.assertEqual(row['replacement_relocations'], kind + ':' + symbol)
+            self.assertEqual(int(row['expected'], 16) & 0xffff0000, int(row['replacement'], 16))
 
     def test_callers_and_effect_order(self):
         for site in (0x15071458, 0x15071494, 0x150714D0):
