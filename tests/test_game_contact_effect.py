@@ -226,7 +226,8 @@ s32 func_150ADA20(void) {
     if(draws>=3) { bad=1; return 0; }
     return row->draws[draws++];
 }
-void func_150E7FEC(f32 a,u8 b,s16 *v,struct17 *p,u32 e,s32 f,s32 g,s32 h,s32 i,s32 j,u8 k,s32 l) {
+void func_150E7FEC(f32 a,u8 b,s16 *v,void *position,s16 e,u8 f,u8 g,u8 h,u8 i,u8 j,u8 k,s32 l) {
+    struct17 *p = position;
     EVENT(0x150E7FEC,raw(a),b,(u16)*v,raw(p->unk0),raw(p->unk4),raw(p->unk8),e,f,g,h,i,j,k,l);
     if(v!=ground->vertices) bad=1;
     point=p;

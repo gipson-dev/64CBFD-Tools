@@ -127,7 +127,7 @@ s32 func_15046C80(f32 *p,u16 b,f32 c,BurstHeight *d){
 }
 f32 func_150ADA68(void){emit(0x150ADA68);return ((i+ ++roll)%8)*0.125f;}
 u32 func_150ADA20(void){emit(0x150ADA20);return 0xFFFFFFFFu-i*1307- ++roll*317;}
-void func_150E7FEC(f32 a,u8 b,s16 *c,f32 *d,u32 e,s32 f,s32 g,s32 h,s32 j,s32 k,u8 l,s32 m){
+void func_150E7FEC(f32 a,u8 b,s16 *c,void *d,s16 e,u8 f,u8 g,u8 h,u8 j,u8 k,u8 l,s32 m){
     emit(0x150E7FEC);fp(a);emit(b);if(c!=height->vertices)bad=1;point(d);
     emit(e);emit(f);emit(g);emit(h);emit(j);emit(k);emit(l);emit(m);
 }
