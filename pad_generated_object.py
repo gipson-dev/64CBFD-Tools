@@ -493,9 +493,12 @@ def emit_padded_assembly(
                     )
                 output.append(f".word 0x{patch['insert_after']:08X}")
                 emitted_relative += 4
+        current = target + emitted_size
+        # The original FB600 symbol includes the final three alignment words.
+        if name == "func_150CE740" and emitted_size == 1988 and next_target == current + 12:
+            pad_to(next_target)
         output.append(f".size {name}, . - {name}")
         output.append("")
-        current = target + emitted_size
 
     pad_to(slice_size)
     emit_labels(slice_size)
