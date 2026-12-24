@@ -6,7 +6,10 @@ from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
 r,o=p.ROOT,p.OUT
 
-def main():
+def main(body=None, output=None):
+ o = p.OUT if output is None else output
+ if body is not None and output is None:
+  raise ValueError("An alternate body requires a separate output directory")
  vectors=[c for c in g.cases()if not c.alias and c.mode!=5];rows=[];literal=lambda n:'0x%08Xu'%(n&0xffffffff)
  for c in vectors:
   initial=g.fixture(c);expected,calls,result,requests,copies=g.reference(initial,c);sound=next((a for t,a in calls if t==g.S['func_1000FA64']),[0]*12)
@@ -77,7 +80,9 @@ static int run(void){u32 row,i;for(row=0;row<sizeof(vectors)/sizeof(*vectors);ro
  def run(body,label,opt):
   f=o/label;src=f.with_suffix('.c');src.write_bytes((prefix+body+suffix).encode());q=subprocess.run(native_command(opt)+['-fstrict-aliasing',str(src),'-o',str(f)],capture_output=True,text=True);(o/(label+'-compile.txt')).write_bytes((q.stdout+q.stderr).encode());assert q.returncode==0,q.stderr
   q=subprocess.run([str(f)],capture_output=True,text=True,timeout=30);assert not q.stderr,q.stderr;return q.returncode
- body=p.MANIFEST['body'];profiles={}
+ if body is None:
+  body=p.MANIFEST['body']
+ profiles={}
  for opt in('-O0','-O2','-O3'):
   code=run(body,'native-'+opt[1:],opt);assert code==0,(opt,code);profiles[opt]=dict(cases=len(vectors),SDK32=True,UBSan=True,strict_aliasing=True,finite_signed32_coordinate_domain=True)
  controls=[('copy64','source, 0x40','source, 0x3C'),('count','count = count','count = count + 1'),('flag','flag0 = 0','flag0 = 1'),('lifetime','lifetime = 500','lifetime = 501'),('flags','flags = 2','flags = 3'),('kind','kind = 9','kind = 8'),('sum','source[6] + source[5]','source[6] + source[6]'),('zero','zero1 = 0.0f','zero1 = 1.0f'),('factory','0x58, 0x24','0x58, 0x20'),('sound-id','(0x221,','(0x220,'),('sound-coordinate','(s16)(s32)position->y','(s16)(s32)position->x'),('volume','25000, 4000','25001, 4000'),('pitch','4000, 600','4001, 600'),('range','600, (s32)','601, (s32)'),('random-mask','random & 0x40','random & 0x20'),('copy88','&local.payload, 0x58','&local.payload, 0x54')]
