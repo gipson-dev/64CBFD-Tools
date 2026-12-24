@@ -6,7 +6,7 @@ from tools import pad_c_object as pc
 from tools.experiments.game_actor_state_tick_integration import same_functions,symbol_rows
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
-root=Path(__import__('os').environ.get('CBFD_CONSUMER_ROOT',Path(__file__).resolve().parents[2])).resolve();out=root/'conker/build/game-random-emitter-151a91ac-screen';conker=root/'conker';name='func_151A91AC';raw=out/'selected.o';guards=out/'proposed-guards.csv';symbols={r[1]:r[2][1] for r in symbol_rows((conker/'build/conker.us.elf').read_bytes())};truth=(conker/'conker.us.bin').read_bytes()[0x1d665c:0x1d67cc]
+root=Path(__import__('os').environ.get('CBFD_CONSUMER_ROOT',Path(__file__).resolve().parents[2])).resolve();out=root/'conker/build/game-random-emitter-151a91ac-screen';conker=root/'conker';name='func_151A91AC';raw=out/'selected.o';guards=conker/'retail_word_patches.us.csv';symbols={r[1]:r[2][1] for r in symbol_rows((conker/'build/conker.us.elf').read_bytes())};truth=(conker/'conker.us.bin').read_bytes()[0x1d665c:0x1d67cc]
 texts={'generated':pg.emit_padded_assembly(raw,conker/'asm/1D4E00.s',filename='generated_1D4E00',word_patches_path=guards),'c':pc.emit_padded_assembly(raw,conker/'retail_layout.us.txt','generated_1D4E00',word_patches_path=guards)}
 for label,text in texts.items():
  asm=out/(label+'-padded.s');obj=out/(label+'-padded.o');asm.write_text(text);subprocess.run(['mips-linux-gnu-as','-EB','-mtune=vr4300','-march=vr4300','-mabi=32','-I','include','-o',str(obj.relative_to(conker)),str(asm.relative_to(conker))],cwd=conker,capture_output=True,check=True)

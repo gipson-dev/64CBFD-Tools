@@ -83,8 +83,7 @@ def verify(m,initial,c):
 def load():
  root=Path.cwd();out=root/'conker/build/game-random-emitter-151a91ac-screen';rom=(root/'conker/conker.us.bin').read_bytes();symbols={r[1]:r[2][1] for r in symbol_rows((root/'conker/build/conker.us.elf').read_bytes())}
  programs=[bound_blob(*payload(out/f,'func_151A91AC'),symbols) for f in ('retail.o','selected.o','guarded.o')]
- assert programs[0]==programs[2] and len(programs[0])==len(programs[1])==92
- assert [i for i,(a,b) in enumerate(zip(programs[0],programs[1])) if a!=b]==[52,54,56,59]
+ assert programs[0] == programs[1] == programs[2] and len(programs[0]) == 92
  assert struct.unpack_from('>I',rom,0x234430)[0]==ENTRY
  # func_151A8CEC dispatches through D_8008F970. The table's first entry
  # is this callback; a0 is the actor, a1 is its caller's position array.
@@ -107,13 +106,13 @@ def run():
   initial=fixture(c);states=[]
   for program in programs:
    m=Oracle(program,initial,c);m.run();verify(m,initial,c);states.append(state(m));seen.update(m.visits)
-  assert states[0]==states[2];count+=1
+  assert states[0]==states[1]==states[2];count+=1
  aliases=0
  for owner,pos in ((OWNER,OWNER),(OWNER,OWNER+4),(OWNER,OWNER+12),(OWNER+4,OWNER),(OWNER+12,OWNER)):
   c=Case(owner=owner,pos=pos);initial=fixture(c);states=[]
   for program in programs:
    m=Oracle(program,initial,c);m.run();verify(m,initial,c);states.append(state(m))
-  assert states[0]==states[2];aliases+=1
+  assert states[0]==states[1]==states[2];aliases+=1
  assert len(seen&set(range(ENTRY,ENTRY+368,4)))==92
  caller_cases=0
  window=struct.unpack_from('>10I',rom,0x1d634c);start,end=0x151a8e9c,0x151a8ec4
@@ -135,7 +134,7 @@ def run():
   c=Case(phase=phase,seed=seed,pos=STACK+phase-0x2c+offset);initial=fixture(c);states=[]
   for program in programs:
    m=Oracle(program,initial,c);m.run();verify(m,initial,c);states.append(state(m))
-  assert states[0]==states[2];stack_aliases+=1
+  assert states[0]==states[1]==states[2];stack_aliases+=1
  prefixes=0
  for c in (Case(),Case(randf=fb(.5),mutation=1),Case(mutation=2),Case(randf=fb(1.),mutation=3,phase=8)):
   initial=fixture(c);whole=Oracle(programs[0],initial,c);whole.run()
