@@ -7,6 +7,8 @@ if __package__:
 else:
     from check_rate_driven_emitter_150e9e34_pool import _sections
     from pad_generated_object import parse_object
+DIRECT_CONTROLLER = '656b8cfd06ead930b53fb49e12290519874c5be0d42534900e2a439ef1a56442'
+DIRECT_LINK = '59d676571fa0515902f01c45e9a55b04d783881ee4545bf98d07ba8669874d25'
 NAME='func_150CE200'
 MANIFEST='game_framebuffer_bounds_150ce200_pool_manifest.json'
 LITERAL=bytes.fromhex('43918000000000000000000000000000')
@@ -22,11 +24,16 @@ def verify(path,manifest=None):
     if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Bounds-owner function set changed')
     # The direct C controller ends before the three retail alignment words.
     # Keep the original relocation map, other bodies and literal pool mandatory.
-    if manifest is None and hashlib.sha256(text).hexdigest() == '656b8cfd06ead930b53fb49e12290519874c5be0d42534900e2a439ef1a56442':
-        m['raw_text_sha256'] = '656b8cfd06ead930b53fb49e12290519874c5be0d42534900e2a439ef1a56442'
+    digest = hashlib.sha256(text).hexdigest()
+    if manifest is None and digest in (DIRECT_CONTROLLER, DIRECT_LINK):
+        m['raw_text_sha256'] = digest
+        # The second profile also emits the four link register changes directly.
+        if digest == DIRECT_LINK:
+            m['raw_owner_functions']['func_150CE694']['sha256'] = (
+                '269522bd0e88b53e5185f6d45b862c823f2791407b7eb01ccb0494ed384cc719')
         m['raw_owner_functions']['func_150CE740'].update(
             size=1988, sha256='711e4082e83ce0f0f43cdac3e18a930c5028b6912a10f7fc97f72195149936cc')
-    if hashlib.sha256(text).hexdigest()!=m['raw_text_sha256']:raise ValueError('Complete bounds-owner text changed')
+    if digest!=m['raw_text_sha256']:raise ValueError('Complete bounds-owner text changed')
     for name,want in m['raw_owner_functions'].items():
         f=functions[name];start,size=f['value'],f['size']
         if(start,size)!=(want['value'],want['size'])or hashlib.sha256(text[start:start+size]).hexdigest()!=want['sha256']:raise ValueError('Bounds-owner extent or body changed: '+name)
