@@ -50,10 +50,11 @@ class ImpactEmitterTests(unittest.TestCase):
         self.assertNotEqual(self.linked(0x800AA7F4, 4), struct.pack('>f', 0.02))
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_151BB61C']
-        self.assertEqual([int(r['offset'], 0) for r in rows], [760, 764])
-        for row, kind in zip(rows, ('R_MIPS_HI16', 'R_MIPS_LO16')):
-            self.assertEqual(row['expected'], row['replacement'])
-            self.assertEqual(row['expected_relocations'], kind + ':.rodata')
-            self.assertEqual(row['replacement_relocations'], kind + ':D_800AA7F4')
-            self.assertEqual(row['omit'], 'false')
-            self.assertFalse(row['insert_after'])
+        self.assertEqual(rows, [])
+        # The adjacent quad updater now owns the first literal of its own pool.
+        obj = self.root / 'build/src/game/generated_1E73B0.c.o'
+        data, refs = payload(obj, 'func_151BE210')
+        self.assertEqual(refs[436], [('R_MIPS_HI16', 'D_800AA8A4')])
+        self.assertEqual(refs[440], [('R_MIPS_LO16', 'D_800AA8A4')])
+        self.assertEqual(struct.unpack_from('>H', data, 442)[0], 0)
+        self.assertEqual(self.linked(0x151BE210, 680), self.retail(0x1EB6C0, 680))

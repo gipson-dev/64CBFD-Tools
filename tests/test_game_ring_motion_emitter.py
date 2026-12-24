@@ -15,7 +15,7 @@ from tools.tests.game_randomized_map_particle_emitter_150ec6b0_native import val
 
 ROOT = Path(__file__).resolve().parents[2]
 C = ROOT / 'conker'
-SOURCE = 'src/game/generated_11C2B0.c'
+SOURCE = 'src/game/ring_motion.c'
 NAME = 'func_150EFB80'
 
 
@@ -188,16 +188,16 @@ class RingMotionEmitterTests(unittest.TestCase):
         self.assertEqual(linked(g.POOL, 12), struct.pack('>3f', .001, -1761., .001))
         self.assertEqual(linked(0x8008A4E8+34*4, 4), struct.pack('>I', g.ENTRY))
         self.assertEqual(linked(0x15149264, 180), self.rom[0x176714:0x1767C8])
-        data, refs = payload(C / 'build' / (SOURCE + '.o'), NAME)
+        data, refs = payload(C / 'build/src/game/generated_11C2B0.c.o', NAME)
         self.assertEqual(len(refs), 17)
         self.assertEqual(bound_blob(data, refs, symbols), self.words)
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
-        self.assertEqual(sorted(int(r['offset'], 16)//4 for r in guards),
-                         [151, 152, 153, 154])
-        self.assertEqual([r['replacement_relocations'] for r in guards],
-                         [f'R_MIPS_{kind}:D_800A{addr}' for addr in ('1828', '182C')
-                          for kind in ('HI16', 'LO16')])
+        self.assertEqual(guards, [])
+        for index, (hi, lo) in enumerate(((151, 152), (153, 154))):
+            self.assertEqual(refs[4*hi], [('R_MIPS_HI16', 'D_800A1828')])
+            self.assertEqual(refs[4*lo], [('R_MIPS_LO16', 'D_800A1828')])
+            self.assertEqual(struct.unpack_from('>H', data, 4*lo+2)[0], 4*index)
 
     def test_paths(self):
         visited = set()
