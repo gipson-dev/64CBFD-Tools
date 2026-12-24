@@ -80,6 +80,7 @@ def replay(words,pool):
 
 
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -88,6 +89,42 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ActorVisibilityTests(unittest.TestCase):
+    def test_compiler(self):
+        from tools.experiments.game_actor_classifier_candidates import sections
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+        from tools.experiments.game_paired_ground_constructor_match import payload
+
+        game = ROOT / 'conker'
+        owner = 'build/src/game_83300.c.o'
+        name = 'func_150623F4'
+        dry = subprocess.check_output(['make', '-nB', owner], cwd=game, text=True)
+        command, = [shlex.split(part) for line in dry.splitlines() for part in line.split(' && ')
+                    if part.startswith('../ido/') and '/actor_visibility.c' in part]
+        with tempfile.TemporaryDirectory(dir=game/'build') as tmp:
+            raw = Path(tmp)/'visibility.o'
+            command[command.index('-o')+1] = raw.relative_to(game).as_posix()
+            subprocess.run(command, cwd=game, check=True)
+            body, refs = payload(raw, name)
+            pool = sections(raw)['.rodata'][1]
+        padded, bindings = payload(game/owner, name)
+        self.assertEqual(len(body), 190*4)
+        self.assertEqual(body, padded)
+        self.assertEqual(len(refs), 22)
+        translated = [(pos, [(kind, 'D_80099694' if sym == '.rodata' else sym)
+                              for kind, sym in rows]) for pos, rows in refs.items()]
+        self.assertEqual(translated, list(bindings.items()))
+        self.assertEqual(bindings[0x238], [('R_MIPS_HI16', 'D_80099694')])
+        self.assertEqual(bindings[0x250], [('R_MIPS_LO16', 'D_80099694')])
+        self.assertEqual(pool[:4], struct.pack('>f', 20000.0))
+        elf = game/'build/conker.us.elf'
+        base, data = sections(elf)['.game_data']
+        self.assertEqual(data[0x80099694-base:0x80099698-base], pool[:4])
+        image = elf.read_bytes()
+        pos = elf_slot_offset(image, ENTRY, len(body))
+        rom = (game/'conker.us.bin').read_bytes()
+        self.assertEqual(image[pos:pos+len(body)], rom[0x8f8a4:0x8f8a4+len(body)])
+        self.assertNotIn(','+name+',', (game/'retail_word_patches.us.csv').read_text())
+
     def test_guest(self):
         rom=(ROOT/'conker/conker.us.bin').read_bytes()
         seen,n=replay(struct.unpack_from('>190I',rom,0x8f8a4),rom[0x23e154:0x23e158])
@@ -95,7 +132,7 @@ class ActorVisibilityTests(unittest.TestCase):
         self.assertEqual({i for i in range(190) if ENTRY+4*i not in seen},{21,22,23,24,25,26,34,66,74,167})
 
     def test_native(self):
-        src=(ROOT/'conker/src/game_83300.c').read_text()
+        src=(ROOT/'conker/src/game/actor_visibility.c').read_text()
         pos=src.index('s32 func_150623F4(struct127 *actor) {')
         body=src[src.rindex('extern f32 D_800D9C10',0,pos):src.index('\n}',pos)+2]
         header=r'''
