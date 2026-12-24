@@ -329,6 +329,7 @@ def emit_padded_assembly(
     filename=None,
     rodata_symbol=None,
     internal_labels=None,
+    preserve_relocation_order=(),
 ):
     text, compiled, relocations = parse_object(object_path)
     if internal_labels and set(compiled) & set(internal_labels):
@@ -363,6 +364,11 @@ def emit_padded_assembly(
         raise ValueError(
             f"function mismatch for {retail_path}: missing={missing}, extra={extra}"
         )
+
+    ordered = set(preserve_relocation_order)
+    missing = ordered - function_sources.keys()
+    if missing:
+        raise ValueError(f"unknown relocation-order functions: {sorted(missing)}")
 
     functions = sorted(
         (
@@ -436,6 +442,21 @@ def emit_padded_assembly(
 
         output.extend((f".globl {name}", f".type {name}, @function", f"{name}:"))
         start = symbol["value"]
+        if name in ordered:
+            if any(fn == name for fn, _ in word_patches):
+                raise ValueError(f"{name} requires an unpatched, in-slot body")
+            # MIPS HI16 uses the next matching LO16 in relocation table order.
+            # Sorting by instruction address can pair it with a different addend.
+            # Anchor each directive at the function start before emitting words.
+            for offset, entries in source_relocations.items():
+                if start <= offset < start + emitted_size:
+                    for kind, target_symbol in entries:
+                        if target_symbol == ".rodata" and rodata_symbol is not None:
+                            target_symbol = rodata_symbol
+                        output.append(
+                            f".reloc .+0x{offset - start:X}, {kind}, {target_symbol}"
+                        )
+            source_relocations = {}
         emitted_relative = 0
         for relative in range(0, symbol["size"], 4):
             emit_labels(target + emitted_relative)
@@ -541,6 +562,13 @@ def main():
         help="retail symbol corresponding to offset zero of compact .rodata",
     )
     parser.add_argument(
+        "--preserve-relocation-order",
+        action="append",
+        default=[],
+        metavar="FUNCTION",
+        help="retain compiler relocation order for an unpatched in-slot function",
+    )
+    parser.add_argument(
         "--internal-label", action="append", default=[],
         metavar="NAME=OWNER+OFFSET",
         help="retain an original interior glabel without a separate C function",
@@ -566,6 +594,7 @@ def main():
             word_patches_path=args.word_patches,
             filename=args.filename,
             rodata_symbol=args.rodata_symbol,
+            preserve_relocation_order=args.preserve_relocation_order,
             internal_labels=internal_labels,
         ),
         newline="\n",

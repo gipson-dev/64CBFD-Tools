@@ -107,7 +107,7 @@ def native_cases():
 
 def native_harness(body=None):
     body=source.SELECTED if body is None else body
-    prefix=(source.ROOT/source.SOURCE).read_text().split('s32 func_150A09D0()',1)[0]
+    prefix=(source.ROOT/source.SOURCE).read_text().split('void func_150A09D0(',1)[0]
     rows=[]
     for c in native_cases():
         result=reference(fixture(c),c)[2];calls=int(accepted(c) and not masked(c))

@@ -10,7 +10,7 @@ from tools.experiments.game_path_heading_turn_roles import bound_blob
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pad_c_object import emit_padded_assembly
-from pad_generated_object import parse_object
+from pad_generated_object import emit_padded_assembly as emit_slice, parse_object
 
 
 class RelocationOrderTests(unittest.TestCase):
@@ -44,6 +44,14 @@ load:
             source = emit_padded_assembly(original, layout, 'example',
                                           preserve_relocation_order=['load'])
             padded = assemble('padded', source)
+            retail = root / 'slice.s'
+            retail.write_text('glabel load\n' + ''.join(
+                f'/* {i:06X} {0x15000000+i:08X} 00000000 */ nop\n' for i in range(0, 16, 4)))
+            with self.assertRaisesRegex(ValueError, 'unknown relocation-order'):
+                emit_slice(original, retail, preserve_relocation_order=['typo'])
+            generated = assemble('generated', emit_slice(
+                original, retail, preserve_relocation_order=['load']))
+            self.assertEqual(list(parse_object(generated)[2]), [4, 8, 0, 12])
             text, _, refs = parse_object(padded)
             self.assertEqual(list(refs), [4, 8, 0, 12])
             for base in (0x1000, 0x7FFC, 0x8000, 0xFFFC):
@@ -51,7 +59,7 @@ load:
                             0x3C030000 + ((base+0x8000) >> 16),
                             0x24630000 | base, 0x24420000 | ((base+12) & 0xFFFF)]
                 self.assertEqual(bound_blob(text, refs, {'table': base}, elf_order=True), expected)
-                for obj in (original, padded):
+                for obj in (original, padded, generated):
                     linked = root / 'linked'
                     subprocess.run(['mips-linux-gnu-ld', '-Ttext', '0x15000000',
                                     '-e', 'load', '--defsym=table='+hex(base),

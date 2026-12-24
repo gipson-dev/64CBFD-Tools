@@ -169,7 +169,10 @@ class PanelTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from('>I', elf, elf_slot_offset(elf, site, 4))[0],
                              0x0C000000 | ((ENTRY >> 2) & 0x3FFFFFF))
         self.assertEqual([refs[k][0][1] for k in (436, 440, 448, 452)],
-                         ['D_8008FE44', 'D_8008FE48', 'D_8008FE48', 'D_8008FE44'])
+                         ['D_8008FE44'] * 4)
+        # IDO addresses the second word relative to the start of the table.
+        self.assertEqual(struct.unpack_from('>2H', raw, 448), (0x2610, 4))
+        self.assertEqual(syms['D_8008FE44'] + 4, 0x8008FE48)
 
     def test_guest(self):
         for c in CASES:
