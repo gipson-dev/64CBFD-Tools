@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 C = ROOT / "conker"
 ROM = C / "conker.us.bin"
-SOURCE = "src/game/generated_20AE20.c"
+OWNER = "src/game/generated_20AE20.c"
+SOURCE = "src/game/settings_menu.c"
 NAME = "func_151E3344"
 
 
@@ -220,72 +221,59 @@ def compile_candidate(body):
 
     text = (C / SOURCE).read_text()
     assert text.count(body) == 1
-    make = subprocess.check_output(
-        ["make", "-n", "-W", SOURCE, "build/" + SOURCE + ".o"], cwd=C, text=True
-    )
+    from tools.experiments.game_actor_classifier_candidates import sections
+    from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+
+    owner = "build/" + OWNER + ".o"
+    make = subprocess.check_output(["make", "-nB", owner], cwd=C, text=True)
     (args,) = [
-        shlex.split(line)
+        shlex.split(part)
         for line in make.splitlines()
-        if line.startswith("../ido/")
-        and line.endswith(" " + SOURCE)
-        and ".paired.compact" not in line
+        for part in line.split(" && ")
+        if part.startswith("../ido/") and part.endswith(" " + SOURCE)
     ]
     assert args[-3] == "-o" and "-O2" in args and "-g3" in args
-    with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "settings.c"
-        obj = src.with_suffix(".o")
-        src.write_text(text)
-        subprocess.run(
-            args[:-3] + ["-o", str(obj), str(src)],
-            cwd=C,
-            check=True,
-            capture_output=True,
-        )
+    with tempfile.TemporaryDirectory(dir=C / "build") as tmp:
+        obj = Path(tmp) / "settings.o"
+        args[-2] = obj.relative_to(C).as_posix()
+        subprocess.run(args, cwd=C, check=True)
         raw, refs = payload(obj, NAME)
-        pool = Path(tmp) / "pool.bin"
-        subprocess.run(
-            ["mips-linux-gnu-objcopy", "-O", "binary", "-j", ".rodata", obj, pool],
-            check=True,
-        )
-        base = int(
-            next(
-                x.split()[0]
-                for x in subprocess.check_output(
-                    ["mips-linux-gnu-nm", obj], text=True
-                ).splitlines()
-                if x.endswith(" T " + NAME)
-            ),
-            16,
-        )
-        table = struct.unpack_from(">12I", pool.read_bytes(), 128)
-        assert [x - base + ENTRY for x in table] == list(
-            struct.unpack_from(">12I", ROM.read_bytes(), 0x24252C + 0xAB9EC - 0x9DA6C)
-        )
+        parts = sections(obj)
 
     elf = (C / "build/conker.us.elf").read_bytes()
     symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
     assert symbols[NAME] == ENTRY
+    base = symbols["jtbl_800AB9EC"]
+    assert base == 0x800AB9EC and symbols["jtbl_800ABA04"] == base + 24
+    symbols[".rodata"] = base
+    table = parts[".rodata"][1]
+    relocs = parts[".rel.rodata"][1]
+    assert len(table) == 48 and len(relocs) == 96
+    retail_table = ROM.read_bytes()[base - 0x7FE5B540:base - 0x7FE5B540 + 48]
+    address, data = sections(C / "build/conker.us.elf")[".game_data"]
+    assert data[base-address:base-address+48] == retail_table
+    for index, (offset, info) in enumerate(struct.iter_unpack(">II", relocs)):
+        assert offset == index * 4 and info & 255 == 2  # R_MIPS_32
+        string, value = struct.unpack_from(">II", parts[".symtab"][1], (info >> 8) * 16)
+        assert parts[".strtab"][1][string:].split(b"\0", 1)[0] == b".text" and value == 0
+        delta, = struct.unpack_from(">I", table, offset)
+        assert delta % 4 == 0 and delta < len(raw)
+        assert ENTRY + delta == struct.unpack_from(">I", retail_table, offset)[0]
 
-    symbols[".rodata"] = 0x800AB9EC - 0x80
     words = bound_blob(raw, refs, symbols, elf_order=True)
-    from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
-
-    rows = []
-    for off, ref in sorted(refs.items()):
-        typ, sym = ref[0]
-        if sym != ".rodata":
-            continue
-        inst = struct.unpack_from(">I", raw, off)[0]
-        label = "jtbl_800AB9EC" if off // 4 < 500 else "jtbl_800ABA04"
-        rows.append(
-            f"generated_20AE20,{NAME},0x{off:X},0x{inst:08X},0x{inst&0xffff0000:08X},{typ}:.rodata,{typ}:{label},Bind settings value and descriptor switches to the retail tables,,,false"
-        )
-    assert len(rows) == 4
-    ledger = (C / "retail_word_patches.us.csv").read_text().splitlines()
-    assert [line for line in ledger if f",{NAME}," in line] == rows
+    assert len(refs) == 178
+    assert [off for off, rows in sorted(refs.items()) if rows[0][1] == ".rodata"] == [
+        0x76C, 0x774, 0x8E0, 0x8E8
+    ]
+    assert f",{NAME}," not in (C / "retail_word_patches.us.csv").read_text()
     retail = ROM.read_bytes()[0x2107F4:0x211714]
     assert struct.pack(">968I", *words) == retail
-    padded, bindings = payload(C / ("build/" + SOURCE + ".o"), NAME)
+    padded, bindings = payload(C / owner, NAME)
+    assert raw == padded
+    assert list(bindings.items()) == [
+        (off, [(kind, "jtbl_800AB9EC" if sym == ".rodata" else sym) for kind, sym in rows])
+        for off, rows in refs.items()
+    ]
     assert (
         struct.pack(">968I", *bound_blob(padded, bindings, symbols, elf_order=True))
         == retail
