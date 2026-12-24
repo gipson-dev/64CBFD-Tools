@@ -250,11 +250,12 @@ class GameViewportRendererTests(unittest.TestCase):
         cls.root = Path(__file__).resolve().parents[2]
         if shutil.which('mips-linux-gnu-objdump') is None:
             raise unittest.SkipTest('MIPS tools unavailable')
-        source = (cls.root / 'conker/src/game/generated_138520.c').read_text()
+        helper_source = (cls.root / 'conker/src/game/generated_138520.c').read_text()
+        source = (cls.root / 'conker/src/game/viewport_renderer.c').read_text()
         start = source.index('#if defined(__sgi)', source.index('/* IDO emits sllv'))
         end = source.index('#undef VIEW_SLOT_BIT_1510B9D0', start)
         cls.body = source[start:end]
-        cls.declarations = source.split('/* Non-matching placeholders', 1)[0]
+        cls.renderer_source = source
         cls.production, _, cls.addresses = match_progress.load_elf_functions(
             str(cls.root / 'conker/build/conker.us.elf'), 'mips-linux-gnu-objdump')
         cls.rom = (cls.root / 'conker/conker.us.bin').read_bytes()
@@ -285,7 +286,7 @@ class GameViewportRendererTests(unittest.TestCase):
                      'G_MOVEMEM', 'G_MV_LIGHT', 'G_MVO_LOOKATX', 'gSPLookAtX', 'gSPLight',
                      'G_DL', 'G_DL_PUSH', 'gSPDisplayList'):
             macros += sdk_macro(gbi, name)
-        helper = re.search(r'Gfx \*func_1510B7B4\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
+        helper = re.search(r'Gfx \*func_1510B7B4\([^;{}]+\) \{\n.*?\n\}', helper_source, re.S).group(0)
         color = re.search(r'Gfx \*func_1510CDB8\([^;{}]+\) \{\n.*?\n\}',
                           (cls.root / 'conker/src/game/generated_139FC0.c').read_text(), re.S).group(0)
         cls.fixture = '''typedef unsigned char u8; typedef unsigned short u16;
@@ -543,7 +544,7 @@ for(effect=0;effect<2;effect++) for(suppressed=0;suppressed<2;suppressed++) {
 
     def test_fresh_source_compile_reproduces_linked_body(self):
         source, obj, elf = [self.path / ('independent' + suffix) for suffix in ('.c', '.o', '.elf')]
-        source.write_text(self.declarations + '\nextern Gfx *func_1510B7B4(Gfx *, s32);\n' + self.body + '\n')
+        source.write_text(self.renderer_source)
         result = subprocess.run([str(self.root / 'ido/ido5.3_recomp/cc'), '-c', '-32', '-G', '0',
             '-Xfullwarn', '-Xcpluscomm', '-signed', '-nostdinc', '-non_shared', '-Wab,-r4300_mul',
             '-D_LANGUAGE_C', '-D_FINALROM', '-DF3DEX_GBI_2', '-D_MIPS_SZLONG=32',
@@ -582,10 +583,9 @@ for(effect=0;effect<2;effect++) for(suppressed=0;suppressed<2;suppressed++) {
         self.assertEqual(words[354:], [0x03E00008, 0])
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as f:
             rows = [r for r in csv.reader(f) if r[1] == 'func_1510B9D0']
-        self.assertEqual([(int(r[2], 0), r[3] == r[4], r[5], r[6]) for r in rows], [
-            (360, True, 'R_MIPS_HI16:.rodata', 'R_MIPS_HI16:jtbl_800A2C2C'),
-            (368, True, 'R_MIPS_LO16:.rodata', 'R_MIPS_LO16:jtbl_800A2C2C'),
-        ])
+        self.assertEqual(rows, [])
+        self.assertIn('private RETAIL_LITERAL_viewport_renderer := jtbl_800A2C2C',
+                      (self.root / 'conker/Makefile').read_text())
         self.assertIn('Gfx *func_1510B9D0(Gfx *arg0, s16 arg1);',
                       (self.root / 'conker/include/functions.h').read_text())
         self.assertIn('commands = func_1510B9D0(commands, view);',

@@ -566,7 +566,7 @@ for(slot=0;slot<4;slot++) for(angle=0;angle<256;angle++) for(a=0;a<5;a++) {
         slot = words[:body] + [0] * (170 - body)
         self.assertEqual(self.production['func_1510CB10'], slot)
         self.assertEqual(self.addresses['func_1510CB10'], ENTRY)
-        caller = (self.root / 'conker/src/game/generated_138520.c').read_text()
+        caller = (self.root / 'conker/src/game/viewport_renderer.c').read_text()
         self.assertIn('extern void func_1510CB10(s32);', caller)
         self.assertIn('void func_1510CB10(s32 slot)', self.bodies['func_1510CB10'])
         self.assertEqual(slot[0], 0x27BDFF98)
