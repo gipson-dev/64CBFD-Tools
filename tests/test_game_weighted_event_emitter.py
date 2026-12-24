@@ -17,6 +17,7 @@ class GameWeightedEventEmitterTests(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
         source = (cls.root/'conker/src/game/generated_113D60.c').read_text()
+        source += (cls.root / 'conker/include/game/event_payload.h').read_text()
         cls.body = re.search(r'void func_150E8B1C\([^;{}]+\) \{\n.*?\n\}',source,re.S).group(0)
         cls.creator = re.search(r'void func_150E8A80\(void\) \{\n.*?\n\}',source,re.S).group(0)
         cls.layouts = '\n'.join(re.search(r'typedef struct '+name+r' \{.*?\} '+name+';',

@@ -28,6 +28,8 @@ class GameChildEmissionCallbackTests(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
         source = (cls.root / 'conker/src/game/generated_113D60.c').read_text()
+        source += (cls.root / 'conker/include/game/event_payload.h').read_text()
+        source += (cls.root / 'conker/src/game/child_emission.c').read_text()
         helper = (cls.root / 'conker/src/game_16EE20.c').read_text()
         wrapper = (cls.root / 'conker/src/game/generated_15D730.c').read_text()
         header = (cls.root / 'conker/include/structs.h').read_text()
@@ -403,16 +405,15 @@ if(error || submissions!=1 || copies!=1 || floatCalls!=7 || integerCalls!=4
         self.assertNotIn('reserved64', self.body)
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source:
             rows = [r for r in csv.DictReader(source) if r['function'] == 'func_150E8D5C']
-        self.assertEqual(len(rows), 16)
-        for i, row in enumerate(rows):
-            kind = 'R_MIPS_LO16' if i % 2 else 'R_MIPS_HI16'
-            self.assertEqual(row['expected_relocations'], kind + ':.rodata')
-            self.assertEqual(row['replacement_relocations'], f'{kind}:D_{0x800A1390+4*(i//2):08X}')
-            self.assertFalse(row['insert_after'])
-            self.assertEqual(row['omit'], 'false')
-            word = int(row['expected'], 0)
-            self.assertEqual(int(row['replacement'], 0), word & 0xffff0000)
-            self.assertEqual(word & 0xffff, 4*(1+i//2) if i % 2 else 0)
+        self.assertEqual(rows, [])
+        obj = self.root / 'conker/build/src/game/generated_113D60.c.o'
+        body, refs = payload(obj, 'func_150E8D5C')
+        loads = [i for i, entries in refs.items()
+                 if entries == [('R_MIPS_LO16', 'D_800A1390')]]
+        self.assertEqual(sorted(struct.unpack_from('>H', body, i+2)[0] for i in loads),
+                         list(range(0, 32, 4)))
+        self.assertEqual(sum(entries == [('R_MIPS_HI16', 'D_800A1390')]
+                             for entries in refs.values()), 8)
 
     def test_fresh_ido_body_and_linked_constructor_wrappers(self):
         compiler = self.root / 'ido/ido5.3_recomp/cc'
@@ -608,7 +609,7 @@ class ChildMatchTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from('>I', elf, pos)[0], ENTRY)
         data, refs = payload(self.c/'build/src/game/generated_113D60.c.o', 'func_150E8D5C')
         self.assertEqual(len(refs), 32)
-        self.assertEqual(bound_blob(data, refs, syms), self.code)
+        self.assertEqual(bound_blob(data, refs, syms, elf_order=True), self.code)
         pos = elf_slot_offset(elf, ENTRY, 896)
         self.assertEqual(list(struct.unpack_from('>224I', elf, pos)), self.code)
 

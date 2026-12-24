@@ -234,6 +234,7 @@ if(error || !output_is(-100,200,-300) || traceLength) return 3;
 
     def test_actual_weighted_emitter_position_chain_all_modes_failure_and_culling(self):
         source = (self.root / 'conker/src/game/generated_113D60.c').read_text()
+        source += (self.root / 'conker/include/game/event_payload.h').read_text()
         weighted = re.search(r'void func_150E8B1C\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
         layouts = '\n'.join(re.search(r'typedef struct ' + name + r' \{.*?\} ' + name + ';',
             source, re.S).group(0) for name in ('EventPayload113D60', 'WorldPosition113D60',

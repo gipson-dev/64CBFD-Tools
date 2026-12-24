@@ -27,6 +27,7 @@ class GameExtendedChildEmissionTests(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
         source = (cls.root / 'conker/src/game/generated_113D60.c').read_text()
+        source += (cls.root / 'conker/include/game/event_payload.h').read_text()
         helper = (cls.root / 'conker/src/game_16EE20.c').read_text()
         wrapper = (cls.root / 'conker/src/game/generated_15F680.c').read_text()
         header = (cls.root / 'conker/include/structs.h').read_text()

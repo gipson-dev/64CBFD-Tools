@@ -402,6 +402,7 @@ if(func_151336A8(7,&nodes[0],NULL)!=1 || error || !trace_is("LST")
 
     def test_actual_child_wrapper_constructor_resource_helper_connection(self):
         source = (self.root / 'conker/src/game/generated_113D60.c').read_text()
+        source += (self.root / 'conker/include/game/event_payload.h').read_text()
         helpers = (self.root / 'conker/src/game_16EE20.c').read_text()
         child = re.search(r'void func_150E93DC\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
         spherical = re.search(r'void func_151436B4\([^;{}]+\) \{\n.*?\n\}', helpers, re.S).group(0)
@@ -452,7 +453,7 @@ for(phase=0;phase<4;phase++) {
         finally:
             self.fixture = original
 
-    def test_retail_ownership_interfaces_no_guards_and_remaining_loader_gates(self):
+    def test_retail_ownership_interfaces_guards_and_remaining_loader_gates(self):
         self.assertEqual(self.default, 0xC61C4000)
         self.assertEqual(self.table[-3:], (0, 0, 0))
         self.assertEqual(self.table[7], 0xC6)
@@ -462,7 +463,8 @@ for(phase=0;phase<4;phase++) {
             words = struct.unpack_from('>' + str(size) + 'I', self.rom, rom)
             self.assertEqual(words[0] & 0xFFFF, 0xFFB8 if size == 256 else 0xFFD0)
             with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source:
-                self.assertFalse(any(row['function'] == name for row in csv.DictReader(source)))
+                self.assertEqual(sum(row['function'] == name for row in csv.DictReader(source)),
+                                 54 if name == 'func_1513264C' else 0)
         self.assertIn('void *func_1502B6BC(s32 *size,',
                       (self.root / 'conker/src/game_57FA0.c').read_text())
         for path, name in (('game/generated_139FC0.c', 'func_1510CE60'),
@@ -487,7 +489,7 @@ for(phase=0;phase<4;phase++) {
         self.assertEqual(result.stdout + result.stderr, '')
         compact, _, _ = match_progress.load_elf_functions(str(obj), 'mips-linux-gnu-objdump')
         sizes = {'func_1513264C': 256, 'func_15132A4C': 15, 'func_151336A8': 46}
-        measured = {'func_1513264C': (255, 0x50, 184, '8b6d14c3eb1958344cb8b6b07419aa58f7f376269bb1717182d3f8f879ee046a'),
+        measured = {'func_1513264C': (256, 0x48, 54, '597ddb88e2fac4d626ec9ac5af9aa6f9d89cd6bbded0aee2435700a6c58e8c9a'),
                     'func_151336A8': (46, 0x30, 0, 'bcc5a75d799670a4fe870c852b34ab2a2162245941d52b98e5ba20e301106322'),
                     'func_15132A4C': (15, 0x28, 0, 'ffae9cfd67fff9633201e9af3484a65b32dbb9f1c3222dd9170fe0fc8d43ceeb')}
         for name, size in sizes.items():
@@ -515,6 +517,10 @@ for(phase=0;phase<4;phase++) {
         relocations = subprocess.run(['mips-linux-gnu-objdump', '-r', str(obj)],
                                     check=True, capture_output=True, text=True).stdout
         compact_addresses = match_progress.load_elf_functions(str(obj), 'mips-linux-gnu-objdump')[2]
+        # Note 3340 restored the full frame and all 256 constructor words.
+        # Only the constructor needs guards. Check the exact difference set.
+        with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as ledger:
+            guards = [r for r in csv.DictReader(ledger) if r['function'] in sizes]
         for name, size in sizes.items():
             body = list(linked[name][:measured[name][0]])
             start = compact_addresses[name]
@@ -525,11 +531,13 @@ for(phase=0;phase<4;phase++) {
                     body[index] = (body[index] & 0xFC000000) | ((int(target[5:], 16) >> 2) & 0x3FFFFFF)
             slot = body + [0] * (size-len(body))
             self.assertEqual(addresses[name], int(name[5:], 16))
-            self.assertEqual(production[name], slot)
             self.assertEqual(0x10000-(body[0]&0xFFFF), measured[name][1])
             first = 0x2D4B0 + addresses[name] - 0x15000000
             retail = struct.unpack_from('>' + str(size) + 'I', self.rom, first)
-            self.assertEqual(sum(a != b for a, b in zip(slot, retail)), measured[name][2])
+            self.assertEqual(production[name], list(retail))
+            differences = {4*i for i, (a, b) in enumerate(zip(slot, retail)) if a != b}
+            self.assertEqual(len(differences), measured[name][2])
+            self.assertSetEqual(differences, {int(r['offset'], 0) for r in guards if r['function'] == name})
             self.assertEqual(hashlib.sha256(struct.pack('>' + str(size) + 'I', *slot)).hexdigest(), measured[name][3])
         print('extended constructor:', {name: measured[name][:3] for name in measured})
 

@@ -18,6 +18,7 @@ class GameEventPayloadCreatorTests(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
         source = (cls.root / 'conker/src/game/generated_113D60.c').read_text()
+        source += (cls.root / 'conker/include/game/event_payload.h').read_text()
         cls.bodies = {name: re.search(r'void ' + name + r'\(void\) \{\n.*?\n\}',
                                      source, re.S).group(0)
                       for name in ('func_150E8A80', 'func_150E90DC', 'func_150E8930')}
