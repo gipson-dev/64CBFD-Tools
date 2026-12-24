@@ -2168,6 +2168,7 @@
   },
   "effect_payload": {
     "function": "func_1514B8E4",
+    "split_body_sha256": "22b7e2ac3563b47642696069dd1b5d27ef49949080d7018beaf8d8f77664ea0f",
     "body_words": 201,
     "frame": 248,
     "pool_offset": 64,
@@ -2176,6 +2177,7 @@
   },
   "radial_spray": {
     "function": "func_1514B034",
+    "split_body_sha256": "4922d154950801ca40e060d259922e52e38905440ff5368be44dcde047aa2ee9",
     "body_words": 204,
     "frame": 208,
     "pool_offset": 28,

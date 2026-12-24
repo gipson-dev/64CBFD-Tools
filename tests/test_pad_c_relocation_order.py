@@ -68,3 +68,46 @@ load:
                                                    '-j', '.text', linked, root / 'out.bin'], check=True)
                     raw = (root / 'out.bin').read_bytes()
                     self.assertEqual(struct.unpack('>4I', raw), tuple(expected))
+
+    def test_distinct_literal_sections(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def assemble(name, source):
+                path = root / (name + '.o')
+                subprocess.run(['mips-linux-gnu-as', '-EB', '-march=vr4300',
+                                '-o', path, '-'], input=source, check=True, text=True)
+                return path
+
+            def unit(name):
+                return assemble(name, f"""
+.text
+.globl {name}
+.type {name}, @function
+{name}:
+.reloc ., R_MIPS_HI16, .rodata
+.reloc .+4, R_MIPS_LO16, .rodata
+.word 0x3C020000, 0x24420004, 0x03E00008, 0
+.size {name}, .-{name}
+""")
+
+            primary, second = unit('first'), unit('second')
+            layout = root / 'slice.s'
+            layout.write_text(''.join(
+                f'glabel {name}\n' + ''.join(
+                    f'/* {i:06X} {0x15000000+i:08X} 00000000 */ nop\n'
+                    for i in range(start, start+16, 4))
+                for name, start in [('first', 0), ('second', 16)]))
+            with self.assertRaisesRegex(ValueError, 'duplicate function'):
+                emit_slice(primary, layout, literal_objects=[('pool', primary)])
+            with self.assertRaisesRegex(ValueError, 'function mismatch'):
+                emit_slice(primary, layout)
+            output = assemble('both', emit_slice(
+                primary, layout, rodata_symbol='first_pool',
+                literal_objects=[('second_pool', second)]))
+            text, _, refs = parse_object(output)
+            self.assertEqual(refs[4], [('R_MIPS_LO16', 'first_pool')])
+            self.assertEqual(refs[20], [('R_MIPS_LO16', 'second_pool')])
+            self.assertEqual(text[:16], text[16:])
+            with self.assertRaisesRegex(ValueError, 'expected one function'):
+                emit_slice(primary, layout, literal_objects=[('pool', output)])

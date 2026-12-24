@@ -330,6 +330,7 @@ def emit_padded_assembly(
     rodata_symbol=None,
     internal_labels=None,
     preserve_relocation_order=(),
+    literal_objects=(),
 ):
     text, compiled, relocations = parse_object(object_path)
     if internal_labels and set(compiled) & set(internal_labels):
@@ -358,14 +359,29 @@ def emit_padded_assembly(
             override_relocations,
         )
 
-    missing = sorted(set(retail) - set(compiled))
-    extra = sorted(set(compiled) - set(retail))
+    # Each extra translation unit has its own IDO literal pool at offset zero.
+    # Keep the original relocation records and all instruction addends intact.
+    literal_bases = {}
+    for base, path in literal_objects:
+        body, symbols, refs = parse_object(path)
+        if len(symbols) != 1:
+            raise ValueError(f"expected one function in {path}")
+        name, symbol = next(iter(symbols.items()))
+        if name in function_sources or (internal_labels and name in internal_labels):
+            raise ValueError(f"duplicate function {name} in {path}")
+        if not any(target == ".rodata" for rows in refs.values() for _, target in rows):
+            raise ValueError(f"missing literal references in {path}")
+        function_sources[name] = (body, symbol, refs)
+        literal_bases[name] = base
+
+    missing = sorted(set(retail) - set(function_sources))
+    extra = sorted(set(function_sources) - set(retail))
     if missing or extra:
         raise ValueError(
             f"function mismatch for {retail_path}: missing={missing}, extra={extra}"
         )
 
-    ordered = set(preserve_relocation_order)
+    ordered = set(preserve_relocation_order) | literal_bases.keys()
     missing = ordered - function_sources.keys()
     if missing:
         raise ValueError(f"unknown relocation-order functions: {sorted(missing)}")
@@ -451,8 +467,8 @@ def emit_padded_assembly(
             for offset, entries in source_relocations.items():
                 if start <= offset < start + emitted_size:
                     for kind, target_symbol in entries:
-                        if target_symbol == ".rodata" and rodata_symbol is not None:
-                            target_symbol = rodata_symbol
+                        if target_symbol == ".rodata":
+                            target_symbol = literal_bases.get(name, rodata_symbol) or target_symbol
                         output.append(
                             f".reloc .+0x{offset - start:X}, {kind}, {target_symbol}"
                         )
@@ -573,7 +589,17 @@ def main():
         metavar="NAME=OWNER+OFFSET",
         help="retain an original interior glabel without a separate C function",
     )
+    parser.add_argument(
+        "--literal-object", action="append", default=[], metavar="SYMBOL=OBJECT",
+        help="add a separately compiled function with its own read-only section base",
+    )
     args = parser.parse_args()
+    literal_objects = []
+    for value in args.literal_object:
+        base, _, path = value.partition("=")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", base) or not path:
+            parser.error("--literal-object must be SYMBOL=OBJECT")
+        literal_objects.append((base, path))
     try:
         internal_labels = parse_internal_label_specs(args.internal_label)
     except ValueError as error:
@@ -595,6 +621,7 @@ def main():
             filename=args.filename,
             rodata_symbol=args.rodata_symbol,
             preserve_relocation_order=args.preserve_relocation_order,
+            literal_objects=literal_objects,
             internal_labels=internal_labels,
         ),
         newline="\n",

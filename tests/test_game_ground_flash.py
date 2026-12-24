@@ -90,7 +90,7 @@ class GroundFlashTests(unittest.TestCase):
         import tempfile
         src = (C / 'src/game/generated_176A00.c').read_text()
         src = src[src.rindex('typedef struct {', 0, src.index('} CompositeBurst;')):src.index('s32 func_1514B844(')]
-        pre = '#include <ultra64.h>\n  #include "structs.h"\n  s32 func_150ADA20(void);\n  s32 func_1514B034(struct17 *,u8,s32);\n  '
+        pre = '#include <ultra64.h>\n  #include "structs.h"\n  s32 func_150ADA20(void);\n  void func_1514B034(struct17 *,u8,s32);\n  '
         pre += ''.join(('f32 D_800A%04X = %sf;\n' % (22580 + 4 * i, v.hex()) for i, v in enumerate(struct.unpack('>11f', pool))))
         checks = []
         for k, kind in enumerate(['CompositeBurst', 'GroundSpray', 'GroundFlash']):
@@ -136,16 +136,17 @@ class GroundFlashTests(unittest.TestCase):
    check(step++==2 && n==1 && c==255);
    CHECK1
   }
-  s32 func_1514B034(struct17 *p,u8 c,s32 g){
+  void func_1514B034(struct17 *p,u8 c,s32 g){
    check(step++==3 && c==channel && g==group);
    check(p->unk0==initial.unk0 && p->unk4==initial.unk4 && p->unk8==initial.unk8);
    p->unk0=initial.unk8;p->unk4=initial.unk0;p->unk8=initial.unk4;
-   return 0;
   }
-  void func_1513D668(GroundFlash *p,s32 a,u8 b,u8 c,u8 d,u8 e,s16 f,f32 h,f32 j,s32 k,u8 *s,u8 l,s32 m,u8 ch,s32 g){
+  u8 *func_1513D668(void *arg,s32 a,u8 b,u8 c,u8 d,u8 e,s16 f,f32 h,f32 j,s32 k,void *s,u8 l,s32 m,u8 ch,s32 g){
+   GroundFlash *p=arg;
    check(step++==4 && n==8 && !a && b==18 && c==29 && !d && e==((1-i%2)+((i+i/2)%2)) && f==(s16)((i*0x97852163u+7*0x36454895u)&255));
    check(h==100 && j==100 && !k && s==surface+4 && !l && !m && ch==channel && g==group);
    CHECK2
+   return 0;
   }
   static int run(void){
    static const u8 channels[]={0,255,37,128};

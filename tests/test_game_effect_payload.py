@@ -32,13 +32,15 @@ class EffectPayloadTests(unittest.TestCase):
     def test_literal_bindings_only(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.reader(ledger) if 'func_1514B8E4' in r]
-        self.assertEqual(len(rows), 20)
-        for i, row in enumerate(rows):
-            kind = ('R_MIPS_HI16', 'R_MIPS_LO16')[i % 2]
-            target = 'D_%08X' % (0x800A5860 + 4 * (i // 2))
-            self.assertEqual(row[5:7], [kind + ':.rodata', kind + ':' + target])
-            self.assertEqual(int(row[3], 16) & 0xFFFF0000, int(row[4], 16))
-            self.assertEqual(self.refs[int(row[2], 16)], [(kind, target)])
+        self.assertEqual(rows, [])
+        loads = [at for at, refs in self.refs.items()
+                 if refs == [('R_MIPS_LO16', 'D_800A5860')]]
+        self.assertEqual(sorted(struct.unpack_from('>H', self.raw, at+2)[0] for at in loads),
+                         list(range(0, 40, 4)))
+        self.assertEqual(sum(refs == [('R_MIPS_HI16', 'D_800A5860')]
+                             for refs in self.refs.values()), 10)
+        self.assertEqual(self.linked(0x800A5860, 40),
+                         (self.root / 'conker.us.bin').read_bytes()[0x24A320:0x24A348])
 
     def test_callers_and_payload_size(self):
         for site, delay in [(0x1518FACC, 0xAFAC0044), (0x151A9804, 0xAFB90044)]:

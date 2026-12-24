@@ -86,9 +86,10 @@ class SprayTests(unittest.TestCase):
         self.assertEqual(list(map(len, self.rows)), [0, 0, 16, 18, 21, 24, 26, 27]*4)
 
     def test_native(self):
-        src = (ROOT/'conker/src/game/generated_176A00.c').read_text()
+        src = (ROOT/'conker/include/game/radial_spray.h').read_text()
         end = src.index('} RandomEffectParams1514AD9C;') + len('} RandomEffectParams1514AD9C;')
         params = src[src.rindex('typedef struct {', 0, end):end]
+        src = (ROOT/'conker/src/game/radial_spray.c').read_text()
         pos = src.index('void func_1514B034(')
         body = src[pos:src.index('\n}', pos)+2]
         header = '#include <ultra64.h>\n#include "structs.h"\n' + params + '\n'
