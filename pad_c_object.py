@@ -133,6 +133,20 @@ def join_slot_tail(compiled, retail, owner, tail):
     del compiled[tail]
 
 
+def retain_final_alignment(row, text, symbol, relocations):
+    """Include only existing IDO section padding needed by the final retail slot."""
+    end = symbol["value"] + symbol["size"]
+    size = row["end"] - row["address"]
+    needed = size - symbol["size"]
+    if (symbol["size"] <= 0 or symbol["size"] % 4 or end % 4
+            or row["address"] % 4 or row["end"] % 16
+            or not 0 < needed <= len(text) - end
+            or len(text) != (end + 15) & ~15
+            or any(text[end:]) or any(offset >= end for offset in relocations)):
+        raise ValueError(f"invalid compiler alignment after {row['name']}")
+    return dict(symbol, size=size)
+
+
 def emit_padded_assembly(
     object_path,
     layout_path,
@@ -143,6 +157,7 @@ def emit_padded_assembly(
     preserve_relocation_order=(),
     literal_objects=(),
     slot_tails=(),
+    final_alignment=False,
 ):
     text, compiled, relocations = parse_object(object_path)
     retail = load_layout(layout_path, filename)
@@ -204,6 +219,18 @@ def emit_padded_assembly(
             f"missing={sorted(retail_names - compiled_names)}, "
             f"extra={sorted(compiled_names - retail_names)}"
         )
+
+    if final_alignment:
+        last = retail[-1]
+        name = last["name"]
+        if (name not in compiled or name in (function_objects or {})
+                or any(fn == name for fn, _ in word_patches)
+                or any(spec.startswith(name + "=") for spec in slot_tails)
+                or any(other["value"] + other["size"] > compiled[name]["value"]
+                       for key, other in compiled.items() if key != name)):
+            raise ValueError(f"alignment requires a final unpatched primary function: {name}")
+        symbol = retain_final_alignment(last, text, compiled[name], relocations)
+        function_sources[name] = (text, symbol, relocations)
 
     base = retail[0]["address"]
     retail_end = max(row["end"] for row in retail) - base
@@ -424,6 +451,10 @@ def main():
         "--slot-tail", action="append", default=[], metavar="OWNER=TAIL",
         help="preserve two contiguous compiler functions in one retail layout slot",
     )
+    parser.add_argument(
+        "--retain-final-alignment", action="store_true",
+        help="keep existing IDO text alignment inside the last retail symbol",
+    )
     args = parser.parse_args()
     function_objects = {}
     for value in args.function_object:
@@ -442,6 +473,7 @@ def main():
             word_patches_path=args.word_patches,
             function_objects=function_objects,
             slot_tails=args.slot_tail,
+            final_alignment=args.retain_final_alignment,
             literal_objects=parse_literal_objects(parser, args),
             preserve_relocation_order=args.preserve_relocation_order,
         ),

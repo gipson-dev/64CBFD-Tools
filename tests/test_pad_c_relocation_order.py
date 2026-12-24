@@ -9,11 +9,63 @@ import unittest
 from tools.experiments.game_path_heading_turn_roles import bound_blob
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pad_c_object import emit_padded_assembly, join_slot_tail
+from pad_c_object import emit_padded_assembly, join_slot_tail, retain_final_alignment
 from pad_generated_object import emit_padded_assembly as emit_slice, parse_object
 
 
 class RelocationOrderTests(unittest.TestCase):
+    def test_final_alignment_uses_compiler_bytes(self):
+        row = dict(name='last', address=0x15000004, end=0x15000010)
+        symbol = dict(value=12, size=8)
+        text = bytes(12) + bytes.fromhex('03e0000800000000') + bytes(12)
+        result = retain_final_alignment(row, text, symbol, {12: []})
+        self.assertEqual(result, dict(value=12, size=12))
+        self.assertEqual(symbol['size'], 8)
+        for layout, raw, refs in [
+            (row, text[:20], {}),
+            (row, text[:24], {}),
+            (row, text + bytes(16), {}),
+            (row, text[:20] + b'x' + text[21:], {}),
+            (row, text, {20: [('R_MIPS_32', 'other')]}),
+            (dict(row, end=0x15000014), text, {}),
+            (dict(row, end=0x15000020), text, {}),
+            (dict(row, address=0x15000008), text, {}),
+        ]:
+            with self.assertRaisesRegex(ValueError, 'invalid compiler alignment'):
+                retain_final_alignment(layout, raw, symbol, refs)
+
+    def test_final_alignment_is_opt_in_and_rejects_shifted_slots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root/'source.o'
+            layout = root/'layout.csv'
+            header = 'section,filename,function,address,end\n'
+            layout.write_text(header + 'game,example,last,0x15000004,0x15000010\n')
+            subprocess.run(['mips-linux-gnu-as', '-EB', '-march=vr4300', '-o', source, '-'],
+                           input="""
+.text
+.set noreorder
+.globl last
+.type last, @function
+last:
+    jr $ra
+     nop
+.size last, .-last
+.balign 16, 0
+""", check=True, text=True)
+            for opt, size in ((False, 8), (True, 12)):
+                asm = emit_padded_assembly(source, layout, 'example', final_alignment=opt)
+                result = root/'result.o'
+                subprocess.run(['mips-linux-gnu-as', '-EB', '-march=vr4300', '-o', result, '-'],
+                               input=asm, check=True, text=True)
+                text, symbols, refs = parse_object(result)
+                self.assertEqual(symbols['last']['size'], size)
+                self.assertEqual(text, parse_object(source)[0])
+                self.assertFalse(refs)
+            layout.write_text(header + 'game,example,last,0x15000004,0x15000020\n')
+            with self.assertRaisesRegex(ValueError, 'invalid compiler alignment'):
+                emit_padded_assembly(source, layout, 'example', final_alignment=True)
+
     def test_array_end_and_base(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
