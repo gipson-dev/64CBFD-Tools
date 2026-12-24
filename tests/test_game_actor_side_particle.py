@@ -28,11 +28,13 @@ class ActorSideParticleTests(unittest.TestCase):
             self.assertEqual(self.linked(0x8009FEE4, 20), rom.read(20))
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.reader(ledger) if len(r) > 1 and r[1] == 'func_150BCBBC']
-        self.assertEqual(len(rows), 10)
-        for row in rows:
-            self.assertTrue(row[5].endswith(':.rodata'))
-            self.assertEqual(row[5].split(':')[0], row[6].split(':')[0])
-            self.assertEqual(int(row[3], 16) & 0xFFFF0000, int(row[4], 16))
+        self.assertEqual(rows, [])
+        loads = [i for i, entries in self.refs.items()
+                 if entries == [('R_MIPS_LO16', 'D_8009FEE4')]]
+        self.assertEqual(sorted(struct.unpack_from('>H', self.raw, i+2)[0] for i in loads),
+                         list(range(0, 20, 4)))
+        self.assertEqual(sum(entries == [('R_MIPS_HI16', 'D_8009FEE4')]
+                             for entries in self.refs.values()), 5)
 
     def test_actor_wrapper(self):
         with (self.root / 'conker.us.bin').open('rb') as rom:

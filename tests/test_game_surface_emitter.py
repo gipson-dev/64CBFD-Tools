@@ -191,16 +191,16 @@ class SurfaceEmitterTests(unittest.TestCase):
         self.assertEqual(linked(0x15149264, 180), self.rom[0x176714:0x1767C8])
         data, refs = payload(C / 'build' / (SOURCE + '.o'), NAME)
         self.assertEqual(len(refs), 28)
-        self.assertEqual(bound_blob(data, refs, symbols), self.words)
+        self.assertEqual(bound_blob(data, refs, symbols, elf_order=True), self.words)
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
-        self.assertEqual(len(guards), 8)
-        for row in guards:
-            offset = int(row['offset'], 0)
-            kind, symbol = row['replacement_relocations'].split(':')
-            self.assertEqual(refs[offset], [(kind, symbol)])
-            self.assertIn(symbols[symbol], range(g.POOL+8, g.POOL+24, 4))
-            self.assertEqual(row['expected_relocations'], kind+':.rodata')
+        self.assertEqual(guards, [])
+        loads = [i for i, entries in refs.items()
+                 if entries == [('R_MIPS_LO16', 'D_800A0848')]]
+        self.assertEqual(sorted(struct.unpack_from('>H', data, i+2)[0] for i in loads),
+                         list(range(0, 16, 4)))
+        self.assertEqual(sum(entries == [('R_MIPS_HI16', 'D_800A0848')]
+                             for entries in refs.values()), 4)
         self.assertEqual(linked(0x800A0860, 24), self.rom[0x245320:0x245338])
 
     def test_paths(self):
@@ -215,4 +215,4 @@ class SurfaceEmitterTests(unittest.TestCase):
             path = Path(temp)
             self.assertEqual(vectors(path), 146)
             for opt in ('-O0', '-O2', '-O3'):
-                self.assertEqual(execute((C/SOURCE).read_text(), path, opt), 0, opt)
+                self.assertEqual(execute((C/'src/game/surface_emitter.c').read_text(), path, opt), 0, opt)
