@@ -36,11 +36,11 @@ class BurstTraceTests(unittest.TestCase):
         pairs = ((0x074, 0x078), (0x088, 0x08C), (0x0B4, 0x0B8),
                  (0x18C, 0x19C), (0x1A0, 0x1A4), (0x1A8, 0x1AC), (0x26C, 0x298))
         for index, (hi, lo) in enumerate(pairs):
-            symbol = f'D_{0x800A2170 + 4 * index:08X}' if index < 3 else 'D_800A2170'
+            symbol = f'D_{0x800A2170 + 4 * index:08X}' if index < 3 else 'D_800A217C'
             self.assertEqual(self.refs[hi], [('R_MIPS_HI16', symbol)])
             self.assertEqual(self.refs[lo], [('R_MIPS_LO16', symbol)])
             self.assertEqual(struct.unpack_from('>H', self.raw, lo + 2)[0],
-                             0 if index < 3 else 4 * index)
+                             0 if index < 3 else 4 * (index - 3))
 
     def test_six_point_constant_bindings(self):
         obj = self.root / 'build/src/game/generated_12C1E0.c.o'
@@ -54,18 +54,12 @@ class BurstTraceTests(unittest.TestCase):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_150FF474']
         pairs = ((0xE4, 0xE8), (0xEC, 0xF0), (0x104, 0x114))
-        self.assertCountEqual([int(r['offset'], 16) for r in rows],
-                              [offset for pair in pairs for offset in pair])
+        self.assertEqual(rows, [])
         for index, (hi, lo) in enumerate(pairs):
-            symbol = f'D_{0x800A2124 + index * 4:08X}'
-            self.assertEqual(refs[hi], [('R_MIPS_HI16', symbol)])
-            self.assertEqual(refs[lo], [('R_MIPS_LO16', symbol)])
-        for row in rows:
-            offset = int(row['offset'], 16)
-            kind, symbol = refs[offset][0]
-            self.assertEqual(row['expected_relocations'], kind + ':.rodata')
-            self.assertEqual(row['replacement_relocations'], kind + ':' + symbol)
-            self.assertEqual(int(row['expected'], 16) & 0xffff0000, int(row['replacement'], 16))
+            self.assertEqual(refs[hi], [('R_MIPS_HI16', 'D_800A2124')])
+            self.assertEqual(refs[lo], [('R_MIPS_LO16', 'D_800A2124')])
+            self.assertEqual(struct.unpack_from('>H', raw, hi + 2)[0], 0)
+            self.assertEqual(struct.unpack_from('>H', raw, lo + 2)[0], 4 * index)
 
     def test_callers_and_effect_order(self):
         for site in (0x15071458, 0x15071494, 0x150714D0):
