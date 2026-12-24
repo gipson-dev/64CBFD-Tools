@@ -117,6 +117,22 @@ def parse_relocation_spec(value):
     return relocations
 
 
+def join_slot_tail(compiled, retail, owner, tail):
+    """Keep adjacent C entries in one recorded slot without synthesizing code."""
+    rows = {row["name"]: row for row in retail}
+    if owner not in rows or tail in rows or owner not in compiled or tail not in compiled:
+        raise ValueError(f"unknown slot owner or invalid tail: {owner}={tail}")
+    row = rows[owner]
+    first, last = compiled[owner], compiled[tail]
+    split = row["address"] + first["size"]
+    if (tail != f"func_{split:08X}" or first["section"] != last["section"]
+            or first["value"] + first["size"] != last["value"]
+            or first["size"] <= 0 or last["size"] <= 0 or split + last["size"] != row["end"]):
+        raise ValueError(f"slot tail boundary changed: {owner}={tail}")
+    compiled[owner] = dict(first, size=first["size"] + last["size"])
+    del compiled[tail]
+
+
 def emit_padded_assembly(
     object_path,
     layout_path,
@@ -126,13 +142,19 @@ def emit_padded_assembly(
     function_objects=None,
     preserve_relocation_order=(),
     literal_objects=(),
+    slot_tails=(),
 ):
     text, compiled, relocations = parse_object(object_path)
+    retail = load_layout(layout_path, filename)
+    for spec in slot_tails:
+        owner, _, tail = spec.partition("=")
+        if owner in (function_objects or {}) or tail in (function_objects or {}):
+            raise ValueError(f"slot tail cannot use an override: {spec}")
+        join_slot_tail(compiled, retail, owner, tail)
     function_sources = {
         name: (text, symbol, relocations)
         for name, symbol in compiled.items()
     }
-    retail = load_layout(layout_path, filename)
     declared_names = {row["name"] for row in retail}
     for name, override_path in (function_objects or {}).items():
         override_text, override_functions, override_relocations = parse_object(
@@ -149,6 +171,10 @@ def emit_padded_assembly(
         )
     word_patches = load_word_patches(word_patches_path, filename)
     literal_bases = add_literal_objects(function_sources, literal_objects)
+    for spec in slot_tails:
+        owner, tail = spec.split("=")
+        if any(name in (owner, tail) for name, _ in word_patches):
+            raise ValueError(f"slot tail requires unpatched C: {spec}")
     ordered = set(preserve_relocation_order) | literal_bases.keys()
     missing = ordered - function_sources.keys()
     if missing:
@@ -394,6 +420,10 @@ def main():
         "--literal-object", action="append", default=[], metavar="SYMBOL=OBJECT",
         help="add a separately compiled function with its own read-only section base",
     )
+    parser.add_argument(
+        "--slot-tail", action="append", default=[], metavar="OWNER=TAIL",
+        help="preserve two contiguous compiler functions in one retail layout slot",
+    )
     args = parser.parse_args()
     function_objects = {}
     for value in args.function_object:
@@ -411,6 +441,7 @@ def main():
             rodata_symbol=args.rodata_symbol,
             word_patches_path=args.word_patches,
             function_objects=function_objects,
+            slot_tails=args.slot_tail,
             literal_objects=parse_literal_objects(parser, args),
             preserve_relocation_order=args.preserve_relocation_order,
         ),

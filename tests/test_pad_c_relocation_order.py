@@ -9,7 +9,7 @@ import unittest
 from tools.experiments.game_path_heading_turn_roles import bound_blob
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pad_c_object import emit_padded_assembly
+from pad_c_object import emit_padded_assembly, join_slot_tail
 from pad_generated_object import emit_padded_assembly as emit_slice, parse_object
 
 
@@ -121,3 +121,17 @@ load:
             self.assertEqual(parse_object(mixed), parse_object(output))
             with self.assertRaisesRegex(ValueError, 'duplicate function'):
                 emit_padded_assembly(primary, table, 'example', literal_objects=[('pool', primary)])
+
+    def test_contiguous_callback_slot(self):
+        owner, tail = 'func_1506D2E8', 'func_1506D4EC'
+        rows = [dict(name=owner, address=0x1506D2E8, end=0x1506D4F4)]
+        pair = {owner: dict(section=4, value=100, size=516),
+                tail: dict(section=4, value=616, size=8)}
+        for changes in (dict(section=3), dict(value=620), dict(size=4)):
+            invalid = {**pair, tail: dict(pair[tail], **changes)}
+            with self.assertRaisesRegex(ValueError, 'boundary changed'):
+                join_slot_tail(invalid, rows, owner, tail)
+        with self.assertRaisesRegex(ValueError, 'invalid tail'):
+            join_slot_tail(pair, rows + [dict(name=tail)], owner, tail)
+        join_slot_tail(pair, rows, owner, tail)
+        self.assertEqual(pair, {owner: dict(section=4, value=100, size=524)})
