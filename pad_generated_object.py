@@ -321,6 +321,32 @@ def load_word_patches(path, filename):
     return patches
 
 
+def add_literal_objects(function_sources, literal_objects, internal_labels=None):
+    literal_bases = {}
+    for base, path in literal_objects:
+        body, symbols, refs = parse_object(path)
+        if len(symbols) != 1:
+            raise ValueError(f"expected one function in {path}")
+        name, symbol = next(iter(symbols.items()))
+        if name in function_sources or (internal_labels and name in internal_labels):
+            raise ValueError(f"duplicate function {name} in {path}")
+        if not any(target == ".rodata" for rows in refs.values() for _, target in rows):
+            raise ValueError(f"missing literal references in {path}")
+        function_sources[name] = (body, symbol, refs)
+        literal_bases[name] = base
+    return literal_bases
+
+
+def parse_literal_objects(parser, args):
+    literal_objects = []
+    for value in args.literal_object:
+        base, _, path = value.partition("=")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", base) or not path:
+            parser.error("--literal-object must be SYMBOL=OBJECT")
+        literal_objects.append((base, path))
+    return literal_objects
+
+
 def emit_padded_assembly(
     object_path,
     retail_path,
@@ -361,18 +387,7 @@ def emit_padded_assembly(
 
     # Each extra translation unit has its own IDO literal pool at offset zero.
     # Keep the original relocation records and all instruction addends intact.
-    literal_bases = {}
-    for base, path in literal_objects:
-        body, symbols, refs = parse_object(path)
-        if len(symbols) != 1:
-            raise ValueError(f"expected one function in {path}")
-        name, symbol = next(iter(symbols.items()))
-        if name in function_sources or (internal_labels and name in internal_labels):
-            raise ValueError(f"duplicate function {name} in {path}")
-        if not any(target == ".rodata" for rows in refs.values() for _, target in rows):
-            raise ValueError(f"missing literal references in {path}")
-        function_sources[name] = (body, symbol, refs)
-        literal_bases[name] = base
+    literal_bases = add_literal_objects(function_sources, literal_objects, internal_labels)
 
     missing = sorted(set(retail) - set(function_sources))
     extra = sorted(set(function_sources) - set(retail))
@@ -594,12 +609,7 @@ def main():
         help="add a separately compiled function with its own read-only section base",
     )
     args = parser.parse_args()
-    literal_objects = []
-    for value in args.literal_object:
-        base, _, path = value.partition("=")
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", base) or not path:
-            parser.error("--literal-object must be SYMBOL=OBJECT")
-        literal_objects.append((base, path))
+    literal_objects = parse_literal_objects(parser, args)
     try:
         internal_labels = parse_internal_label_specs(args.internal_label)
     except ValueError as error:

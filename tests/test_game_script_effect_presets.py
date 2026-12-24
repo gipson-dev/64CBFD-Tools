@@ -1,11 +1,13 @@
 """Compare the three script effect presets with the original US callbacks."""
 import re
+import shlex
 import struct
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
+from tools.experiments.game_actor_classifier_candidates import sections
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
@@ -77,15 +79,38 @@ class ScriptPresetTests(unittest.TestCase):
         pos = elf_slot_offset(cls.elf, POOL, END-POOL)
         cls.pool = cls.elf[pos:pos+END-POOL]
         src = (C/'src/game_981E0.c').read_text()
-        parts = []
-        for i, (_, entry, _, _) in enumerate(PRESETS):
-            start = src.index('void func_%08X(s32 unusedOpcode) {' % entry)
-            begin = (src.index('/* The script presets use') if not i else
-                     src.rindex('\nextern f32 ', 0, start))
-            while i and src[:begin].splitlines()[-1].startswith('extern f32 '):
-                begin = src.rindex('\nextern f32 ', 0, begin)
-            parts.append(src[begin:src.index('\n}', start)+2])
+        start = src.index('extern f32 D_80099DAC')
+        end = src.index('\n}', src.index('void func_1506F1A8(s32 unusedOpcode)')) + 2
+        parts = [(C/'include/game/script_effect_preset.h').read_text(), src[start:end]]
+        for matrix in (13, 9):
+            unit = (C/f'src/game/script_effect_matrix{matrix}.c').read_text()
+            parts.append(unit[unit.index('extern f32 '):])
         cls.fragment = '\n'.join(parts)
+
+    def test_literal_bindings(self):
+        obj = Path('build/src/game_981E0.c.o')
+        dry = subprocess.check_output(['make', '-nB', obj], cwd=C, text=True)
+        with tempfile.TemporaryDirectory(dir=C/'build') as temp:
+            for matrix, name, base, size, count in (
+                    (13, 'func_1506F54C', 0x80099E24, 8, 61),
+                    (9, 'func_15070898', 0x80099EAC, 16, 67)):
+                unit = f'script_effect_matrix{matrix}.c'
+                cmd, = [shlex.split(part) for line in dry.splitlines() for part in line.split(' && ')
+                        if part.startswith('../ido/') and unit in part]
+                raw = Path(temp)/'preset.o'
+                cmd[cmd.index('-o')+1] = raw.relative_to(C).as_posix()
+                subprocess.run(cmd, cwd=C, check=True)
+                body, refs = payload(raw, name)
+                padded, bindings = payload(C/obj, name)
+                self.assertEqual(body, padded)
+                self.assertEqual(len(refs), count)
+                translated = {i: [(k, f'D_{base:08X}' if s == '.rodata' else s) for k, s in rows]
+                              for i, rows in refs.items()}
+                self.assertEqual(list(translated.items()), list(bindings.items()))
+                pool = sections(raw)['.rodata'][1][:size]
+                self.assertEqual(pool, self.pool[base-POOL:base-POOL+size])
+                off = base-0x7FE5B540
+                self.assertEqual(pool, self.rom[off:off+size])
 
     def test_linked(self):
         syms = {n: r[1] for _, n, r, _ in symbol_rows(self.elf) if n}
@@ -215,8 +240,9 @@ static int run(void) {
         with tempfile.TemporaryDirectory() as temp:
             src, exe = Path(temp)/'presets.c', Path(temp)/'presets'
             src.write_text(source+START)
-            proc = subprocess.run([*native_command('-O2'), '-mstackrealign', str(src), '-o', str(exe)],
-                                  cwd=ROOT, capture_output=True, text=True)
-            self.assertEqual(proc.returncode, 0, proc.stderr[:1400])
-            self.assertEqual(subprocess.run([str(exe)], timeout=5).returncode, 0,
-                             'native script preset fixture failed')
+            for opt in ('-O0', '-O2', '-O3'):
+                proc = subprocess.run([*native_command(opt), '-mstackrealign', str(src), '-o', str(exe)],
+                                      cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr[:1400])
+                self.assertEqual(subprocess.run([str(exe)], timeout=5).returncode, 0,
+                                 'native script preset fixture failed')

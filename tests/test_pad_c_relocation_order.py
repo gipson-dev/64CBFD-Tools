@@ -111,3 +111,13 @@ load:
             self.assertEqual(text[:16], text[16:])
             with self.assertRaisesRegex(ValueError, 'expected one function'):
                 emit_slice(primary, layout, literal_objects=[('pool', output)])
+            table = root / 'layout.csv'
+            table.write_text('section,filename,function,address,end\n'
+                             'game,example,first,0x15000000,0x15000010\n'
+                             'game,example,second,0x15000010,0x15000020\n')
+            mixed = assemble('mixed', emit_padded_assembly(
+                primary, table, 'example', rodata_symbol='first_pool',
+                literal_objects=[('second_pool', second)]))
+            self.assertEqual(parse_object(mixed), parse_object(output))
+            with self.assertRaisesRegex(ValueError, 'duplicate function'):
+                emit_padded_assembly(primary, table, 'example', literal_objects=[('pool', primary)])

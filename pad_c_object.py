@@ -20,7 +20,7 @@ import csv
 import re
 from pathlib import Path
 
-from pad_generated_object import parse_object
+from pad_generated_object import add_literal_objects, parse_literal_objects, parse_object
 
 
 def load_layout(path, filename):
@@ -125,6 +125,7 @@ def emit_padded_assembly(
     word_patches_path=None,
     function_objects=None,
     preserve_relocation_order=(),
+    literal_objects=(),
 ):
     text, compiled, relocations = parse_object(object_path)
     function_sources = {
@@ -147,7 +148,8 @@ def emit_padded_assembly(
             override_relocations,
         )
     word_patches = load_word_patches(word_patches_path, filename)
-    ordered = set(preserve_relocation_order)
+    literal_bases = add_literal_objects(function_sources, literal_objects)
+    ordered = set(preserve_relocation_order) | literal_bases.keys()
     missing = ordered - function_sources.keys()
     if missing:
         raise ValueError(f"unknown relocation-order functions: {sorted(missing)}")
@@ -222,8 +224,8 @@ def emit_padded_assembly(
             for offset, entries in source_relocations.items():
                 if start <= offset < start + emitted_size:
                     for kind, target_symbol in entries:
-                        if target_symbol == ".rodata" and rodata_symbol is not None:
-                            target_symbol = rodata_symbol
+                        if target_symbol == ".rodata":
+                            target_symbol = literal_bases.get(name, rodata_symbol) or target_symbol
                         output.append(
                             f".reloc .+0x{offset - start:X}, {kind}, {target_symbol}"
                         )
@@ -388,6 +390,10 @@ def main():
         metavar="NAME=OBJECT",
         help="take one function from an alternate compact object",
     )
+    parser.add_argument(
+        "--literal-object", action="append", default=[], metavar="SYMBOL=OBJECT",
+        help="add a separately compiled function with its own read-only section base",
+    )
     args = parser.parse_args()
     function_objects = {}
     for value in args.function_object:
@@ -405,6 +411,7 @@ def main():
             rodata_symbol=args.rodata_symbol,
             word_patches_path=args.word_patches,
             function_objects=function_objects,
+            literal_objects=parse_literal_objects(parser, args),
             preserve_relocation_order=args.preserve_relocation_order,
         ),
         newline="\n",
