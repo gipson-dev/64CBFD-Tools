@@ -18,7 +18,7 @@ def run(state):
  functions=[match.MANIFEST['bodies'][n] for n in env['NAMES']]
  controls=[]
  for kind,f in enumerate(functions):
-  options={'gate':('== 0) return','!= 0) return'),'selector':('&result, selected) != 0','&result, selected) == 0'),'scale':('(f32)amount * D_800A57','(f32)(amount + 1) * D_800A57'),'threshold':('amount >= 115','amount > 115'),'mode':('position, selected);','position, selected + 1);')}
+  options={'gate':('== 0) return','!= 0) return'),'selector':('&result, (s32)(u8)mode) != 0','&result, (s32)(u8)mode) == 0'),'scale':('(f32)amount * D_800A57','(f32)(amount + 1) * D_800A57'),'threshold':('amount >= 115','amount > 115'),'mode':('position, (s32)(u8)mode);','position, (s32)(u8)mode + 1);')}
   for label,(a,b) in options.items():assert f.count(a)==1,(kind,label);controls.append((kind,label,f.replace(a,b,1)))
  rows=[]
  for kind,mode,active,answer,amount,mut,ret in itertools.product(range(3),(0,1,2,3,7,255,0xabcd0001,0xabcd00ff),(0,1),(0,1),(114,115,130),(0,1,4,8,16),(0,255,0x12345678)):

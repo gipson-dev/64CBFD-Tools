@@ -1,5 +1,5 @@
 """Focused batch checks for the three alternate point-effect callbacks."""
-import csv,io,itertools,struct,subprocess,unittest
+import itertools,struct,subprocess,unittest
 from tools.experiments import game_alternate_point_effect_triple_match as match
 from tools.experiments.game_actor_state_tick_integration import same_functions
 from tools.experiments.game_path_heading_turn_roles import bound_blob
@@ -11,19 +11,23 @@ class AlternatePointEffectTripleTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):cls.state=match.prepare()
  def test_01_owner_and_padding(self):
-  self.assertEqual(len(match.MANIFEST['guard_rows']),57);one,two=match.pad_both(self.state);self.assertEqual(same_functions(one,two),13)
+  self.assertTrue(self.state['installed']);one,two=match.pad_both(self.state);self.assertEqual(same_functions(one,two),13)
   for n in match.NAMES:self.assertEqual(oracle.words(one,n),self.state['retail_words'][n])
  def test_02_guest_reference(self):
   r=oracle.run(self.state);self.assertEqual((r['cases_per_target'],r['bodies'],r['retail_words_visited']),([4608]*3,3,[87]*3))
  def test_03_native_and_negatives(self):
   for r in native.run(self.state).values():self.assertEqual((r['cases'],r['per_target'],r['negative_controls'],r['UBSan']),(4320,1440,15,True))
- def test_04_guard_corruptions(self):
-  with self.state['guards'].open(newline='') as f:r=csv.DictReader(f);fields=r.fieldnames;rows=list(r)
-  targets=[i for i,r in enumerate(rows) if r['function'] in match.NAMES];self.assertEqual(len(targets),57)
-  for index in targets:
-   bad=[dict(r) for r in rows];bad[index]['expected']='0x%08X'%(int(bad[index]['expected'],0)^1);out=io.StringIO(newline='');w=csv.DictWriter(out,fieldnames=fields);w.writeheader();w.writerows(bad);path=match.OUT/'invalid-guard.csv';path.write_text(out.getvalue())
-   for pad,layout in ((match.pad_generated_object,match.ROOT/match.MANIFEST['assembly']),(match.pad_c_object,match.ROOT/'conker/retail_layout.us.txt')):
-    with self.assertRaises(ValueError):pad.emit_padded_assembly(self.state['after'],layout,filename=match.OWNER,rodata_symbol=match.RODATA,word_patches_path=path)
+ def test_04_raw_corruptions(self):
+  for name in match.NAMES:
+   raw,refs=match.payload(self.state['after'],name)
+   truth,retail_refs=match.payload(self.state['retail'][name],name)
+   self.assertEqual(refs,retail_refs)
+   match.verify_direct(name,raw,truth)
+   for offset in range(0,len(raw),4):
+    bad=bytearray(raw)
+    bad[offset+3]^=1
+    with self.assertRaises(ValueError):
+     match.verify_direct(name,bad,truth)
  def test_05_relocations_and_rebases(self):
   one,_=match.pad_both(self.state)
   for target,entry in zip(match.NAMES,match.MANIFEST['addresses']):
@@ -51,7 +55,7 @@ class AlternatePointEffectTripleTests(unittest.TestCase):
     machine=Mutated(code,c)
     with self.assertRaises(Stop):machine.run()
     observed.append([a[5] for t,a in machine.calls if t==oracle.EMIT][0])
-   self.assertEqual(observed,[0x45,0x46,0x45])
+   self.assertEqual(observed,[0x45,0x45,0x45])
  def test_08_connected_retail_providers(self):
   result=caller.run_providers(self.state)
   self.assertEqual(result['cases_per_target'],[112]*3)

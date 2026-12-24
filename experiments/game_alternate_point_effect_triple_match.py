@@ -1,5 +1,5 @@
 """Prepare three sequenced alternate point callbacks without installing them."""
-import csv,io,json,os,struct,subprocess,sys
+import csv,json,os,struct,subprocess,sys
 from pathlib import Path
 from tools import pad_generated_object
 sys.modules.setdefault('pad_generated_object',pad_generated_object)
@@ -11,7 +11,7 @@ from tools.experiments.game_selector_table_payload_match import diagnostic_rows
 from tools.tests.game_owner_pool import normalized_pools
 from tools.pad_generated_object import parse_object
 ROOT=Path(os.environ.get('CBFD_CONSUMER_ROOT',Path(__file__).resolve().parents[2])).resolve()
-OUT=ROOT/'conker/build/game-alternate-point-effect-triple-tests'
+OUT=ROOT/'conker/build/game-alternate-point-effect-direct-tests'
 MANIFEST=json.loads(Path(__file__).with_name('game_alternate_point_effect_triple_manifest.json').read_text())
 NAMES=tuple(MANIFEST['functions']);OWNER=MANIFEST['owner'];RODATA=MANIFEST['rodata_symbol']
 COMMENTS=('/* Submit the optional point effect before choosing the main effect. */','/* Submit the optional slot-6 point effect after the main effect. */','/* Submit the optional slot-11 point effect after the main effect. */')
@@ -33,11 +33,16 @@ def assemble(text,tag):
  if z.returncode:raise ValueError(z.stderr)
  return out
 def guards():
- base=(ROOT/'conker/retail_word_patches.us.csv').read_bytes();reader=csv.DictReader(io.StringIO(base.decode()));fields=reader.fieldnames;existing=[r for r in reader if r['function'] in NAMES];rows=MANIFEST['guard_rows']
- if existing and existing!=rows:raise ValueError('Existing guard rows changed')
- if not existing:
-  output=io.StringIO(newline='');w=csv.DictWriter(output,fieldnames=fields,lineterminator='\r\n' if b'\r\n' in base else '\n');w.writerows(rows);base+=output.getvalue().encode()
- path=OUT/'proposed-guards.csv';path.write_bytes(base);return path
+ path=ROOT/'conker/retail_word_patches.us.csv'
+ with path.open(newline='') as stream:
+  if any(row['function'] in NAMES for row in csv.DictReader(stream)):
+   raise ValueError('Unexpected guard for a direct point effect')
+ return path
+
+def verify_direct(name,raw,truth):
+ if len(raw)!=352 or raw!=truth:
+  raise ValueError('Direct point effect mismatch: '+name)
+
 def prepare():
  OUT.mkdir(parents=True,exist_ok=True);original=(ROOT/MANIFEST['source']).read_text();source=proposal(original)
  before,bd=compile_owner(ROOT,OUT,original,'baseline');after,ad=compile_owner(ROOT,OUT,source,'candidate')
@@ -49,11 +54,7 @@ def prepare():
   target=assemble('.include "macro.inc"\n.set noat\n.set noreorder\n.set gp=64\n.text\n'+snippet+'\n.size '+name+',.-'+name+'\n','retail-'+name);retail[name]=target
   raw,refs=payload(after,name);truth,trefs=payload(target,name)
   if len(raw)!=352 or len(truth)!=352 or refs!=trefs:raise ValueError('Target span or relocations changed: '+name)
-  actual=struct.unpack('>88I',raw);expected=struct.unpack('>88I',truth);changes=[i for i,(a,b) in enumerate(zip(actual,expected)) if a!=b];rows=[r for r in MANIFEST['guard_rows'] if r['function']==name]
-  if len(rows)!=19 or changes!=[int(r['offset'],0)//4 for r in rows]:raise ValueError('Guard positions changed: '+name)
-  for row in rows:
-   i=int(row['offset'],0)//4
-   if refs.get(i*4) or actual[i]!=int(row['expected'],0) or expected[i]!=int(row['replacement'],0):raise ValueError('Guard inputs changed')
+  verify_direct(name,raw,truth)
   raw_words[name]=tuple(bound_blob(raw,refs,syms));retail_words[name]=tuple(bound_blob(truth,trefs,syms))
   if retail_words[name]!=struct.unpack_from('>88I',rom,offset):raise ValueError('Retail image mismatch')
  return dict(source=source,before=before,after=after,retail=retail,raw_words=raw_words,retail_words=retail_words,symbols=syms,rom=rom,guards=guards(),installed=all(body(original,n)==MANIFEST['bodies'][n] for n in NAMES))
