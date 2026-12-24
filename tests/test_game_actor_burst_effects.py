@@ -21,6 +21,11 @@ class ActorBurstEffects(unittest.TestCase):
             self.skipTest("requires local retail image for effect tables")
         rom = rom_path.read_bytes()
         body = text[text.index("extern s32 *D_80089A20"):text.index("#undef BURST_DESCRIPTOR")]
+        # The ground record and query prototype are shared with earlier callbacks.
+        end = text.index("} Ground161520;") + len("} Ground161520;")
+        ground = text[text.rindex("typedef struct {", 0, end):end]
+        query = next(line for line in text.splitlines() if line.startswith("void func_1504715C("))
+        body = ground + "\n" + query + "\n" + body
         # Keep descriptor flags in guest byte order. Model the three interior
         # symbols as aliases in one array so pointer comparisons work on x86.
         def vals(a,n):
