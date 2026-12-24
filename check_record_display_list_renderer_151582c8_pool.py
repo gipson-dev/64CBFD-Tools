@@ -15,6 +15,10 @@ DIRECT_MATRIX_BODY_SHA256='b3065f98921687f79865363fd2853b554a15de9167664ad04f436
 # spill and reload in func_15158224 at +0x64 and +0x74.
 DIRECT_TIMER_TEXT_SHA256='b29c8bdd081276d301cf356ac31b39ee8bfb94b899d2c51526e7f7cc2569162b'
 DIRECT_TIMER_BODY_SHA256='27ae01e176a58ab1f63f11a87173c0fb09371ab552607758b29033c22a7e7dd6'
+# The direct selection callback fills one extra word before the remaining
+# compact functions. The padded addresses and literal pool stay fixed.
+DIRECT_SELECTION_TEXT_SHA256='32f76fb4d6b249098624b7cd573542f3091faf23cb279681cce4785773ac514e'
+DIRECT_SELECTION_BODY_SHA256='f6f19275e72e485804598ba595d662c7522ed0f876312a865749ff013dad34e5'
 NAME='func_151582C8'
 MANIFEST='game_record_display_list_renderer_151582c8_manifest.json'
 LITERALS=bytes.fromhex('40C90FDB3A83126F3C23D70A45CE2000451620003DCCCCCD3E19999A3E19999A3DA3D70A3DCCCCCD3E19999A00000000')
@@ -30,9 +34,17 @@ def verify(path,manifest=None):
  text,functions,refs=parse_object(path)
  if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
  digest=hashlib.sha256(text).hexdigest()
- if manifest is None and digest in (DIRECT_MATRIX_TEXT_SHA256,DIRECT_TIMER_TEXT_SHA256):
+ if manifest is None and digest in (DIRECT_MATRIX_TEXT_SHA256,DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256):
   m['raw_text_sha256']=digest
-  if digest==DIRECT_TIMER_TEXT_SHA256:
+  if digest==DIRECT_SELECTION_TEXT_SHA256:
+   selection=m['raw_owner_functions']['func_15158B3C']
+   boundary=selection['value']+selection['size']
+   selection.update(size=148,sha256=DIRECT_SELECTION_BODY_SHA256)
+   for f in m['raw_owner_functions'].values():
+    if f['value']>=boundary:f['value']+=4
+   for table in ('raw_text_relocations','raw_literal_relocations'):
+    m[table]={str(int(k)+4 if int(k)>=boundary else int(k)):v for k,v in m[table].items()}
+  if digest in (DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256):
    m['raw_owner_functions']['func_15158224']['sha256']=DIRECT_TIMER_BODY_SHA256
   m['raw_owner_functions']['func_15158920']['sha256']=DIRECT_MATRIX_BODY_SHA256
  if digest!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
