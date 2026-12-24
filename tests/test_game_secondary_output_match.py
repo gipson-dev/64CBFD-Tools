@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tools.tests.game_owner_pool import combined_texture_owner
 from pathlib import Path
 
 from tools.experiments import game_secondary_output_candidates as screen
@@ -254,7 +255,7 @@ for(x=0;x<256;x++)for(y=0;y<256;y++)for(m=0;m<4;m++)for(a=0;a<2;a++) {
 
     def copied_owner(self):
         if hasattr(self.__class__,'copied'):return self.__class__.copied
-        source=(self.root/'conker/src/game_16EE20.c').read_text()
+        source=combined_texture_owner(self.root)
         baseline=source.replace(screen.SELECTED,STUB).replace(screen.PROTOTYPE,'s32 func_151442FC();')
         self.assertIn(STUB,baseline)
         selected=baseline.replace('s32 func_151442FC();',screen.PROTOTYPE).replace(STUB,screen.SELECTED)
@@ -353,18 +354,16 @@ for(x=0;x<256;x++)for(y=0;y<256;y++)for(m=0;m<4;m++)for(a=0;a<2;a++) {
         self.receipt('controls',dict(profiles=controls,profile_cases=2048,negative_detections=negatives,
             zero_elision_detected_by_reads=True,alternative_stack_schedules_unqualified=True))
 
-    def test_production_complete_slot_original_table_and_guard_history(self):
-        self.assertIn(screen.SELECTED,(self.root/'conker/src/game_16EE20.c').read_text())
+    def test_production_complete_slot_original_table_without_guards(self):
+        self.assertIn(screen.SELECTED,(self.root/'conker/src/game/translation_units/secondary_output.c').read_text())
         functions,_,addresses=load_elf_functions(str(self.root/'conker/build/conker.us.elf'),'mips-linux-gnu-objdump')
         self.assertEqual(addresses[screen.FUNCTION],screen.ENTRY);self.assertEqual(functions[screen.FUNCTION],self.retail)
         address,data=screen.sections(self.root/'conker/build/conker.us.elf')['.game_data']
         self.assertEqual(data[screen.TABLE-address:screen.TABLE-address+56],self.original)
         with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as stream:guards=list(csv.DictReader(stream))
-        self.assertEqual(guards[10914:10916],screen.owner_guards())
-        digest=hashlib.sha256(json.dumps(guards[:10914],sort_keys=True,separators=(',',':')).encode()).hexdigest()
-        self.assertEqual(digest,'f2d0df124fdbc693c980d574463aca4b495160acfc37374fea3d4ae3a2482446')
-        self.assertEqual(len(guards),10953)
-        self.receipt('production',dict(words=120,direct=True,guards=10953,new_guards=2,prior_guards_sha256=digest))
+        self.assertFalse(any(row['function'] == screen.FUNCTION for row in guards))
+        self.receipt('production', dict(words=120, table_guards=0, guards=len(guards),
+                                        original_table_unchanged=True))
 
 
 if __name__=='__main__':unittest.main()

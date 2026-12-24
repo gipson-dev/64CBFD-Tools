@@ -17,7 +17,7 @@ from tools.experiments.game_context_classifier_candidates import compile_owner
 from tools.match_progress import load_elf_functions
 from tools.patch_generated_slice_ld import load_game_data_layout
 from tools.pad_generated_object import parse_object
-from tools.tests.game_owner_pool import assert_guard_history, normalized_pools
+from tools.tests.game_owner_pool import combined_texture_owner, normalized_pools
 from tools.tests.test_game_actor_triangle_transform_match import TriangleOracle
 from tools.tests.test_game_point_transform_match import put, read
 from tools.tests.test_game_queued_segment_writer import STACK
@@ -259,7 +259,7 @@ for(x=0;x<256;x++)for(s=0;s<256;s++)for(m=0;m<4;m++)for(a=0;a<2;a++) {
 
     def copied_owner(self):
         if hasattr(self.__class__,'copied'):return self.__class__.copied
-        source=(self.root/'conker/src/game_16EE20.c').read_text()
+        source=combined_texture_owner(self.root)
         baseline=source.replace(screen.SELECTED,STUB).replace(screen.PROTOTYPE,'s32 func_151441A4();')
         self.assertIn(STUB,baseline)
         selected=baseline.replace('s32 func_151441A4();',screen.PROTOTYPE).replace(STUB,screen.SELECTED)
@@ -373,16 +373,16 @@ for(x=0;x<256;x++)for(s=0;s<256;s++)for(m=0;m<4;m++)for(a=0;a<2;a++) {
         self.receipt('controls',dict(profiles=controls,profile_mode_alias_cases=2048,
             negative_detections=negatives,zero_load_elision_detected_by_reads=True,alternative_stack_read_schedules_unqualified=True))
 
-    def test_production_complete_source_slot_original_table_and_guard_history(self):
-        self.assertIn(screen.SELECTED,(self.root/'conker/src/game_16EE20.c').read_text())
+    def test_production_complete_source_slot_original_table_without_guards(self):
+        self.assertIn(screen.SELECTED,(self.root/'conker/src/game/translation_units/output_mode.c').read_text())
         functions,_,addresses=load_elf_functions(str(self.root/'conker/build/conker.us.elf'),'mips-linux-gnu-objdump')
         self.assertEqual(addresses[screen.FUNCTION],screen.ENTRY);self.assertEqual(functions[screen.FUNCTION],self.retail)
         address,data=screen.sections(self.root/'conker/build/conker.us.elf')['.game_data']
         self.assertEqual(data[screen.TABLE-address:screen.TABLE-address+20],self.original)
         with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as stream:guards=list(csv.DictReader(stream))
-        digest=assert_guard_history(self,guards);self.assertEqual(guards[10912:10914],screen.owner_guards())
-        self.receipt('production',dict(words=86,direct_words=True,guards=len(guards),new_table_guards=2,
-            guard_sha256=digest,original_table_unchanged=True))
+        self.assertFalse(any(row['function'] == screen.FUNCTION for row in guards))
+        self.receipt('production', dict(words=86, table_guards=0, guards=len(guards),
+                                        original_table_unchanged=True))
 
 
 if __name__=='__main__': unittest.main()

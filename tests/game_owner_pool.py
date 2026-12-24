@@ -138,3 +138,19 @@ def assert_guard_history(test, guards):
     if len(guards) == 11275:
         test.assertEqual(guards[11205:], ring_shaping.owner_guards())
     return hashlib.sha256(json.dumps(guards, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def combined_texture_owner(root):
+    """Reconstruct the former single-file layout for compact pool experiments."""
+    folder = root / 'conker/src/game/translation_units'
+    source = (root / 'conker/src/game_16EE20.c').read_text()
+    for unit, anchor in (
+        ('texture_resolver', 'void func_15143134(f32 *point, f32 *output, u8 *matrix) {'),
+        ('output_mode', 'u32 func_151444DC(s32 arg0, s32 arg1, s32 arg2) {'),
+        ('secondary_output', 'u32 func_151444DC(s32 arg0, s32 arg1, s32 arg2) {'),
+    ):
+        body = (folder / (unit + '.c')).read_text().split('\n', 1)[1]
+        if source.count(anchor) != 1:
+            raise ValueError('Missing unique switch insertion point for ' + unit)
+        source = source.replace(anchor, body + anchor)
+    return source

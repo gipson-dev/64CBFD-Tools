@@ -16,7 +16,7 @@ from tools.experiments.game_context_classifier_candidates import compile_owner
 from tools.match_progress import load_elf_functions
 from tools.patch_generated_slice_ld import load_game_data_layout
 from tools.pad_generated_object import parse_object
-from tools.tests.game_owner_pool import assert_guard_history, normalized_pools
+from tools.tests.game_owner_pool import combined_texture_owner, normalized_pools
 from tools.experiments import game_output_mode_candidates as output_mode
 from tools.experiments import game_secondary_output_candidates as secondary_output
 from tools.tests import test_game_texture_cache_match as cache
@@ -309,7 +309,7 @@ if(count!=19200 || sizeof(void *)!=4 || sizeof(GameTextureSource)!=12 || (u32)&s
             self.assertEqual(words, expected_words)
 
     def copied_owner(self):
-        source = (self.root / 'conker/src/game_16EE20.c').read_text()
+        source = combined_texture_owner(self.root)
         stub = 's32 func_1514306C() {\n    return 0;\n}'
         baseline = source.replace(screen.SELECTED, stub).replace(screen.PROTOTYPE, 's32 func_1514306C();')
         baseline = baseline.replace(screen.DECLARATIONS + '\n', '')
@@ -410,10 +410,10 @@ if(count!=19200 || sizeof(void *)!=4 || sizeof(GameTextureSource)!=12 || (u32)&s
         self.receipt('owner-padding', dict(bytes=200, guards=2, instruction_changes='only compact table addend',
             retail_table_binding=True, stale_word=True, stale_relocation=True, alternate_carries=True))
 
-    def test_production_source_target_neighbors_original_table_owner_and_guard_history(self):
-        source = (self.root / 'conker/src/game_16EE20.c').read_text()
+    def test_production_source_target_neighbors_original_table_owner_without_guards(self):
+        source = (self.root/'conker/src/game/translation_units/texture_resolver.c').read_text()
         self.assertIn(screen.SELECTED, source)
-        self.assertEqual(source.count(screen.PROTOTYPE), 1)
+        self.assertEqual((self.root/'conker/src/game_16EE20.c').read_text().count(screen.PROTOTYPE), 1)
         functions, _, addresses = load_elf_functions(str(self.root / 'conker/build/conker.us.elf'), 'mips-linux-gnu-objdump')
         self.assertEqual(addresses[screen.FUNCTION], screen.ENTRY)
         self.assertEqual(functions[screen.FUNCTION], self.retail)
@@ -423,9 +423,9 @@ if(count!=19200 || sizeof(void *)!=4 || sizeof(GameTextureSource)!=12 || (u32)&s
         self.assertEqual(len(self.owners), 1)
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as stream:
             guards = list(csv.DictReader(stream))
-        digest = assert_guard_history(self, guards)
-        self.receipt('production', dict(words=50, table_guards=2, guards=len(guards), guard_sha256=digest,
-            caller_words=102, table_owner=self.owners))
+        self.assertFalse(any(row['function'] == screen.FUNCTION for row in guards))
+        self.receipt('production', dict(words=50, table_guards=0, guards=len(guards),
+                                        original_table_unchanged=True))
 
 
 if __name__ == '__main__':
