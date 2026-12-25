@@ -23,6 +23,9 @@ DIRECT_SELECTION_BODY_SHA256='f6f19275e72e485804598ba595d662c7522ed0f876312a8657
 # directly. All other compact bodies, relocations and literals stay fixed.
 DIRECT_FORWARD_TEXT_SHA256='7dc83dc106b91bfb81d00b1f1ff3a0a04fe1cf40d25494e18f01f26045f6b5fe'
 DIRECT_FORWARD_BODY_SHA256='302eb6d26c384f249d44770a5f2e618683339f85de1df60e4824874caf4cc3fc'
+# Direct class-mask dispatch preserves all compact offsets and bindings.
+DIRECT_CLASSES_TEXT_SHA256='2d8e852feb7b057ef8b0904840c4ed8e07dffca9979c563cfe3b9c4bfc49d34d'
+DIRECT_CLASSES_BODY_SHA256='c99bc7ded1c5eb558f73c16d11527fb735725c0e82a76555e99f7c15706ba83f'
 NAME='func_151582C8'
 MANIFEST='game_record_display_list_renderer_151582c8_manifest.json'
 LITERALS=bytes.fromhex('40C90FDB3A83126F3C23D70A45CE2000451620003DCCCCCD3E19999A3E19999A3DA3D70A3DCCCCCD3E19999A00000000')
@@ -38,11 +41,13 @@ def verify(path,manifest=None):
  text,functions,refs=parse_object(path)
  if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
  digest=hashlib.sha256(text).hexdigest()
- if manifest is None and digest in (DIRECT_MATRIX_TEXT_SHA256,DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256):
+ if manifest is None and digest in (DIRECT_MATRIX_TEXT_SHA256,DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256):
   m['raw_text_sha256']=digest
-  if digest==DIRECT_FORWARD_TEXT_SHA256:
+  if digest==DIRECT_CLASSES_TEXT_SHA256:
+   m['raw_owner_functions']['func_15158D2C']['sha256']=DIRECT_CLASSES_BODY_SHA256
+  if digest in (DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256):
    m['raw_owner_functions']['func_151581D8']['sha256']=DIRECT_FORWARD_BODY_SHA256
-  if digest in (DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256):
+  if digest in (DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256):
    selection=m['raw_owner_functions']['func_15158B3C']
    boundary=selection['value']+selection['size']
    selection.update(size=148,sha256=DIRECT_SELECTION_BODY_SHA256)
@@ -50,7 +55,7 @@ def verify(path,manifest=None):
     if f['value']>=boundary:f['value']+=4
    for table in ('raw_text_relocations','raw_literal_relocations'):
     m[table]={str(int(k)+4 if int(k)>=boundary else int(k)):v for k,v in m[table].items()}
-  if digest in (DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256):
+  if digest in (DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256):
    m['raw_owner_functions']['func_15158224']['sha256']=DIRECT_TIMER_BODY_SHA256
   m['raw_owner_functions']['func_15158920']['sha256']=DIRECT_MATRIX_BODY_SHA256
  if digest!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
