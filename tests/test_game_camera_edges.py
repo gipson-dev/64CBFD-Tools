@@ -39,31 +39,7 @@ class CameraEdgeTests(unittest.TestCase):
     def test_camera_edge_schedule(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1512B730']
-        self.assertEqual(len(rows), 41)
-        patches = {int(r['offset'], 0) // 4: r for r in rows}
-        self.assertEqual(len(patches), 41)
-        for i, row in patches.items():
-            old = int(row['expected'], 0)
-            new = int(row['replacement'], 0)
-            self.assertEqual(self.words[i + (i >= 185)], new)
-            self.assertEqual(row['expected_relocations'], '-')
-            self.assertEqual(row['replacement_relocations'], '-')
-            self.assertEqual(row['omit'], 'false')
-            if i != 184:
-                self.assertFalse(row['insert_after'])
-            if i == 65:
-                self.assertEqual((old, new), (0x15410077, 0x15410078))
-            elif i == 183:
-                self.assertEqual((old, new), (0x10000013, 0xE486026C))
-            elif i == 184:
-                self.assertEqual((old, new), (0xE486026C, 0x10000014))
-                self.assertEqual(int(row['insert_after'], 0), self.words[204])
-            else:
-                fields = [k for k in (11, 16, 21) if old >> k & 31 != new >> k & 31]
-                self.assertEqual(len(fields), 1)
-                shift = fields[0]
-                self.assertEqual((old ^ new) & ~(31 << shift), 0)
-                self.assertIn((old >> shift & 31, new >> shift & 31), ((7, 8), (8, 7), (8, 9)))
+        self.assertEqual(rows, [])
         # The active path reads the timer in the branch delay slot and
         # skips the inactive path's load. Both paths resume at word 205.
         self.assertEqual(self.words[185], 0x848203F0)
