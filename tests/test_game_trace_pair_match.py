@@ -1,10 +1,14 @@
 """Verify the bidirectional trace callback and its outgoing o32 argument slots."""
 import csv
+import shlex
+import subprocess
+import tempfile
 from pathlib import Path
 import struct
 import unittest
 
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.tests.test_game_actor_triangle_transform_match import TriangleOracle
 
 ENTRY = 0x151C71A0
@@ -44,21 +48,23 @@ class TraceOracle(TriangleOracle):
 
 
 class TracePairTests(unittest.TestCase):
-    def test_scheduling_pairs(self):
+    def test_compiler_match(self):
         path = ROOT / 'retail_word_patches.us.csv'
         if not path.exists():
             self.skipTest('Requires the decomp checkout')
         with path.open(newline='') as stream:
             rows = [r for r in csv.DictReader(stream) if r['function'] == 'func_151C71A0']
-        self.assertEqual([int(r['offset'], 0) for r in rows], [600, 604, 612, 616])
-        for a, b in (rows[:2], rows[2:]):
-            self.assertEqual(a['expected'], b['replacement'])
-            self.assertEqual(b['expected'], a['replacement'])
-            for row in (a, b):
-                self.assertEqual(row['expected_relocations'], '-')
-                self.assertEqual(row['replacement_relocations'], '-')
-                self.assertEqual(row['omit'], 'false')
-                self.assertFalse(row['insert_after'])
+        self.assertEqual(rows, [])
+        obj = 'build/src/game/generated_1F4650.c.o'
+        plan = subprocess.check_output(['make', '-Bn', obj], cwd=ROOT, text=True)
+        command, = [shlex.split(line) for line in plan.splitlines()
+                    if '/cc -c ' in line and ' -o ' + obj + '.compact ' in line]
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp) / 'trace.o'
+            subprocess.run([*command[:-2], raw, command[-1]], cwd=ROOT, check=True)
+            code, refs = payload(raw, 'func_151C71A0')
+        self.assertEqual((len(code), len(refs)), (972, 9))
+        self.assertEqual((code, refs), payload(ROOT / obj, 'func_151C71A0'))
 
     def test_trace_and_dispatch(self):
         image = ROOT / 'build/conker.us.elf'
