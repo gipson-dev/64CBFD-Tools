@@ -14,7 +14,7 @@ MASKS=(0,1,1<<25,(1<<26)-1,0x2aaaaaa,0x1555555)
 VALUES=(0,0x80000000,1,0x80000001,0x3e5b6db7,0xbf000000,0x7f800000,0x7fc12345)
 @dataclass(frozen=True)
 class Case(old.Case):active:int=0;mode:int=0;preserve_v1:bool=False;distance_override:int=-1
-def prepare():
+def prepare(*, installed=False):
     source=p.TOOLROOT/'tests/fixtures/game_actor_corner_quad_1506e2cc_f32_sse.c';assert p.sha(source)==json.loads((p.TOOLROOT/'experiments/game_actor_resource_hit_scan_151becb8_manifest.json').read_bytes())['fixture_files'][source.relative_to(p.TOOLROOT).as_posix()]
     if fp32._library is None:
         fp32.O=p.O/'fp-backend';fp32.O.mkdir(exist_ok=True);dst=fp32.O/'f32_sse.c'
@@ -24,7 +24,15 @@ def prepare():
         if receipt.exists():
             record=json.loads(receipt.read_bytes());assert record['source_sha256']==p.sha(dst)and record['library_sha256']==p.sha(library);fp32._library=fp32.ctypes.CDLL(str(library));fp32._library.f32_operation.argtypes=[fp32.ctypes.c_uint32]*4;fp32._library.f32_operation.restype=fp32.ctypes.c_uint64
         else:fp32.prepare()
-    rom=p.R/'conker/conker.us.bin';assert p.sha(rom)==json.loads((p.B/'fingerprints.json').read_bytes())['inputs']['conker/conker.us.bin'];blob=rom.read_bytes()
+    rom = p.R / 'conker/conker.us.bin'
+    if installed:
+        # The installed-source replay has no private baseline directory.
+        manifest = p.TOOLROOT / 'experiments/game_actor_resource_hit_scan_151becb8_manifest.json'
+        expected, = json.loads(manifest.read_bytes())['live_inputs']['conker/conker.us.bin']
+    else:
+        expected = json.loads((p.B/'fingerprints.json').read_bytes())['inputs']['conker/conker.us.bin']
+    assert p.sha(rom) == expected
+    blob = rom.read_bytes()
     for name,entry,count in(('caller',0x151572d0,84),('predicate',PRED,19),('bounds',BOUNDS,41),('distance',DISTANCE,12)):
         at=entry-0x15000000+0x2d4b0;data=blob[at:at+count*4];dst=p.O/('original-'+name+'.bin')
         if dst.exists():assert dst.read_bytes()==data

@@ -77,7 +77,10 @@ int run(void){
 '''.replace('ROWS',',\n'.join(rows)).replace('DATA',data)
 def main():
     target_packet.prepare()
-    selected=body();header=fixture();results=[];variants=[('selected-O0',selected,'-O0',True),('selected-O2',selected,'-O2',True),('selected-O3',selected,'-O3',True)]
+    return exercise(body(), target_packet.installed())
+
+def exercise(selected, installed):
+    header=fixture();results=[];variants=[('selected-O0',selected,'-O0',True),('selected-O2',selected,'-O2',True),('selected-O3',selected,'-O3',True)]
     for name,old,new in[('wrong-random-bound','% 121U','% 120U'),('wrong-tag','payload.tag = *(s32 *)(source + 0x1C);','payload.tag = *(s32 *)(source + 0x1C) >> 8;'),('wrong-stride','index * 8 + payload.tag','index * 4 + payload.tag'),('wrong-factory-size','(struct37 *)sizeof(payload)','(struct37 *)72'),('wrong-query-mask','0x11A0','0x01A0')]:
         assert selected.count(old)==1;variants.append((name,selected.replace(old,new),'-O2',False))
     for name,text,opt,valid in variants:
@@ -86,6 +89,6 @@ def main():
         p=subprocess.run(command,cwd=r.R,capture_output=True,text=True);(r.O/('replay-native-'+name+'.compile.log')).write_text(p.stdout+p.stderr);assert p.returncode==0 and not(p.stdout or p.stderr),(name,p.stderr)
         q=subprocess.run([str(exe)],cwd=r.R,capture_output=True);assert(q.returncode==0)==valid,(name,q.returncode,q.stderr)
         results.append(dict(name=name,optimization=opt,exit=q.returncode,valid=valid))
-    count=sum(c.tag<8 for c in g.cases());q=dict(cases_per_profile=count,profiles=3,executions=count*3,SDK32_declared_objects=True,strict_aliasing_no_inline_and_UBSan_traps=True,tag_domain='0..7; wider mapped guest cases are not native-array-domain proof',legacy_pointer_byte_count_ABI_explicit=True,factory_query_RNG_and_lookup_are_providers=True,effective_source_controls=5,actual_body_SHA256=hashlib.sha256(selected.encode()).hexdigest(),results=results,source_installed=target_packet.installed(),matching_credit=0)
+    count=sum(c.tag<8 for c in g.cases());q=dict(cases_per_profile=count,profiles=3,executions=count*3,SDK32_declared_objects=True,strict_aliasing_no_inline_and_UBSan_traps=True,tag_domain='0..7; wider mapped guest cases are not native-array-domain proof',legacy_pointer_byte_count_ABI_explicit=True,factory_query_RNG_and_lookup_are_providers=True,effective_source_controls=5,actual_body_SHA256=hashlib.sha256(selected.encode()).hexdigest(),results=results,source_installed=installed,matching_credit=0)
     (r.O/'replay-native-screen.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True)
     return q

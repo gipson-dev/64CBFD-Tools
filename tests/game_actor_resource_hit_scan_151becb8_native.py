@@ -107,8 +107,8 @@ __attribute__((used,externally_visible)) int main(int argc,char**argv){FILE*f;u3
 }
 '''
 
-def main():
-    e.prepare();native=p.O/'native-v2';assert not native.exists();native.mkdir()
+def main(*, installed=False):
+    e.prepare(installed=installed);native=p.O/'native-v2';assert not native.exists();native.mkdir()
     for suffix in ('runtime.c','runtime.h'):(native/('native_'+suffix)).write_bytes((p.TOOLROOT/'tests/fixtures'/('game_actor_corner_quad_1506e2cc_'+suffix)).read_bytes())
     (native/'harness.c').write_bytes(harness().encode())
     corpus=[c for c in e.cases() if not c.connected];vectors=native/'vectors.bin';rm=lambda n:(0,3,2,1)[n&3]
@@ -140,7 +140,7 @@ def main():
         if label=='live-selector':content=content.replace('s32 noHit = 1;','s32 noHit = 1;\n    s32 initialSelector = owner->field01;')
         negatives.append(run(label,content,expected=42))
     bad=native/'bad-result.c';bad.write_bytes((PREFIX+'void func_151BECB8(u8*object){}\n').encode());q=subprocess.run(flags+['-fsyntax-only',str(bad)],cwd=p.R,capture_output=True,text=True);(native/'bad-result.log').write_bytes((q.stdout+q.stderr).encode());assert q.returncode and 'conflicting types' in q.stderr
-    report=dict(cases_per_profile=2*len(corpus),executions=8*len(corpus),profiles=rows,public_bytes_compared=sum(n for a,n in REGIONS),typed_26_record_812_byte_actor_array_and_308_byte_owner=True,all9_factory_lanes_and_all8_live_escaped_float_outputs=True,direct_and_volatile_s32_u8_pointer_callback_separate_TU=True,strict_aliasing_trapping_UBSan=True,LTO_profile=True,rounding_modes=4,effective_semantic_controls=len(negatives),wrong_result_type_rejected=True,owner_field_and_actor_table_callback_mutations=True,near_threshold_and_quiet_NaN_infinity_subnormal_signed_zero=True,native_FP_status_flags_signaling_NaN_and_hardware_traps_not_claimed=True,providers_are_typed_contract_stubs_not_reconstructed_implementations=True,vectors_sha256=p.sha(vectors),owned_temp_root=str(runroot),source_installed=False,matching_credit=0)
+    report=dict(cases_per_profile=2*len(corpus),executions=8*len(corpus),profiles=rows,public_bytes_compared=sum(n for a,n in REGIONS),typed_26_record_812_byte_actor_array_and_308_byte_owner=True,all9_factory_lanes_and_all8_live_escaped_float_outputs=True,direct_and_volatile_s32_u8_pointer_callback_separate_TU=True,strict_aliasing_trapping_UBSan=True,LTO_profile=True,rounding_modes=4,effective_semantic_controls=len(negatives),wrong_result_type_rejected=True,owner_field_and_actor_table_callback_mutations=True,near_threshold_and_quiet_NaN_infinity_subnormal_signed_zero=True,native_FP_status_flags_signaling_NaN_and_hardware_traps_not_claimed=True,providers_are_typed_contract_stubs_not_reconstructed_implementations=True,vectors_sha256=p.sha(vectors),owned_temp_root=str(runroot),source_installed=installed,matching_credit=0)
     (p.O/'native-qualification.json').write_bytes((json.dumps(report,indent=2)+'\n').encode());print(json.dumps({k:v for k,v in report.items() if k!='profiles'}),flush=True)
 
 if __name__=='__main__':main()
