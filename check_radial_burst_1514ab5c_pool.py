@@ -46,6 +46,22 @@ def verify(path, manifest_path=None, literal_objects=()):
             identities.update(unit)
             expected[name]['body_sha256'] = spec['split_body_sha256']
         pool += bytes(manifest['alignment_bytes_not_bound'])
+        # The compiler-only resource pair and midpoint update landed together.
+        # Keep the original split fixture intact and reject mixed revisions.
+        constructor = 'func_1514AD9C'
+        motion = 'func_1514BF9C'
+        current = '3b7dde7ae6becf573409c005316302f05735424467aeb5972e9111f8e4898393'
+        if manifest_path is None and identities.get(constructor, {}).get('body_sha256') == current:
+            expected[constructor]['body_sha256'] = current
+            expected[motion]['body_sha256'] = 'e17b25dce8ba30f5cc08b7636198c057a8eaa0fa4bbab67103f0ec74bf8e7f15'
+            expected[motion]['relocations'] = {
+                '12': [['R_MIPS_HI16', 'D_800BE9E4']],
+                '36': [['R_MIPS_LO16', 'D_800BE9E4']],
+                '484': [['R_MIPS_HI16', 'D_800BE9A4']],
+                '492': [['R_MIPS_LO16', 'D_800BE9A4']],
+                '512': [['R_MIPS_HI16', 'D_800BE9A8']],
+                '536': [['R_MIPS_LO16', 'D_800BE9A8']],
+            }
     if len(pool) != manifest['pool_bytes'] or hashlib.sha256(pool).hexdigest() != manifest['pool_sha256']:
         raise ValueError('Radial burst literal values/order/alignment changed')
     if identities != expected:

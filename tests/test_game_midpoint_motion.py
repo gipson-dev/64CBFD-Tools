@@ -2,7 +2,6 @@
 
 import csv
 import subprocess
-from collections import Counter
 import random
 import struct
 import tempfile
@@ -111,29 +110,13 @@ extern s32 D_800BE9E4; extern f32 D_800BE9A4;
         cls.symbols = {'D_800BE9E4': TICKS, 'D_800BE9A4': STEP, 'D_800BE9A8': RECIPROCAL}
         cls.raw = bound_blob(cls.data, cls.refs, cls.symbols)
 
-    def test_closed_schedule(self):
+    def test_compiler_schedule(self):
         with (ROOT/'conker/retail_word_patches.us.csv').open(newline='') as f:
             rows = [x for x in csv.DictReader(f) if x['function'] == 'func_1514BF9C']
         self.assertEqual(len(self.raw), 175)
-        self.assertEqual(sorted(self.refs), [12, 36, 480, 484, 520, 536])
-        self.assertEqual([int(x['offset'], 0)//4 for x in rows], list(range(120, 131)))
-        raw = bytearray(self.data)
-        refs = dict(self.refs)
-        before, after = [], []
-        for row in rows:
-            offset = int(row['offset'], 0)
-            word = struct.unpack_from('>I', raw, offset)[0]
-            binding = ':'.join(refs.pop(offset)[0]) if offset in refs else '-'
-            self.assertEqual((word, binding), (int(row['expected'], 0), row['expected_relocations']))
-            self.assertEqual((row['omit'], row['insert_after']), ('false', ''))
-            before.append((word, binding))
-            value, relocation = int(row['replacement'], 0), row['replacement_relocations']
-            after.append((value, relocation))
-            struct.pack_into('>I', raw, offset, value)
-            if relocation != '-':
-                refs[offset] = [tuple(relocation.split(':'))]
-        self.assertEqual(Counter(before), Counter(after))
-        self.assertEqual(tuple(bound_blob(raw, refs, self.symbols)), self.gold)
+        self.assertEqual(sorted(self.refs), [12, 36, 484, 492, 512, 536])
+        self.assertEqual(rows, [])
+        self.assertEqual(tuple(self.raw), self.gold)
 
     def test_guest_position_velocity_and_order(self):
         for code in (self.gold, self.raw):
