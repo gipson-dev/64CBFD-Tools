@@ -11,16 +11,20 @@ def host_record(m,p):
     b=bytearray(m[p+i]for i in range(64))
     for off,n in [(i,2)for i in range(0,10,2)]+[(0x18,4)]:b[off:off+n]=b[off:off+n][::-1]
     return list(b)
-def main():
-    target_packet.prepare()
+def exercise(source_path, declarations, installed, output, native_name=None):
+    O=output
+    N=O/'replay-native'
     N.mkdir(exist_ok=True);prior=target_packet.TOOLROOT/'tests/fixtures'
     for n in('native_runtime.h','native_runtime.c'):shutil.copyfile(prior/('game_record_radial_effect_15013de8_'+n),N/n)
-    source_path=(R/target_packet.MANIFEST['source'])if target_packet.installed()else O/'qualified-source.c';s=source_path.read_text();lo,hi=function_span(s,'func_15013DE8');body=s[lo:hi]
-    declarations=(O/'declarations.c').read_text().replace('u8, u8, s32, u8, s32','u8, u8, u8, u8, s32')
+    s=source_path.read_text();lo,hi=function_span(s,'func_15013DE8');body=s[lo:hi]
     assert declarations.strip()in s
     header='#ifndef N114_TYPES\n#define N114_TYPES\n#include <ultra64.h>\n#include "structs.h"\n'+declarations+'\ns32 func_150ADA20(void);\ns32 func_15013DE8(struct16 *);\n#endif\n'
+    if native_name:
+        assert native_name.isidentifier()
+        header = '#include "cbfd_function_names.h"\n' + header
+    callee = native_name or 'func_15013DE8'
     (N/'types.h').write_text(header);(N/'target.c').write_text('#include "types.h"\n'+body+'\n')
-    (N/'caller.c').write_text('#include "types.h"\ns32 call_target(struct16 *p){return func_15013DE8(p);}\n')
+    (N/'caller.c').write_text('#include "types.h"\ns32 call_target(struct16 *p){return '+callee+'(p);}\n')
     # Each expected row comes from independent byte semantics; packet padding
     # has no C initialization contract and is not read by the original provider.
     rows=[]
@@ -60,7 +64,7 @@ ret
 .section .note.GNU-stack,"",@progbits
 ''')
     flags=['gcc','-m32','-msse2','-mfpmath=sse','-fexcess-precision=standard','-ffp-contract=off','-std=gnu11','-ffreestanding','-nostdlib','-static','-fno-pie','-no-pie','-fno-stack-protector','-D_LANGUAGE_C','-D_FINALROM','-DF3DEX_GBI_2','-D_MIPS_SZLONG=32','-I','conker/include','-I','conker/include/2.0L','-I',str(N),'-fstrict-aliasing','-fno-builtin','-flto','-Werror=lto-type-mismatch','-fsanitize=undefined','-fsanitize-undefined-trap-on-error']
-    runroot=Path(tempfile.mkdtemp(prefix='cbfd-n114-native-'));results=[]
+    runroot_context=tempfile.TemporaryDirectory(prefix='cbfd-n114-native-');runroot=Path(runroot_context.name);results=[]
     def run(label,source,opt='-O2',expected=0):
         exe=N/(label+'.exe');args=flags+[opt,str(source),str(N/'caller.c'),str(target_packet.TOOLROOT/'tests/fixtures'/('game_record_radial_effect_15013de8_native_harness.c')),str(N/'native_runtime.c'),str(N/'map.s'),'-o',str(exe)]
         q=subprocess.run(args,cwd=R,capture_output=True,text=True);(N/(label+'-build.txt')).write_text(q.stdout+q.stderr);assert q.returncode==0,q.stderr
@@ -74,6 +78,16 @@ ret
         assert body.count(old)==1;p=N/(label+'.c');p.write_text('#include "types.h"\n'+body.replace(old,new)+'\n');controls.append(run(label,p,expected=42))
     old='    source[0x16] |= 4;';changed=body.replace(old,'    s32 cachedMode = *(s32 *)(source + 0x18);\n'+old).replace('*(s32 *)(source + 0x18) != 0','cachedMode != 0')
     p=N/'stale-mode.c';p.write_text('#include "types.h"\n'+changed+'\n');controls.append(run('stale-mode',p,expected=42))
-    q=dict(cases_per_profile=len(rows),executions=3*len(rows),profiles=results,controls=controls,SDK32=True,separate_caller_and_provider_TUs=True,strict_aliasing_LTO_trapping_UBSan=True,binary32_SSE_rounding=True,all69_initialized_packet_bytes_compared_directly=True,all64_record_bytes_and_all10_globals_compared_directly=True,helper_order_and_all_arguments_checked=True,guest_only_literal_address_aliases=True,native_NaN_payload_matching_claimed=False,source_SHA256=hashlib.sha256(source_path.read_bytes()).hexdigest(),source_installed=target_packet.installed(),matching_credit=0)
+    q=dict(cases_per_profile=len(rows),executions=3*len(rows),profiles=results,controls=controls,SDK32=True,separate_caller_and_provider_TUs=True,strict_aliasing_LTO_trapping_UBSan=True,binary32_SSE_rounding=True,all69_initialized_packet_bytes_compared_directly=True,all64_record_bytes_and_all10_globals_compared_directly=True,helper_order_and_all_arguments_checked=True,guest_only_literal_address_aliases=True,native_NaN_payload_matching_claimed=False,source_SHA256=hashlib.sha256(source_path.read_bytes()).hexdigest(),source_installed=installed,matching_credit=0)
     (O/'replay-native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k not in('profiles','controls')}),flush=True)
+    runroot_context.cleanup()
+    return q
+
+def main():
+    target_packet.prepare()
+    installed=target_packet.installed()
+    source_path=R/target_packet.MANIFEST['source'] if installed else O/'qualified-source.c'
+    declarations=(O/'declarations.c').read_text().replace('u8, u8, s32, u8, s32','u8, u8, u8, u8, s32')
+    exercise(source_path, declarations, installed, O)
+
 if __name__=='__main__':main()
