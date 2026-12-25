@@ -151,17 +151,16 @@ CHECK(D_800DBE68 == -123 && D_800DBE6C == -123 && D_800DBE70 == -123 && D_800DBE
 CHECK(metadata[3] == 0x12340003 && D_800D3300[3].padC == 0x654321);
 ''')
 
-    def test_guards_equal_the_proven_context3_normalization(self):
-        path = Path(__file__).resolve().parents[2] / "conker/retail_word_patches.us.csv"
-        with path.open(newline="") as stream:
-            rows = list(csv.DictReader(stream))
-        old = [row for row in rows if row["function"] == "func_15045384"]
-        new = [row for row in rows if row["function"] == "func_1504554C"]
-        self.assertEqual(len(new), 15)
-        fields = ("filename", "offset", "expected", "replacement",
-                  "expected_relocations", "replacement_relocations",
-                  "insert_after", "insert_after_relocations", "omit")
-        self.assertEqual([tuple(row[field] for field in fields) for row in new],
-                         [tuple(row[field] for field in fields) for row in old])
-        for row in new:
-            self.assertNotEqual(row.get("allow_mismatch"), "true")
+    def test_unguarded_retail_slot(self):
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+
+        root = Path(__file__).resolve().parents[2] / "conker"
+        with (root / "retail_word_patches.us.csv").open(newline="") as stream:
+            self.assertFalse(any(row["function"] == "func_1504554C" for row in csv.DictReader(stream)))
+        if not (root / "build/conker.us.elf").exists() or not (root / "conker.us.bin").exists():
+            self.skipTest("Retail comparison requires private inputs and a production build")
+        elf = (root / "build/conker.us.elf").read_bytes()
+        start = elf_slot_offset(elf, 0x1504554C, 456)
+        offset = 0x1504554C - 0x15000000 + 0x2D4B0
+        retail = (root / "conker.us.bin").read_bytes()
+        self.assertEqual(elf[start:start+456], retail[offset:offset+456])

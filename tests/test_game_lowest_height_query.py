@@ -160,43 +160,19 @@ CHECK(D_800DBE68 == -123 && D_800DBE6C == -123 && D_800DBE70 == -123 && D_800DBE
 CHECK(D_800D3300[0].padC == 0x654321 && metadata[0] == 0x12340000);
 ''')
 
-    def test_guard_sets_are_closed_and_strict(self):
-        path = Path(__file__).resolve().parents[2] / "conker/retail_word_patches.us.csv"
-        with path.open(newline="") as stream:
-            rows = [row for row in csv.DictReader(stream)
-                    if row["function"] == "func_15045384"]
-        guards = {int(row["offset"], 0): (int(row["expected"], 0),
-                                         int(row["replacement"], 0)) for row in rows}
-        self.assertEqual(len(rows), 15)
-        self.assertEqual(set(guards), {0x60, 0x84, 0x8C, 0x94, 0xCC, 0xE0,
-                                      0xE4, 0xEC, 0xF0, 0x13C, 0x140, 0x144,
-                                      0x148, 0x14C, 0x154})
-        for row in rows:
-            self.assertEqual(row["filename"], "generated_71820")
-            self.assertEqual(row["expected_relocations"], "-")
-            self.assertEqual(row["replacement_relocations"], "-")
-            self.assertEqual(row["insert_after"], "")
-            self.assertEqual(row["omit"], "false")
-            self.assertNotEqual(row.get("allow_mismatch"), "true")
-        self.assertEqual(guards[0x60], (0xAFA60024, 0xAFA60020))
-        self.assertEqual(guards[0x84], (0x8FA60024, 0x8FA60020))
-        for offset in (0x8C, 0x94, 0xCC, 0xE0, 0xE4, 0xEC, 0xF0):
-            original, replacement = guards[offset]
-            # Simultaneously rename count/index a0 <-> v1 in all operands.
-            shifts = (21, 16, 11) if original >> 26 == 0 else (21, 16)
-            renamed = original
-            for shift in shifts:
-                register = (original >> shift) & 31
-                if register in (3, 4):
-                    renamed = (renamed & ~(31 << shift)) | ((7 - register) << shift)
-            self.assertEqual(renamed, replacement)
-        expected_copy = {0x13C: (0x24630006, 0xA46E0004),
-                         0x140: (0xA46EFFFE, 0x844F0002),
-                         0x144: (0x844F0002, 0xA46F0006),
-                         0x148: (0xA46F0000, 0x84580004),
-                         0x14C: (0x84580004, 0xA4780008),
-                         0x154: (0xA4780002, 0x24630006)}
-        self.assertEqual({offset: guards[offset] for offset in expected_copy}, expected_copy)
+    def test_unguarded_retail_slot(self):
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+
+        root = Path(__file__).resolve().parents[2] / "conker"
+        with (root / "retail_word_patches.us.csv").open(newline="") as stream:
+            self.assertFalse(any(row["function"] == "func_15045384" for row in csv.DictReader(stream)))
+        if not (root / "build/conker.us.elf").exists() or not (root / "conker.us.bin").exists():
+            self.skipTest("Retail comparison requires private inputs and a production build")
+        elf = (root / "build/conker.us.elf").read_bytes()
+        start = elf_slot_offset(elf, 0x15045384, 456)
+        offset = 0x15045384 - 0x15000000 + 0x2D4B0
+        retail = (root / "conker.us.bin").read_bytes()
+        self.assertEqual(elf[start:start+456], retail[offset:offset+456])
 
     def test_copy_schedule_equivalence_with_overlapping_vertex_storage(self):
         raw = [0x844E0000, 0x24630006, 0xA46EFFFE, 0x844F0002,
