@@ -9,9 +9,12 @@ from tools.tests.game_animation_timeline_oracle import bits,floating
 from tools.tests.test_game_point_transform_match import read
 
 def run(state):
-    root=packet.ROOT;p=packet.OUT;decl=packet.MANIFEST['declarations'];fn=packet.MANIFEST['body']
+    return check_source(packet.MANIFEST['body'],g.words(state['retail']),packet.OUT)
+
+def check_source(fn,retail,p):
+    root=packet.ROOT;decl=packet.MANIFEST['declarations']
     controls={'identity':('target[0x3B]','target[0x3A]'),'gravity':('owner + 0x64','owner + 0x68'),'factor':('link->factor','1.0f'),'acceleration':('D_800BE9A8','D_800BE9A4'),'copy':('func_150D6C98((f32 *)target, (f32 *)(owner + 0x40));',';'),'scale':('func_15131958((f32 *)(owner + 0x58), link->factor);',';'),'half':('0.5f','1.0f'),'dest':('owner + 0x4C','owner + 0x70')}
-    retail=g.words(state['retail']);rows=[]
+    rows=[]
     for word,identity,factor,count,dt,mutation,vector in itertools.product((0,1),(0,1),(0x3f000000,0x3fa00000),(0,1,2),(0x3e800000,0xbe800000),(0,1,2,3),(0,1)):
      case=g.Case(0,word,identity,factor,count,dt,mutation,vector);initial=g.fixture(case);g.put(initial,g.OWNER+0x68,0x3f800000);m=g.Machine(retail,case,initial).run();active=bool(word and identity);outs=[read(m.memory,g.OWNER+i)for i in (0x40,0x44,0x48,0x4c,0x50,0x54,0x58,0x5c,0x60)];outdt=read(m.memory,g.DT);outacc=read(m.memory,g.ACCEL)
      if active:

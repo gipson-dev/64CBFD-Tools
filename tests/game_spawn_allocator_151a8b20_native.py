@@ -4,8 +4,15 @@ from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
 r=Path.cwd();o=r/'conker/build/game-spawn-allocator-151a8b20-screen'
 from tools.tests import game_spawn_allocator_151a8b20_behavior as b
-s=(o/'selected.c').read_text();a=s.index('typedef struct {\n    ParitySpawnRequest request;');z=s.index('\ns32 func_151A8CEC',a);piece=s[a:z];head,body=piece.split('/* Allocate an actor',1);body='/* Allocate an actor'+body
-start=s.index('typedef struct {\n    u8 kind;');end=s.index('} ParitySpawnRequest;',start)+len('} ParitySpawnRequest;');request=s[start:end]
+if __name__ == '__main__' and sys.argv[1:] == ['--current']:
+    import tempfile
+    workspace=tempfile.TemporaryDirectory()
+    o=Path(workspace.name)
+    s=(r/'conker/src/game/generated_1D4E00.c').read_text()
+else:
+    s=(o/'selected.c').read_text()
+a=s.index('typedef struct {\n    ParitySpawnRequest request;');z=s.index('\n}',s.index('u8 *func_151A8B20(',a))+2;piece=s[a:z];head,body=piece.split('/* Allocate an actor',1);body='/* Allocate an actor'+body
+end=s.index('} ParitySpawnRequest;')+len('} ParitySpawnRequest;');start=s.rindex('typedef struct {',0,end);request=s[start:end]
 bad={
  'wrong_snapshot_size':body.replace('request, 0x28','request, 0x24'),
  'wrong_default_lifetime':body.replace('? 300 : lifetime','? 301 : lifetime'),
