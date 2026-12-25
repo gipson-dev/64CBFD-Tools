@@ -3,7 +3,9 @@ from tools.tests.game_crossing_effect_150e5fd0_match_guest import *
 from tools.tests.test_game_character_effect_pair import WindowCode,WindowBoundary
 WINDOW=0x150e6ccc;END=0x150e6d74;CALLER=0x150e6b84
 def pin():
-    rom=(R/'conker/conker.us.bin').read_bytes();assert hashlib.sha256(rom).hexdigest()==json.loads((B/'fingerprints.json').read_bytes())['inputs']['conker/conker.us.bin']
+    rom=(R/'conker/conker.us.bin').read_bytes()
+    if INSTALLED:assert hashlib.sha256(rom).hexdigest() == 'f2ce85ad021adccf773bc62f847b4818bca5227bfdd5d14433231f8c663fd382'
+    else:assert hashlib.sha256(rom).hexdigest()==json.loads((B/'fingerprints.json').read_bytes())['inputs']['conker/conker.us.bin']
     whole=rom[0x114034:0x1142e4];assert len(whole)==688
     dst=O/'original-caller-v15.bin'
     if dst.exists():assert dst.read_bytes()==whole
@@ -40,6 +42,6 @@ def main():
         assert ms[0].memory==ms[1].memory and ms[0].trace==ms[1].trace and observation(ms[0])==observation(ms[1]);assert state(ms[0])==state(ms[2])
     unreachable={WINDOW+4*i for i,w in enumerate(body)if w>>26==0 and w&63==13};assert len(unreachable)==2
     assert set(range(WINDOW,END,4))-seen==unreachable,(set(range(WINDOW,END,4))-seen)
-    row=dict(passed=True,actual_caller='func_150E6B84',complete_original_caller_words=172,connected_argument_window_words=42,caller_window_words_visited=40,unreachable_divisor_traps_static_only=2,cases=len(rows),executions=len(rows)*3,all11_arguments_and_delay_slot_checked=True,root_pointer_return_ignored_at_continuation=True,full_caller_outside_window_not_claimed=True,current_caller_is_unconverted_stub=True,no_caller_source_change=True,source_installed=False,new_matching_credit=0)
+    row=dict(passed=True,actual_caller='func_150E6B84',complete_original_caller_words=172,connected_argument_window_words=42,caller_window_words_visited=40,unreachable_divisor_traps_static_only=2,cases=len(rows),executions=len(rows)*3,all11_arguments_and_delay_slot_checked=True,root_pointer_return_ignored_at_continuation=True,full_caller_outside_window_not_claimed=True,current_caller_is_unconverted_stub=not INSTALLED,no_caller_source_change=True,source_installed=INSTALLED,new_matching_credit=0)
     dest.write_text(json.dumps(row,indent=2)+'\n');print(json.dumps(row),flush=True)
 if __name__=='__main__':main()

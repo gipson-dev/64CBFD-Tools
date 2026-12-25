@@ -15,7 +15,9 @@ from tools.tests.game_owner_pool import normalized_pools
 from tools.pad_generated_object import parse_object
 FN='func_150E5FD0';SOURCE='src/game/generated_113480.c';OWNER='generated_113480';WORDS=152
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-SYMBOLS={n:r[1]for _,n,r,_ in symbol_rows((B/'conker/build/conker.us.elf').read_bytes())if n}
+INSTALLED = os.environ.get('CBFD_CROSSING_EFFECT_INSTALLED') == '1'
+IMAGE_ROOT = R if INSTALLED else B
+SYMBOLS={n:r[1]for _,n,r,_ in symbol_rows((IMAGE_ROOT/'conker/build/conker.us.elf').read_bytes())if n}
 
 def commands(label):
     folder=O/(label+'-make');target=folder/(SOURCE+'.o');target.parent.mkdir(parents=True,exist_ok=True)

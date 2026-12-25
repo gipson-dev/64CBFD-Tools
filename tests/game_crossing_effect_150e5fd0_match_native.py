@@ -15,7 +15,7 @@ def banks(m,created=False,copied=False):
     if created:out[24:112]=request(out[24:112])
     if copied:out[272:320]=state_bytes(out[272:320])
     return flip(data(m,OWNER,512),(0,4,8))+flip(data(m,OTHER,512),(0,4,8))+bytes(out)
-H=header()+r'''
+H=('#include "cbfd_function_names.h"\n' if INSTALLED else '')+header()+r'''
 extern const u8 vectors[],vectors_end[];extern const u8 *row;extern u32 observed,ri;
 void fail(void);void reset(void);void compare_banks(const u8*);void *map_region32(u32,u32);
 void *direct_call(void);void *table_call(void);
@@ -53,8 +53,9 @@ def main():
     dest=O/'native-v19.json';assert not dest.exists();N.mkdir(exist_ok=True);rows=[]
     corpus=[Case(trace=t,hit=hit,zone=z,zoneflag=f,dot=dot,success=s,mutation=e,integers=ints,alias=alias,rm=rm,seed=i)for i,(t,hit,z,f,dot,s,e,ints,alias,rm)in enumerate(itertools.product((0,1),(0,1),(-1,0),(0,128),(BITS(-1.),0,BITS(1.)),(0,1),(0,15),((0,0),(1,0),(0,1),(1,1)),(0,1),range(4)))][::19]
     corpus +=[Case(channel=v,context=v,subtype=v,lifetime=v,callback=v,rm=rm,seed=i)for i,(v,rm)in enumerate(itertools.product((0,127,128,255,32767,32768,65535,0xffffffff),range(4)))]
+    retail = struct.unpack('>152I', (O/'original-target.bin').read_bytes())
     for c in corpus:
-        m=Machine(streams()[0],c);r=Reference(m.initial,c).run();m.run();assert observation(m)==(public(r.m,c),r.calls,r.snaps,r.ops,r.csr,r.value)
+        m=Machine(retail,c);r=Reference(m.initial,c).run();m.run();assert observation(m)==(public(r.m,c),r.calls,r.snaps,r.ops,r.csr,r.value)
         accepted=bool((c.trace&255)and c.hit and(c.zone<0 or c.zoneflag&128));mask=int(bool(c.trace&255))|2*int(accepted)
         h=[HEAD+EVENT*len(r.calls),c.rm,c.success,c.mutation,c.trace&255,c.hit,c.zone,c.zoneflag,c.dot,*c.integers,len(r.calls),c.alias,r.value,len(rows),mask,c.speed,c.width,c.height,c.channel,c.context,c.subtype,c.lifetime,c.callback,*([0]*8)]
         assert len(h)==32;row=struct.pack('<32I',*map(U,h))+banks(m.initial)+banks(r.m,bool(c.success),bool(c.success))
@@ -76,6 +77,6 @@ def main():
                 a,b=change;assert a in body(),label;selected=N/(label+'.c');selected.write_text('#include "types.h"\n'+body().replace(a,b))
             exe=N/(opt[1:]+'-'+label+'.exe');q=subprocess.run(flags+[str(selected),str(N/'providers.c'),str(N/'driver.c'),str(N/'caller.c'),str(N/'vectors.s'),str(N/'map.s'),'-o',str(exe)],cwd=R,capture_output=True,text=True);exe.with_suffix('.log').write_text(q.stdout+q.stderr);assert q.returncode==0 and not(q.stdout or q.stderr),(label,q.stderr)
             q=subprocess.run([str(exe)],capture_output=True,timeout=30);assert q.returncode==(0 if label=='positive'else 42),(opt,label,q.returncode,q.stdout.hex(),q.stderr);results.append(dict(profile=opt,label=label,exit=q.returncode));print(opt,label,q.returncode,flush=True)
-    row=dict(passed=True,vectors=len(rows),positive_entries=len(rows)*6,profiles=['O0','O2-LTO','O3-LTO'],source_translation_units=4,SDK32_strict_aliasing_UBSan_fatal_LTO_types=True,all_four_RM=True,eleven_argument_direct_and_table_pointer_ABI=True,complete_three512_byte_banks_equal=True,known_descriptor_and_path_defined_payload_fields_checked=True,all_retained_packet_bytes_provider_observed_and_full_transport_checked=True,no_output_byte_exclusions=True,each_vector_checked_against_original_guest=True,providers_bounded=True,private_home_mutations_or_hardware_not_claimed=True,effective_C_controls=len(changes)*3,results=results,source_installed=False,new_matching_credit=0)
+    row=dict(passed=True,vectors=len(rows),positive_entries=len(rows)*6,profiles=['O0','O2-LTO','O3-LTO'],source_translation_units=4,SDK32_strict_aliasing_UBSan_fatal_LTO_types=True,all_four_RM=True,eleven_argument_direct_and_table_pointer_ABI=True,complete_three512_byte_banks_equal=True,known_descriptor_and_path_defined_payload_fields_checked=True,all_retained_packet_bytes_provider_observed_and_full_transport_checked=True,no_output_byte_exclusions=True,each_vector_checked_against_original_guest=True,providers_bounded=True,private_home_mutations_or_hardware_not_claimed=True,effective_C_controls=len(changes)*3,results=results,source_installed=INSTALLED,new_matching_credit=0)
     dest.write_text(json.dumps(row,indent=2)+'\n');print(json.dumps({k:v for k,v in row.items()if k!='results'}),flush=True)
 if __name__=='__main__':main()
