@@ -1,11 +1,19 @@
 """Native SDK32 motion screen with semantic negative controls."""
-import itertools,json,subprocess
+import itertools,json,os,subprocess
 from tools.experiments import game_resource_motion_15157aa8_match as match
 from tools.tests import game_resource_motion_15157aa8_oracle as g
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
 p=match.OUT;root=match.ROOT
 name=match.NAME;function=match.MANIFEST['body'];decl=match.MANIFEST['declarations']
+installed = os.environ.get('CBFD_RESOURCE_MOTION_OUTPUT')
+if installed:
+ p = match.Path(installed)
+ source = (root/match.MANIFEST['source']).read_text()
+ function = match.body(source,name)
+ start = source.index('typedef struct { f32 x, y, z; } ResourceMotionVector;')
+ end = source.index('} ResourceMotionView;',start) + len('} ResourceMotionView;')
+ decl = '#include "cbfd_function_names.h"\n' + source[start:end]
 controls={'motion_gate':('if (state->flags & 1)','if (state->flags & 0x10)'),
           'damping':('state->velocity.x *= state->damping;','state->velocity.x += state->damping;'),
           'gravity':('accelerationY = state->accelerationY;','accelerationY = -state->accelerationY;'),
@@ -33,7 +41,7 @@ for flags,ticks,time,inv,pattern in itertools.product(range(16),(0,1,2,4,8,12),
  code+='{'+','.join(str(x) for x in (flags,ticks,time,inv,pattern))+',{'+','.join('0x%08Xu'%x for x in expected)+'}},\n';cases.append(c)
 code+='};\n'
 for variant,text in [('selected',function)]+[(n,function.replace(a,b,1)) for n,(a,b) in controls.items()]:
- code+='\n'+text.replace(name,'test_'+variant,1)+'\n'
+ code+='\n'+(text if installed and variant=='selected' else text.replace(name,'test_'+variant,1))+'\n'
 code+=r'''
 typedef s32(*T)(u8*);
 static int check(T fn){u32 i,j;u8 before[0x170];
@@ -58,6 +66,8 @@ static int run(void){if(check(test_selected))return 1;
 '''
 for i,n in enumerate(controls):code+='if(!check(test_'+n+'))return '+str(20+i)+';\n'
 code+='return 0;}\n'+START.replace('void _start(void)','__attribute__((force_align_arg_pointer)) void _start(void)')
+if installed:
+ code = code.replace('check(test_selected)', 'check(integrateResourceMotion)')
 path=p/'native-sdk32.c';path.write_text(code);profiles={}
 for opt in ('-O0','-O2','-O3'):
  out=p/('native-sdk32'+opt);z=subprocess.run(native_command(opt)+['-fno-builtin',str(path),'-o',str(out)],cwd=root,capture_output=True,text=True)
