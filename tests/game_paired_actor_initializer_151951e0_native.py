@@ -79,18 +79,19 @@ static int run(void){
  return 0;
 }
 '''
-CONTROLS={
- 'missing-health-clear':screen.BODY.replace('actor[0x1CA] = 0','actor[0x1CA] = 1'),
- 'missing-active-state':screen.BODY.replace('*(s32 *)(actor + 0) = 40','*(s32 *)(actor + 0) = 0'),
- 'signed-first-remainder':screen.BODY.replace('func_150ADA20() % 5U','(s32)func_150ADA20() % 5',1),
- 'wrong-actor-spin':screen.BODY.replace('(func_150ADA20() % 10U) - 5.0f','(func_150ADA20() % 10U) - 4.0f',1),
- 'wrong-paired-lift':screen.BODY.replace('*(f32 *)(paired + 0x3C) = 10.0f','*(f32 *)(paired + 0x3C) = 11.0f'),
- 'wrong-identity':screen.BODY.replace('paired[4] = actor[4]','paired[4] = actor[5]'),
- 'wrong-scale':screen.BODY.replace('*(f32 *)(paired + 0x14C) = *(f32 *)(actor + 0x14C)','*(f32 *)(paired + 0x14C) = *(f32 *)(actor + 0x150)'),
- 'wrong-flags-mask':screen.BODY.replace('0x0FFF0000','0x00FF0000'),
- 'wrong-link':screen.BODY.replace('= link;','= link ^ 1U;'),
- 'wrong-resource':screen.BODY.replace('*(u16 *)(actor + 0x84)','*(u16 *)(actor + 0x7A)'),
- 'wrong-final-transition':screen.BODY.replace('func_150D10E4(paired, 1)','func_150D10E4(paired, 0)')}
+def mutations(body):
+ return {
+ 'missing-health-clear':body.replace('actor[0x1CA] = 0','actor[0x1CA] = 1'),
+ 'missing-active-state':body.replace('*(s32 *)(actor + 0) = 40','*(s32 *)(actor + 0) = 0'),
+ 'signed-first-remainder':body.replace('func_150ADA20() % 5U','(s32)func_150ADA20() % 5',1),
+ 'wrong-actor-spin':body.replace('(func_150ADA20() % 10U) - 5.0f','(func_150ADA20() % 10U) - 4.0f',1),
+ 'wrong-paired-lift':body.replace('*(f32 *)(paired + 0x3C) = 10.0f','*(f32 *)(paired + 0x3C) = 11.0f'),
+ 'wrong-identity':body.replace('paired[4] = actor[4]','paired[4] = actor[5]'),
+ 'wrong-scale':body.replace('*(f32 *)(paired + 0x14C) = *(f32 *)(actor + 0x14C)','*(f32 *)(paired + 0x14C) = *(f32 *)(actor + 0x150)'),
+ 'wrong-flags-mask':body.replace('0x0FFF0000','0x00FF0000'),
+ 'wrong-link':body.replace('= link;','= link ^ 1U;').replace('= *(u32 *)(actor + 0xF8);','= *(u32 *)(actor + 0xF8) ^ 1U;'),
+ 'wrong-resource':body.replace('*(u16 *)(actor + 0x84)','*(u16 *)(actor + 0x7A)'),
+ 'wrong-final-transition':body.replace('func_150D10E4(paired, 1)','func_150D10E4(paired, 0)')}
 def vectors():
  cases=[g.Case(kind=k,angle=20000+k*137,values=tuple((k*0x01010101+0x1020304*j)&0xFFFFFFFF for j in range(5)))for k in range(256)]
  cases += [g.Case(angle=a,mode=mode,alias=alias,values=v)for a,mode,alias,v in itertools.product((12000,32768,65535),(0,1,2,4,8,15),(0,1),((0,1,4,9,10921),(0xFFFFFFFF,0x80000000,7,0x7FFFFFFF,0)))]
@@ -115,17 +116,18 @@ def vectors():
  h+='static const Step steps[]={'+','.join('{0x%Xu,{%s},%s}'%(r[0],','.join('0x%Xu'%v for v in r[1]),','.join('0x%Xu'%v for v in r[2:]))for r in steps)+'};\n'
  h+='static const Row rows[]={'+','.join('{'+','.join('0x%Xu'%v for v in r)+'}'for r in rows)+'};\n'
  path=out/'native-vectors.h';path.write_text(h);return path,len(cases)
-def main():
+def exercise(source, installed):
  header,count=vectors();profiles={};controls=[]
- for name,body,opt in [('O0',screen.BODY,'-O0'),('O2',screen.BODY,'-O2'),('O3',screen.BODY,'-O3')]+[(n,b,'-O2')for n,b in CONTROLS.items()]:
-  if not name.startswith('O'):assert body!=screen.BODY
+ for name,body,opt in [('O0',source,'-O0'),('O2',source,'-O2'),('O3',source,'-O3')]+[(n,b,'-O2')for n,b in mutations(source).items()]:
+  if not name.startswith('O'):assert body!=source
   p=out/('native-'+name+'.c');exe=p.with_suffix('.exe')
   p.write_text(PRE+'\n'+screen.TYPES+'\n'+body+'\n#include "native-vectors.h"\n'+HARNESS+START.replace('void _start(void)','__attribute__((force_align_arg_pointer)) void _start(void)'))
   q=subprocess.run(native_command(opt)+['-fstrict-aliasing',str(p),'-o',str(exe)],capture_output=True,text=True);assert q.returncode==0 and not q.stdout and not q.stderr,(name,q.stderr)
   q=subprocess.run([str(exe)],capture_output=True,text=True)
   if name.startswith('O'):
    assert q.returncode==0 and not q.stdout and not q.stderr,(name,q.returncode,q.stderr);profiles[name]=dict(cases=count,typed_layout_asserted=True,strict_aliasing=True,UBSan=True)
-  else:assert q.returncode!=0,name;controls.append(name)
- r=dict(profiles=profiles,effective_source_controls=controls,all_actor_bytes_and_call_boundary_hashes_checked=True,helper_effects_from_independent_guest_reference=True,undefined_negative_float_conversion_guest_only=True,source_installed=packet.installed(),matching_credit=0)
+  else:assert q.returncode>0,name;controls.append(name)
+ r=dict(profiles=profiles,effective_source_controls=controls,all_actor_bytes_and_call_boundary_hashes_checked=True,helper_effects_from_independent_guest_reference=True,undefined_negative_float_conversion_guest_only=True,source_installed=installed,matching_credit=0)
  (out/'native.json').write_text(json.dumps(r,indent=2)+'\n');print(json.dumps(r),flush=True);return r
+def main():return exercise(screen.BODY,packet.installed())
 if __name__=='__main__':main()
