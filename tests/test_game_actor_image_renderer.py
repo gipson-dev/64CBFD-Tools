@@ -33,15 +33,11 @@ class ActorImageRendererTests(unittest.TestCase):
     def test_final_pipe_sync_schedule(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as f:
             rows = [r for r in csv.reader(f) if r[1] == 'func_15184FA4']
-        self.assertEqual([int(r[2], 16) // 4 for r in rows], [269, 270, 271])
-        before = [int(r[3], 16) for r in rows]
-        self.assertEqual(before, [0x26100008, 0xAC490000, 0xAC400004])
-        self.assertEqual([int(r[4], 16) for r in rows], before[1:] + before[:1])
-        for row in rows:
-            off = int(row[2], 16)
-            self.assertNotIn(off, self.refs)
-            self.assertEqual(row[5:7], ['-', '-'])
-            self.assertEqual(struct.unpack_from('>I', self.raw, off)[0], int(row[4], 16))
+        self.assertEqual(rows, [])
+        self.assertEqual(struct.unpack_from('>3I', self.raw, 269*4),
+                         (0xAC490000, 0xAC400004, 0x26100008))
+        for word in range(269, 272):
+            self.assertNotIn(word*4, self.refs)
 
     def test_actor_submission_and_view_restore(self):
         self.assertEqual(len(self.refs), 27)

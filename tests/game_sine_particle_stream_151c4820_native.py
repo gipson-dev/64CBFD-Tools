@@ -1,10 +1,9 @@
 """Native32 callback and 27-parameter stream contract with typed backing."""
 import json,struct
-from tools.experiments import game_sine_particle_stream_151c4820_match as p
 from tools.tests import game_sine_particle_stream_151c4820_reference as ref
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.experiments.game_remaining_donor_candidates import function_span
-BASE='#include <ultra64.h>\n#include "structs.h"\n'+p.DECLS+'f32 func_150ADA68(void);s32 func_150ADA20(void);\nvoid func_151C4820(struct260*) __attribute__((noinline,noclone));\n'
+import subprocess
 HARNESS=r'''
 struct Event{u32 target,n,args[27],point[3],origin[3];};
 struct Case{u32 seed,mutation,ticks,identity,category,fields[17],after[17],afterIdentity,afterCategory,afterTicks,count;struct Event events[72];};
@@ -56,21 +55,26 @@ def program():
   values=[str(c.seed),str(c.mutation),hex(v['ticks'])+'u',str(v['identity']),str(v['category']),literal(v['fields']),literal(ref.read(after,ref.ACTOR+40+4*i)for i in range(17)),str(after[ref.ACTOR+1]),str(after[ref.ACTOR+12]),hex(ref.read(after,ref.TICKS))+'u',str(len(events)),'{'+','.join(events or['{0}'])+'}'];records.append('{'+','.join(values)+'}')
  return HARNESS.replace('CASES',',\n'.join(records)),2*len(records)
 def main():
- source=(p.O/'selected-source.c').read_text();lo,hi=function_span(source,p.FN);body=source[lo:hi];driver,expected=program()
+ from tools.experiments import game_sine_particle_stream_151c4820_match as p
+ check_source((p.O/'selected-source.c').read_text(),p.DECLS,p.O,p.R,p.SOURCE_INSTALLED)
+
+def check_source(source,decls,output,root,installed):
+ BASE='#include <ultra64.h>\n#include "structs.h"\n'+decls+'f32 func_150ADA68(void);s32 func_150ADA20(void);\nvoid func_151C4820(struct260*) __attribute__((noinline,noclone));\n'
+ lo,hi=function_span(source,'func_151C4820');body=source[lo:hi];driver,expected=program()
  controls={'counter-boundary':body.replace('if (data[10] > 1.0f)','if (data[10] >= 1.0f)'),'tick-direction':body.replace('data[10] +=','data[10] -='),'radius':body.replace('angle0, angle1, 5.0f','angle0, angle1, 6.0f'),'counter-decrement':body.replace('data[10] -= 1.0f','data[10] -= 2.0f'),'random-span':body.replace('randomValue % 56U','randomValue % 57U'),'phase-step':body.replace('phase0 += phaseStep0','phase0 += phaseStep0 + phaseStep1'),'factory-category':body.replace('((u8 *)record)[0xC]','0'),'age-retention':body.replace('data[8] = age','data[8] = ageStep')};assert all(v!=body for v in controls.values());runs=[];reused=0
  for label,content,opt,positive in [(f'positive-{o[1:]}',body,o,True)for o in('-O0','-O2','-O3')]+[('positive-lto',body,'-O2',True)]+[(n,v,'-O2',False)for n,v in controls.items()]:
-  target=p.O/('native-'+label+'-target.c');main=p.O/('native-'+label+'-driver.c');exe=p.O/('native-'+label+'.elf');log=p.O/('native-'+label+'.log')
+  target=output/('native-'+label+'-target.c');main=output/('native-'+label+'-driver.c');exe=output/('native-'+label+'.elf');log=output/('native-'+label+'.log')
   if exe.exists():
    assert target.read_bytes()==(BASE+content).encode()and main.read_bytes()==(BASE+driver).encode()and log.read_bytes()==b'';reused+=1
   else:
    if target.exists()and target.read_bytes()!=(BASE+content).encode():
     import shutil
-    shutil.copyfile(target,p.O/('native-'+label+'-failed-target.c'));shutil.copyfile(log,p.O/('native-'+label+'-failed.log'))
-   target.write_bytes((BASE+content).encode());main.write_bytes((BASE+driver).encode());cmd=native_command(opt)+(['-flto']if label=='positive-lto'else[])+['-fno-builtin','-fno-tree-loop-distribute-patterns'];q=p.subprocess.run(cmd+[str(target.relative_to(p.R)),str(main.relative_to(p.R)),'-o',str(exe.relative_to(p.R))],cwd=p.R,capture_output=True,text=True);log.write_bytes((q.stdout+q.stderr).encode());assert q.returncode==0 and not q.stderr,(label,q.stderr[-2500:])
-  q=p.subprocess.run([str(exe)],capture_output=True)
+    shutil.copyfile(target,output/('native-'+label+'-failed-target.c'));shutil.copyfile(log,output/('native-'+label+'-failed.log'))
+   target.write_bytes((BASE+content).encode());main.write_bytes((BASE+driver).encode());cmd=native_command(opt)+(['-flto']if label=='positive-lto'else[])+['-fno-builtin','-fno-tree-loop-distribute-patterns'];q=subprocess.run(cmd+[str(target.relative_to(root)),str(main.relative_to(root)),'-o',str(exe.relative_to(root))],cwd=root,capture_output=True,text=True);log.write_bytes((q.stdout+q.stderr).encode());assert q.returncode==0 and not q.stderr,(label,q.stderr[-2500:])
+  q=subprocess.run([str(exe)],capture_output=True)
   if positive:assert q.returncode==0 and len(q.stdout)==4 and struct.unpack('<I',q.stdout)[0]==expected,(label,q.returncode,q.stdout)
   else:assert q.returncode in range(1,13)and not q.stdout,(label,q.returncode,q.stdout)
   runs.append(dict(label=label,exit=q.returncode,executions=expected if positive else 0));print(json.dumps(runs[-1]),flush=True)
- report=dict(function=p.FN,separate_target_and_driver_TUs=True,typed_record_point_and_callback_backing=True,all27_factory_words_and_point_origin_snapshots_checked=True,full108byte_record_and_canaries_checked=True,positive_profiles=4,executions_per_profile=expected,native_executions=4*expected,UBSan_trapping=True,effective_runtime_controls=8,RNG_state_disjoint_from_input=True,constructor_and_wrap_mutations_checked=True,native_stack_aliases_excluded=True,math_helpers_contract_stubs_not_full_native_implementations=True,compiler_outputs_reused_with_exact_target_and_driver_bytes=reused,runs=runs,source_installed=p.SOURCE_INSTALLED,matching_credit=0)
- (p.O/'native-qualification.json').write_bytes((json.dumps(report,indent=2)+'\n').encode());print(json.dumps(report),flush=True)
+ report=dict(function='func_151C4820',separate_target_and_driver_TUs=True,typed_record_point_and_callback_backing=True,all27_factory_words_and_point_origin_snapshots_checked=True,full108byte_record_and_canaries_checked=True,positive_profiles=4,executions_per_profile=expected,native_executions=4*expected,UBSan_trapping=True,effective_runtime_controls=8,RNG_state_disjoint_from_input=True,constructor_and_wrap_mutations_checked=True,native_stack_aliases_excluded=True,math_helpers_contract_stubs_not_full_native_implementations=True,compiler_outputs_reused_with_exact_target_and_driver_bytes=reused,runs=runs,source_installed=installed,matching_credit=0)
+ (output/'native-qualification.json').write_bytes((json.dumps(report,indent=2)+'\n').encode());print(json.dumps(report),flush=True)
 if __name__=='__main__':main()

@@ -2,7 +2,6 @@
 from dataclasses import replace
 from functools import lru_cache
 import json,struct
-from tools.experiments import game_sine_particle_stream_151c4820_match as p
 from tools.tests import game_sine_particle_stream_151c4820_reference as ref
 from tools.tests.game_owner_float_payload_oracle import FactoryOracle
 from tools.tests.test_game_actor_burst_consumer_match import AccessBoundary
@@ -33,9 +32,11 @@ class Machine(FactoryOracle):
   if fp is not None:self.f[0]=fp
 @lru_cache(None)
 def words(name):
+ from tools.experiments import game_sine_particle_stream_151c4820_match as p
  raw,refs=p.payload(p.O/name,p.FN);symbols={n:int(n.rsplit('_',1)[1],16)if n.startswith(('D_','func_'))else ref.SINE for values in refs.values()for _,n in values};assert symbols.get('sinf')==ref.SINE;return bound_blob(raw,refs,symbols)
 @lru_cache(None)
 def parent():
+ from tools.experiments import game_sine_particle_stream_151c4820_match as p
  path=p.R/'conker/conker.us.bin';assert p.sha(path)==json.loads((p.B/'fingerprints.json').read_bytes())['inputs']['conker/conker.us.bin'];data=path.read_bytes();at=0x15149264-0x15000000+0x2d4b0;return list(struct.unpack_from('>45I',data,at))
 def run(name,c,cut=None,caller=False):
  code=words(name);entry=ref.ENTRY;connected=None
@@ -47,6 +48,7 @@ def run(name,c,cut=None,caller=False):
 def public_prefix(m,fault):return m.memory,m.calls,m.observations,m.trace,fault
 def full(m,fault):return public_prefix(m,fault),m.r,m.f,m.hi,m.lo
 def main():
+ from tools.experiments import game_sine_particle_stream_151c4820_match as p
  names=('original-target.o','selected-owner.o','screen-selected-generated.o','screen-selected-generic.o');visits=set();corpus=[replace(c,phase=phase)for c in ref.cases()for phase in(0,8)];aliases=[ref.Case(seed=i,phase=phase,alias=1)for i in range(24)for phase in(0,8)];executions=0
  for c in corpus+aliases:
   states=[]
