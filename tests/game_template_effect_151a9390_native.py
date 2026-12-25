@@ -7,14 +7,14 @@ from tools.tests import game_template_effect_151a9390_behavior as b
 s=(o/'selected.c').read_text();a=s.index('typedef struct { f32 x, y, z; } TemplatePosition151A9390;');z=s.index('typedef struct {\n    f32 base0, base1, range0, range1;',a);piece=s[a:z];head,body=piece.split('/* Select a template',1);body='/* Select a template'+body
 bad={
  'wrong_limit':body.replace('selector < 9','selector < 8'),
- 'wrong_request_flag':body.replace('low = low ? 4 : 0','low = low ? 16 : 0'),
+ 'wrong_request_flag':body.replace('lowBits = lowBits ? 4 : 0','lowBits = lowBits ? 16 : 0'),
  'wrong_payload_size':body.replace('table->payload, 0x2C','table->payload, 0x28'),
  'wrong_payload_flag':body.replace('record[0x28] |= 1','record[0x28] |= 4'),
  'wrong_default_lifetime':body.replace('? 300 : lifetime','? 301 : lifetime'),
  'wrong_coordinate':body.replace('(s32)position->x','(s32)position->y'),
  'wrong_effect_kind':body.replace('table->effectKind, 255','table->arg4, 255')}
 assert all(v!=body for v in bad.values()) and len(set(bad.values()))==7
-code='#include <ultra64.h>\ntypedef struct {s8 unk0,unk1;s16 unk2;s8 unk4;u8 pad5;} Header;\ntypedef struct struct225 struct225;\nvoid *memcpy(void *,const void *,u32);\n'+head+'\nu8 *func_151A8B20(TemplateRequest151A9390*,s16,s32,u8,s32);\n'+'\n'.join(v.replace('func_151A9390','candidate_'+str(i)) for i,v in enumerate([body,*bad.values()]))
+code='#include <ultra64.h>\n#include "cbfd_function_names.h"\n#define candidate_0 func_151A9390\ntypedef struct {s8 unk0,unk1;s16 unk2;s8 unk4;u8 pad5;} Header;\ntypedef struct struct225 struct225;\nvoid *memcpy(void *,const void *,u32);\n'+head+'\nu8 *func_151A8B20(TemplateRequest151A9390*,s16,s32,u8,s32);\n'+'\n'.join(v.replace('func_151A9390','candidate_'+str(i)) for i,v in enumerate([body,*bad.values()]))
 code+=r'''
 typedef union {u32 u;f32 f;} Bits;
 typedef struct {u32 flags,selector,hasOwner,hasPosition,life,channel,context,p0,p1,mutation,outcome,seed,requestFlags,primary,secondary,vector[3],coords[3],headerFlags,headerLife,headerKind,args[4];u8 output[44];} Case;
@@ -82,7 +82,7 @@ p=o/'native-template-effect.c';p.write_text(code);profiles=[]
 for opt in ('-O0','-O2','-O3'):
  for alias in ('-fstrict-aliasing','-fno-strict-aliasing'):
   exe=o/('native-template-effect'+opt+alias);q=subprocess.run(native_command(opt)+[alias,'-o',str(exe),str(p)],cwd=r,capture_output=True,text=True)
-  assert q.returncode==0,(q.stdout,q.stderr);q=subprocess.run([str(exe)],cwd=r,capture_output=True);assert q.returncode==0,(opt,alias,q.returncode,q.stderr)
+  assert q.returncode==0,(q.stdout,q.stderr);assert 'createTemplateEffect' in subprocess.check_output(['nm','--defined-only',str(exe)],text=True).split();q=subprocess.run([str(exe)],cwd=r,capture_output=True);assert q.returncode==0,(opt,alias,q.returncode,q.stderr)
   profiles.append((opt,alias))
 report=dict(native32=True,cases=len(rows),profiles=profiles,ubsan=True,negative_controls=list(bad),all_controls_detected=True,request_retained_bytes_excluded=4,header_retained_bytes_excluded=1,typed_disjoint_inputs=True,helpers_modeled=True)
 (o/'native-report.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True)

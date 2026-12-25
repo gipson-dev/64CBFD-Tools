@@ -114,7 +114,7 @@ def verify(m,initial,c):
 def load():
  r=Path.cwd();o=r/'conker/build/game-template-effect-151a9390-screen';rom=(r/'conker/conker.us.bin').read_bytes();symbols={a[1]:a[2][1] for a in symbol_rows((r/'conker/build/conker.us.elf').read_bytes())};programs=[bound_blob(*payload(o/f,'func_151A9390'),symbols) for f in ('retail.o','selected.o','guarded.o')]
  assert programs[0]==programs[2] and len(programs[0])==len(programs[1])==169
- assert sum(a==b for a,b in zip(programs[0],programs[1]))==159
+ assert programs[0] == programs[1] == programs[2]
  return rom,programs
 def cases():
  for flags,selector,position,life,mutation,outcome,phase in itertools.product((0,4,5,8,16,31,0x123456ff),(0,8,9,0x12340001),(0,POS),(-1,0x12348001),range(4),(0,1),(0,8)):
@@ -126,7 +126,7 @@ def run():
   initial=fixture(c);states=[]
   for program in programs:
    m=Oracle(program,initial,c);m.run();verify(m,initial,c);states.append(state(m));seen.update(m.visits)
-  assert states[0]==states[2];count+=1
+  assert states[0]==states[1]==states[2];count+=1
  assert len(seen&set(range(ENTRY,ENTRY+676,4)))==169
  caller_cases=0
  for pc,romoff,n,end,shift in ((0x150251d4,0x52684,15,0x15025210,0xf8),(0x15027724,0x54bd4,9,0x15027748,0x650)):
@@ -153,7 +153,7 @@ def run():
   initial=fixture(c);states=[]
   for program in programs:
    m=Oracle(program,initial,c);m.run();verify(m,initial,c);states.append(state(m))
-  assert states[0]==states[2];aliases+=1
+  assert states[0]==states[1]==states[2];aliases+=1
  prefixes=0
  for c in (Case(),Case(mutation=1),Case(mutation=2),Case(mutation=3,position=0,outcome=0,phase=8)):
   initial=fixture(c);whole=Oracle(programs[0],initial,c);whole.run()
