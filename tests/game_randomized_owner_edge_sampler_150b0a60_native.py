@@ -45,11 +45,14 @@ def packed(c):
  assert len(blob)==6180;return blob
 def main():
  target_packet.prepare()
+ return exercise(BODY, target_packet.installed())
+
+def exercise(source, installed):
  cases=[c for c in g.corpus()if not c.mode and c.alias<10];blob=b''.join(packed(c)for c in cases);fixture=r.O/'replay-native-rows.bin';fixture.write_bytes(blob)
  asm=r.O/'replay-native-rows.S';asm.write_text('.section .rodata\n.balign 4\n.global rows\nrows:\n.incbin "'+fixture.relative_to(r.R).as_posix()+'"\n.section .note.GNU-stack,"",@progbits\n')
- variants=[('selected',BODY)]
+ variants=[('selected',source)]
  for name,a,b in(('wrong-first-range','* 248.0f','* 246.0f'),('wrong-heading-step','*heading += 64','*heading += 63'),('wrong-height','position[1] = 0.0f','position[1] = 1.0f'),('wrong-X-field','owner + 0x14','owner + 0x18'),('lost-second-helper','func_150ADA68() + -0.5f','0.0f'),('wrong-region-boundary','edge < 122.0f','edge < 121.0f')):
-  assert a in BODY;variants.append((name,BODY.replace(a,b)))
+  assert a in source;variants.append((name,source.replace(a,b)))
  results=[]
  for label,body in variants:
   for opt in(('-O0','-O2','-O3')if label=='selected'else('-O2',)):
@@ -59,5 +62,5 @@ def main():
    assert(q.returncode==0)==(label=='selected'),(label,opt,q.returncode,struct.unpack('<5I',q.stdout)if len(q.stdout)==20 else q.stdout)
    if label=='selected':assert not q.stdout
    results.append(dict(variant=label,optimization=opt,exit=q.returncode))
- q=dict(function=r.FN,cases=len(cases),executions=len(cases)*3,actual_typed_C=True,SDK32_UBSan_strict_aliasing_no_inline=True,typed_float_array_storage_and_separate_s16_heading=True,six_argument_signature_static_assertion=True,all_arena_bytes_checked=True,alias_placements=10,helper_mutation_modes=16,effective_C_controls=6,results=results,fixture_SHA256=hashlib.sha256(blob).hexdigest(),source_installed=target_packet.installed(),matching_credit=0,scope='Finite FP values with representable signed-word heading conversion; mixed s16/float overlaps are guest-only instruction cases')
+ q=dict(function=r.FN,cases=len(cases),executions=len(cases)*3,actual_typed_C=True,SDK32_UBSan_strict_aliasing_no_inline=True,typed_float_array_storage_and_separate_s16_heading=True,six_argument_signature_static_assertion=True,all_arena_bytes_checked=True,alias_placements=10,helper_mutation_modes=16,effective_C_controls=6,results=results,fixture_SHA256=hashlib.sha256(blob).hexdigest(),source_installed=installed,matching_credit=0,scope='Finite FP values with representable signed-word heading conversion; mixed s16/float overlaps are guest-only instruction cases')
  (r.O/'replay-native-screen.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True);return q
