@@ -7,6 +7,9 @@ from tools.experiments import game_trail_record_update_151b77f4_match as target_
 o=target_packet.OUT
 def main():
  source=(o/'selected-owner.c').read_text()
+ return check_source(source,o,target_packet.installed())
+
+def check_source(source,o,installed):
  def body(fn):a,z=function_span(source,fn);return source[a:z]
  target=body('func_151B77F4');callbacks='\n'.join(body(fn)for fn in('func_151B7678','func_151B76CC'))
  vector=source[source.index('typedef struct {'):source.index('} ActorPosition151B6320;')+len('} ActorPosition151B6320;')]
@@ -81,8 +84,8 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){s32 result=ma
  profiles=[run('native-'+opt,target,'-'+opt,0)for opt in('O0','O2','O3')];controls=[]
  for name,old,new in [('return','    return 1;','    return 0;'),('opacity','record->opacity = 255;','record->opacity = 254;'),('distance','record->distance = distance;','record->distance = -distance;'),('capacity','owner->head == owner->capacity','owner->head != owner->capacity'),('no-count','        owner->count++;',''),('captured-table','record = &records[owner->head];','record = &owner->records[owner->head];'),('captured-aux','if (aux->attached != NULL)','if (owner->aux->attached != NULL)')]:
   assert target.count(old)==1,name;text=target.replace(old,new)
-  if name=='captured-table':text=text.replace('    TrailRecord151B77F4 *record;','    TrailRecord151B77F4 *record;\n    (void)records;')
+  if name=='captured-table':text=text.replace(' = owner->records;', ' = owner->records; (void)records;',1)
   if name=='captured-aux':text=text.replace('            aux->attached->position','            owner->aux->attached->position')
   controls.append(dict(name=name,**run('control-'+name,text,'-O2',42)))
- q=dict(cases_per_profile=4096,profiles=profiles,translation_units=3,both_actual_callback_C_bodies_and_actual_compatible_function_table=True,callback0_live_identity_and_position_fields=True,callback1_captured_source_scale_translation_matrix_and_output_pointers=True,valid_typed_owner_aux_link_actor_record_attached_arenas_only=True,all_arena_bytes_canaries_pointer_fields_provider_snapshots_integer_return_and_FCSR=True,strict_aliasing_UBSan_traps_LTO_types=True,no_trap_or_signal_counted_as_control=True,effective_controls=controls,source_installed=target_packet.installed(),matching_credit=0);(o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True);return q
+ q=dict(cases_per_profile=4096,profiles=profiles,translation_units=3,both_actual_callback_C_bodies_and_actual_compatible_function_table=True,callback0_live_identity_and_position_fields=True,callback1_captured_source_scale_translation_matrix_and_output_pointers=True,valid_typed_owner_aux_link_actor_record_attached_arenas_only=True,all_arena_bytes_canaries_pointer_fields_provider_snapshots_integer_return_and_FCSR=True,strict_aliasing_UBSan_traps_LTO_types=True,no_trap_or_signal_counted_as_control=True,effective_controls=controls,source_installed=installed,matching_credit=0);(o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True);return q
 if __name__=='__main__':main()

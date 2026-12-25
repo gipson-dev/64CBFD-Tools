@@ -7,7 +7,10 @@ from tools.experiments.game_remaining_donor_candidates import function_span
 from tools.tests.test_game_projected_packet_draw import native_command
 def main():
  target_packet.prepare()
- source=target_packet.MANIFEST['selected_source'];a,z=function_span(source,'func_151216F8');body='extern s32 D_800BE9F0;\n'+source[a:z]
+ return check_source(target_packet.MANIFEST['selected_source'],O,target_packet.installed())
+
+def check_source(source,O,installed):
+ a,z=function_span(source,'func_151216F8');body='extern s32 D_800BE9F0;\n'+source[a:z]
  header='''#include <ultra64.h>
 typedef struct{u32 type,global,flags,seed;}Case;
 void func_151216F8(u8*);void setup(const Case*);u8*argument(void);u32 finish(void);
@@ -46,6 +49,6 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){int result=ru
  controls={'wrong-zero-type':body.replace('type != 0','type != 1'),'wrong-global':body.replace('D_800BE9F0 == 0x41','D_800BE9F0 == 0x40'),'wrong-flag':body.replace('|= 0x80','|= 0x40'),'wrong-value':body.replace('350.0f','349.0f'),'wrong-store-offset':body.replace('actor + 0x99C','actor + 0x998'),'wrong-type-width':body.replace('actor[0x23E]','*(u16 *)(actor + 0x23E)')}
  negatives=[]
  for label,text in controls.items():assert text!=body;negatives.append(run('control-'+label,text,'-O2',42))
- q=dict(cases_per_profile=len(cases),profiles=profiles,effective_controls=negatives,all_type_bytes=True,global_boundaries=9,flag_patterns=4,all2464_bytes_checked=True,global_unchanged=True,SDK32_layout=True,strict_aliasing_trapping_UBSan_LTO_types=True,source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_installed=target_packet.installed(),matching_credit=0)
+ q=dict(cases_per_profile=len(cases),profiles=profiles,effective_controls=negatives,all_type_bytes=True,global_boundaries=9,flag_patterns=4,all2464_bytes_checked=True,global_unchanged=True,SDK32_layout=True,strict_aliasing_trapping_UBSan_LTO_types=True,source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_installed=installed,matching_credit=0)
  (O/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True);return q
 if __name__=='__main__':main()
