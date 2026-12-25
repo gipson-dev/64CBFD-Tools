@@ -6,7 +6,9 @@ from tools.tests import game_ground_explosion_15103e40_oracle as g
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
 
-def native_checks(out):
+def native_checks(out, *, sequenced_source=None):
+    """Use retail draw order exclusively for a source that stages both integer draws."""
+    selected = match.SELECTED if sequenced_source is None else sequenced_source
     rows=[];values=lambda a:'{'+','.join('0x%Xu'%(v&0xFFFFFFFF)for v in a)+'}'
     for c in g.cases():
         if c.phase or c.mutation&16:continue
@@ -69,7 +71,7 @@ static int snapshotEqual(const u32*v,u32 mask){
  if(mask!=exposed)return 0;for(i=0;i<20;i++)if(a[i]!=v[i])return 0;return 1;
 }
 static __attribute__((noinline,noclone)) u32 observe(u32 target,const u32*args,u32 count){
- u32 i,n=called++,mutation=(row->stages>>n&1)?row->mutation:0,result,ordinary=1,alternative=1;
+ u32 i,n=called++,mutation=(row->stages>>n&1)?row->mutation:0,result,ordinary=1,alternative=ALLOW_ALTERNATE;
  if(n>=row->calls||n>=17){error=3;return 0;}
  if(target!=row->targets[n]||count!=row->counts[n]||!snapshotEqual(row->snapshots[n],row->seen[n]))error=4;
  for(i=0;i<count;i++){
@@ -117,7 +119,7 @@ static int run(void){u32 i,j;
   for(j=0;j<3;j++)if(load((u8*)&position+j*4)!=row->expected[j])return 1;
  }return 0;
 }
-'''.replace('ROWS','\n'.join(rows)).replace('FRAME','0x%Xu'%g.frame(g.STACK))
+'''.replace('ALLOW_ALTERNATE', '1' if sequenced_source is None else '0').replace('ROWS','\n'.join(rows)).replace('FRAME','0x%Xu'%g.frame(g.STACK))
     changes={
         'source_gate':('source != NULL','source == NULL'),
         'bottom_reload':('position->unk4 - 100.0f','position->unk4 - 99.0f'),
@@ -129,10 +131,20 @@ static int run(void){u32 i,j;
         'particle_count':('15, 20, slot','14, 20, slot'),
         'final_size':('sample * 4.0f + 12.0f','sample * 4.0f + 13.0f'),
     }
-    controls={n:match.SELECTED.replace(a,b)for n,(a,b)in changes.items()};assert all(body!=match.SELECTED for body in controls.values())
+    if sequenced_source is not None:
+        # The installed consumer narrows the bounded lifetime and five flags.
+        harness = harness.replace(
+            'struct17*p,u32 life,s32 a,s32 c,s32 d,s32 e,s32 h,u8 slot',
+            'void*p,s16 life,u8 a,u8 c,u8 d,u8 e,u8 h,u8 slot',
+        )
+        changes['swapped_draws'] = (
+            "intensityDraw = (u32)func_150ADA20();\n                lifetimeDraw =",
+            "lifetimeDraw = (u32)func_150ADA20();\n                intensityDraw =",
+        )
+    controls={n:selected.replace(a,b)for n,(a,b)in changes.items()};assert all(body!=selected for body in controls.values())
     profiles=[]
     for opt in('-O0','-O2','-O3'):
-        for name,body in[('selected',match.SELECTED),*controls.items()]:
+        for name,body in[('selected',selected),*controls.items()]:
             source=out/('native'+opt+'-'+name+'.c');exe=source.with_suffix('')
             source.write_text(body+harness+START.replace('void _start(void)','__attribute__((force_align_arg_pointer)) void _start(void)'))
             result=subprocess.run(native_command(opt)+['-fstrict-aliasing','-fsanitize=float-cast-overflow',str(source),'-o',str(exe)],cwd=match.ROOT,capture_output=True,text=True)
@@ -142,5 +154,5 @@ static int run(void){u32 i,j;
         profiles.append(dict(profile=opt,cases=len(rows),effective_source_controls=len(controls),UBSan=True,float_cast_overflow=True,strict_aliasing=True))
     return dict(profiles=profiles,actual_selected_source=True,independent_serialized_reference=True,
                 helper_retained_addresses_used_only_during_root_lifetime=True,guest_only_home_mutations_excluded=True,
-                C_argument_order='two complete ground payload alternatives for the two integer RNG arguments',
+                C_argument_order='retail draw order' if sequenced_source is not None else 'two complete ground payload alternatives for the two integer RNG arguments',
                 exact_IDO_random_order_qualified_separately_by_guest=True)
