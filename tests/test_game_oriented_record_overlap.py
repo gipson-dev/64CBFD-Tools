@@ -120,19 +120,18 @@ static f32 float_bits(u32 bits) {
         cls.integrated_source = cls.source + position_wrapper.group(0) + "\n"
         cls.position_wrapper_source = TYPES + record.group(0) + "\n" + r'''
 static union { PositionScaleRecord71820 value; s16 halfwords[16]; } record_storage;
-#define record record_storage.value
 static s32 overlap_calls, overlap_result, error;
 static s16 expected_x, expected_y, expected_z, expected_scale;
 s32 func_15044B78(PositionScaleRecord71820 *argument) {
     overlap_calls++;
-    if (argument != &record || argument->x != expected_x ||
+    if (argument != &record_storage.value || argument->x != expected_x ||
         argument->y != expected_y || argument->z != expected_z ||
         argument->scaleX != expected_scale || argument->scaleY != expected_scale ||
         argument->scaleZ != expected_scale) error = 1;
     return overlap_result;
 }
 #define CHECK(condition) do { if (!(condition)) return __LINE__ % 254 + 1; } while (0)
-''' + position_wrapper.group(0) + "\n"
+''' + position_wrapper.group(0) + "\n#define record record_storage.value\n"
 
     def run_case(self, body, source=None):
         fixture = self.path / (self._testMethodName + ".c")
