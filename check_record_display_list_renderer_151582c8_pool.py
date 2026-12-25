@@ -29,6 +29,9 @@ DIRECT_CLASSES_BODY_SHA256='c99bc7ded1c5eb558f73c16d11527fb735725c0e82a76555e99f
 # The direct actor classifier changes nine words in func_151592B8 only.
 DIRECT_ACTOR_TEXT_SHA256='856a49dc07b4db4e22c55a82cbc37502f34720a117303a64d9ea2cf4bd24f3fd'
 DIRECT_ACTOR_BODY_SHA256='72a349a69a64515e153ebab13f6ad2587705291c900ed164fa02778f0a7f3979'
+# The phase motion callback moves only the step-size low relocation by one word.
+DIRECT_PHASE_TEXT_SHA256='8c57c3d44b107a77f123ab6e4edcc15813d5f90a1904632067fd1ba31683048b'
+DIRECT_PHASE_BODY_SHA256='90afbc94ccb8b255be379a66de011ed0d5f04a01fb454eec79042ba659c1d48f'
 NAME='func_151582C8'
 MANIFEST='game_record_display_list_renderer_151582c8_manifest.json'
 LITERALS=bytes.fromhex('40C90FDB3A83126F3C23D70A45CE2000451620003DCCCCCD3E19999A3E19999A3DA3D70A3DCCCCCD3E19999A00000000')
@@ -44,15 +47,15 @@ def verify(path,manifest=None):
  text,functions,refs=parse_object(path)
  if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
  digest=hashlib.sha256(text).hexdigest()
- if manifest is None and digest in (DIRECT_MATRIX_TEXT_SHA256,DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256):
+ if manifest is None and digest in (DIRECT_MATRIX_TEXT_SHA256,DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256,DIRECT_PHASE_TEXT_SHA256):
   m['raw_text_sha256']=digest
-  if digest==DIRECT_ACTOR_TEXT_SHA256:
+  if digest in (DIRECT_ACTOR_TEXT_SHA256,DIRECT_PHASE_TEXT_SHA256):
    m['raw_owner_functions']['func_151592B8']['sha256']=DIRECT_ACTOR_BODY_SHA256
-  if digest in (DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256):
+  if digest in (DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256,DIRECT_PHASE_TEXT_SHA256):
    m['raw_owner_functions']['func_15158D2C']['sha256']=DIRECT_CLASSES_BODY_SHA256
-  if digest in (DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256):
+  if digest in (DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256,DIRECT_PHASE_TEXT_SHA256):
    m['raw_owner_functions']['func_151581D8']['sha256']=DIRECT_FORWARD_BODY_SHA256
-  if digest in (DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256):
+  if digest in (DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256,DIRECT_PHASE_TEXT_SHA256):
    selection=m['raw_owner_functions']['func_15158B3C']
    boundary=selection['value']+selection['size']
    selection.update(size=148,sha256=DIRECT_SELECTION_BODY_SHA256)
@@ -60,9 +63,12 @@ def verify(path,manifest=None):
     if f['value']>=boundary:f['value']+=4
    for table in ('raw_text_relocations','raw_literal_relocations'):
     m[table]={str(int(k)+4 if int(k)>=boundary else int(k)):v for k,v in m[table].items()}
-  if digest in (DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256):
+  if digest in (DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256,DIRECT_PHASE_TEXT_SHA256):
    m['raw_owner_functions']['func_15158224']['sha256']=DIRECT_TIMER_BODY_SHA256
   m['raw_owner_functions']['func_15158920']['sha256']=DIRECT_MATRIX_BODY_SHA256
+  if digest==DIRECT_PHASE_TEXT_SHA256:
+   m['raw_owner_functions']['func_1515A11C']['sha256']=DIRECT_PHASE_BODY_SHA256
+   m['raw_text_relocations']['8512']=m['raw_text_relocations'].pop('8508')
  if digest!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
  for name,want in m['raw_owner_functions'].items():
   f=functions[name];start,size=f['value'],f['size']
