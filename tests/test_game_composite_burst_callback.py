@@ -135,15 +135,8 @@ class CompositeBurstTests(unittest.TestCase):
         self.assertEqual(tuple(bound_blob(data, refs, None)), self.gold)
         with (C/'retail_word_patches.us.csv').open(newline='') as f:
             rows = [r for r in csv.DictReader(f) if r['function'] == FN]
-        self.assertEqual([int(r['offset'], 0)//4 for r in rows], [14, 15, 17])
-        raw = list(self.raw)
-        self.assertEqual([raw[k] for k in (17, 14, 15)], [self.gold[k] for k in (14, 15, 17)])
-        for r in rows:
-            i = int(r['offset'], 0)//4
-            self.assertEqual(raw[i], int(r['expected'], 0))
-            self.assertEqual((r['expected_relocations'], r['replacement_relocations']), ('-', '-'))
-            raw[i] = int(r['replacement'], 0)
-        self.assertEqual(tuple(raw), self.gold)
+        self.assertEqual(rows, [])
+        self.assertEqual(self.raw, self.gold)
 
     def test_retail_and_native_submissions(self):
         self.fixture = self.fragment + """

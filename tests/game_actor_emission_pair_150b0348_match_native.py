@@ -13,13 +13,15 @@ def little(blob,fields):
     for off,size in fields:
         assert not any(mask[off:off+size]);out[off:off+size]=blob[off:off+size][::-1];mask[off:off+size]=b'\1'*size
     return bytes(out),bytes(mask)
-def prepare():
-    source=(O/'candidate-v7.c').read_text();start=source.index('typedef struct {\n    s16 count, countRange;');stop=source.index('/* Snapshot the actor position once',start)
+def prepare(source=None, words=None):
+    if source is None:source=(O/'candidate-v7.c').read_text()
+    if words is None:words=streams()[0]
+    start=source.index('typedef struct {\n    s16 count, countRange;');stop=source.index('/* Snapshot the actor position once',start)
     header='#include <ultra64.h>\n#include "structs.h"\n'+source[start:stop]+'void func_150B0348(u8*,u8,s32);\n'
     root=header+body(source,FN)+'\n';rows=[];mask=None;count=0
     array=lambda xs:'{'+','.join('0x%Xu'%U(x)for x in xs)+'}'
     for c in native_cases():
-        machine=Machine(streams()[0],c).run().verify();v=reference(machine.initial,c)
+        machine=Machine(words,c).run().verify();v=reference(machine.initial,c)
         emission,which=little(machine.emissions[0],v['defined_emission_fields']);burst,bmask=little(machine.bursts[0],v['defined_burst_fields'])
         assert all(bmask)and sum(which)==104 and (mask is None or mask==which);mask=which
         initial=[read(machine.initial,ACTOR+0x14+4*i)for i in range(3)]
@@ -70,13 +72,13 @@ __attribute__((force_align_arg_pointer))void _start(void){u32 status=run();__asm
 '''
     harness=harness.replace('ROWS',',\n'.join(rows)).replace('MASK',array(mask))
     return root,harness,count
-def run_native(root,harness,label,opt):
+def run_native(root,harness,label,opt,output=O):
     paths=[]
     for suffix,text in(('root',root),('caller',harness)):
-        p=O/(label+'-'+suffix+'.c');assert not p.exists();p.write_text(text);paths.append(p)
-    exe=O/(label+'.bin');assert not exe.exists()
+        p=output/(label+'-'+suffix+'.c');assert not p.exists();p.write_text(text);paths.append(p)
+    exe=output/(label+'.bin');assert not exe.exists()
     q=subprocess.run(native_command(opt)+['-fstrict-aliasing','-flto',*(str(p)for p in paths),'-o',str(exe)],cwd=R,capture_output=True,text=True)
-    (O/(label+'-compile.log')).write_text(q.stdout+q.stderr);assert q.returncode==0 and not(q.stdout or q.stderr),q.stdout+q.stderr
+    (output/(label+'-compile.log')).write_text(q.stdout+q.stderr);assert q.returncode==0 and not(q.stdout or q.stderr),q.stdout+q.stderr
     q=subprocess.run([str(exe)],cwd=R,capture_output=True,text=True);assert not(q.stdout or q.stderr)
     return dict(profile=opt,exit_code=q.returncode,executable_SHA256=sha(exe),source_SHA256=[sha(p)for p in paths])
 def main():

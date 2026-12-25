@@ -11,9 +11,15 @@ def host_bytes(m,p,n,fields):
  return list(b)
 def main():
  target_packet.prepare()
+ installed=target_packet.installed()
+ source_path=(R/target_packet.MANIFEST['source'])if installed else O/'qualified-source.c'
+ return check_source(source_path,O,installed)
+
+def check_source(source_path,O,installed):
+ N=O/'replay-native'
  N.mkdir(exist_ok=True);prior=target_packet.TOOLROOT/'tests/fixtures'
  for n in('native_runtime.h','native_runtime.c','map.s'):shutil.copyfile(prior/('game_record_column_effect_15013778_'+n),N/n)
- source_path=(R/target_packet.MANIFEST['source'])if target_packet.installed()else O/'qualified-source.c';s=source_path.read_text();lo,hi=function_span(s,'func_15013778');body=s[lo:hi];declarations=s.split('/* Generated placeholder declarations. */')[0]
+ s=source_path.read_text();lo,hi=function_span(s,'func_15013778');body=s[lo:hi];declarations=s.split('/* Generated placeholder declarations. */')[0]
  header='#ifndef N121_TYPES\n#define N121_TYPES\n'+declarations+'\n#include "libc/string.h"\ns32 func_15013778(DispatchRecord40490 *);\n#endif\n'
  (N/'types.h').write_text(header);prefix='#define memcpy traced_memcpy\n#include "types.h"\n';(N/'target.c').write_text(prefix+body+'\n')
  lo,hi=function_span(s,'func_15013000');(N/'caller.c').write_text('#include "types.h"\n'+s[lo:hi]+'\ns32 call_target(DispatchRecord40490 *p){return func_15013778(p);}\n')
@@ -38,6 +44,6 @@ def main():
  profiles=[run(opt,N/'target.c','-'+opt)for opt in('O0','O2','O3')];controls=[]
  for label,old,new in [('zero-gate','+ 8) != 0','+ 8) == 0'),('wrong-diameter','+ 8) * 2.0f','+ 8) * 1.0f'),('unsigned-coordinate','*(s16 *)((u8 *)record + 0)','*(u16 *)((u8 *)record + 0)'),('wrong-size','sizeof(packet)','48'),('skip-sound-on-failure','        /* The legacy sound ABI','        if (effect == NULL) return 1;\n        /* The legacy sound ABI'),('wrong-half','+ 8) / 2','+ 8) >> 1'),('stale-position','func_1000FA64(0x67C, *(s16 *)((u8 *)record + 0)','func_1000FA64(0x67C, packet.position.unk0'),('wrong-return','return 1;','return 0;')]:
   assert old in body,label;p=N/(label+'.c');p.write_text(prefix+body.replace(old,new)+'\n');controls.append(run(label,p,expected=42))
- q=dict(cases_per_wrapper_profile=len(rows),wrappers=['direct_typed_call','existing_C_dispatcher'],executions=6*len(rows),profiles=profiles,controls=controls,SDK32=True,separate_caller_target_provider_TUs=True,strict_aliasing_LTO_trapping_UBSan=True,binary32_SSE=True,all52_initialized_payload_bytes_and_public_state_compared=True,sound_argument_narrowing_and_legacy_callback_checked=True,guest_only_literal_address_aliases_faults_and_NaN_payloads=True,source_SHA256=hashlib.sha256(source_path.read_bytes()).hexdigest(),source_installed=target_packet.installed(),matching_credit=0)
+ q=dict(cases_per_wrapper_profile=len(rows),wrappers=['direct_typed_call','existing_C_dispatcher'],executions=6*len(rows),profiles=profiles,controls=controls,SDK32=True,separate_caller_target_provider_TUs=True,strict_aliasing_LTO_trapping_UBSan=True,binary32_SSE=True,all52_initialized_payload_bytes_and_public_state_compared=True,sound_argument_narrowing_and_legacy_callback_checked=True,guest_only_literal_address_aliases_faults_and_NaN_payloads=True,source_SHA256=hashlib.sha256(source_path.read_bytes()).hexdigest(),source_installed=installed,matching_credit=0)
  (O/'replay-native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k not in('profiles','controls')}),flush=True)
 if __name__=='__main__':main()
