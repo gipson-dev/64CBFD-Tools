@@ -12,12 +12,12 @@ def native_cases():
         if any(v&0x7f800000==0x7f800000 for v in(c.scale,c.field04,c.field4C)):continue
         yield c
 
-def prepare():
-    selected=(O/'candidate-v5.c').read_text()
+def prepare(source=None, wrapper_root=B):
+    selected=(O/'candidate-v5.c').read_text() if source is None else source
     declarations=selected[selected.index('extern f32 D_800AA450;'):selected.index('/* Create the model')]
     header='#include <ultra64.h>\n#include <string.h>\n'+declarations
     root=header+'\n'+body(selected,FN)+'\n'
-    wrap=body((B/'conker/src/game/generated_15F680.c').read_text(),'func_15132A4C').replace('func_15132A4C(', 'actual_wrapper(',1)
+    wrap=body((wrapper_root/'conker/src/game/generated_15F680.c').read_text(),'func_15132A4C').replace('func_15132A4C(', 'actual_wrapper(',1)
     service=header+'\ntypedef struct ExtendedState15F680 ExtendedState15F680;\nvoid *func_1513264C(u8*,s32,s32,ExtendedState15F680*,s32,u8,s32);\n'+wrap+'\n'
     rows=[]
     for c in native_cases():

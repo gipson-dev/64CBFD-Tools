@@ -15,7 +15,8 @@ from tools.tests.game_owner_pool import normalized_pools
 from tools.pad_generated_object import parse_object
 FN='func_151B6010';SOURCE='src/game/generated_1E34C0.c';OWNER='generated_1E34C0';WORDS=145
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-SYMBOLS={n:r[1]for _,n,r,_ in symbol_rows((B/'conker/build/conker.us.elf').read_bytes())if n}
+symbol_root = R if os.environ.get('CBFD_PHASE_MODEL_INSTALLED') == '1' else B
+SYMBOLS={n:r[1]for _,n,r,_ in symbol_rows((symbol_root/'conker/build/conker.us.elf').read_bytes())if n}
 
 def commands(label):
     where=O/(label+'-make');target=where/(SOURCE+'.o');target.parent.mkdir(parents=True,exist_ok=True)
