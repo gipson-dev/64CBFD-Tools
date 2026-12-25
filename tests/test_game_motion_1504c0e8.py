@@ -1,5 +1,4 @@
 """Check movement animation selection against US code and native 32-bit execution."""
-import hashlib
 from pathlib import Path
 import shlex
 import struct
@@ -11,18 +10,6 @@ from tools.experiments.game_actor_state_tick_integration import elf_slot_offset,
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.tests.test_game_projected_packet_draw import native_command
-
-
-def schedule(raw):
-    words = list(struct.unpack('>475I', raw))
-    order = list(range(475))
-    # The helper can replace actor->unk31C. Only the path returning from
-    # it needs to reload v1. The bypass already holds that pointer.
-    assert words[118] == 0x11C00011
-    assert words[138] == 0x8C83031C and words[141] == 0x3C014080
-    words[118] += 1
-    order[136:142] = [138, 136, 137, 139, 141, 140]
-    return struct.pack('>475I', *(words[i] for i in order)), order
 
 
 ENTRY, END = 0x1504C0E8, 0x151FFFF0
@@ -239,10 +226,14 @@ class MotionTest(unittest.TestCase):
             cwd=C, text=True)
         cmd, = [shlex.split(row) for row in recipe.replace('\\\n', ' ').splitlines()
                 if row.startswith('../ido/') and row.endswith('src/game_77AD0.c')
-                and '-Wo,-loopunroll,0' not in row]
+                and ' -o build/src/game_77AD0.c.o.compact ' in row]
         with tempfile.TemporaryDirectory(dir=C / 'build') as tmp:
             src = Path(tmp) / 'motion.c'
-            src.write_text(cls.source)
+            if cmd[-1].startswith('build/'):
+                preprocess, = [row for row in recipe.splitlines() if row.endswith(' > ' + cmd[-1])]
+                src.write_bytes(subprocess.check_output(shlex.split(preprocess.split(' > ')[0]), cwd=C))
+            else:
+                src.write_text(cls.source)
             obj = src.with_suffix('.o')
             subprocess.run([*cmd[:-2], obj.relative_to(C), src.relative_to(C)],
                            cwd=C, check=True, capture_output=True)
@@ -251,12 +242,10 @@ class MotionTest(unittest.TestCase):
         cls.raw = struct.pack('>475I', *bound_blob(raw, refs, symbols))
 
 
-    def test_schedule_and_calls(self):
-        self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         'bb6fd48977576722a19581f08c01c6e30ac4daba4ea38033a2fd39c0d987731f')
-        self.assertEqual(schedule(self.raw)[0], self.gold)
+    def test_compiler_match_and_calls(self):
+        self.assertEqual(self.raw, self.gold)
         ledger = (self.project / 'retail_word_patches.us.csv').read_text()
-        self.assertEqual(ledger.count(',' + FN + ','), 6)
+        self.assertEqual(ledger.count(',' + FN + ','), 0)
         for pc, size in ((ENTRY, 1900), (0x1504C078, 64), (0x1504C0B8, 48)):
             off = elf_slot_offset(self.elf, pc, size)
             start = pc - 0x15000000 + 0x2D4B0
