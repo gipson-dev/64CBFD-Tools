@@ -5,7 +5,11 @@ from tools.experiments import game_oriented_quad_constructor_15165f80_match as t
 o=target_packet.OUT
 
 def main():
- source=target_packet.MANIFEST['selected_source'];assert (o/'selected-owner.c').read_text()==source;a=source.index('/* Initialize a flat or angle-oriented');body=source[a:source.index('\n}\n',a)+3];(o/'candidate-body.c').write_text(body)
+ source=target_packet.MANIFEST['selected_source'];assert (o/'selected-owner.c').read_text()==source
+ return exercise(source, target_packet.installed())
+
+def exercise(source, installed):
+ a=source.index('/* Initialize a flat or angle-oriented');body=source[a:source.index('\n}\n',a)+3];(o/'candidate-body.c').write_text(body)
  header='''typedef unsigned char u8;typedef signed char s8;typedef unsigned short u16;typedef short s16;typedef unsigned int u32;typedef int s32;typedef float f32;
 #define NULL ((void*)0)
 void *func_15167A68(s32,s32,s32,s32,u8,u8);void func_1517E05C(s32,s32,s32);f32 sinf(f32);f32 cosf(f32);void func_15165F80(s32,s32,s32,s32,s32,s32,s32,u8,s32);
@@ -46,5 +50,5 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){s32 result=ma
  profiles=[run('native-'+p,body,'-'+p,0)for p in('O0','O2','O3')];controls=[]
  for name,old,new in [('gate','created != NULL','created != NULL && selector != 255'),('angle-gate','angle == -1','angle == -2'),('signed-angle','angle * D_800A6C94','(u32)angle * D_800A6C94'),('angle-scale','angle * D_800A6C94','angle * -D_800A6C94'),('sine-scale','sinf(radians) * 127.0f','sinf(radians) * 126.0f'),('cosine-sign','-cosf(radians)','cosf(radians)'),('flat-y','(vertices - 0x2E) = y','(vertices - 0x2E) = y ^ 1'),('UV','0x2000','0x2001'),('selector','0xA8, 1, selector, 1','0xA8, 1, selector ^ 1, 1'),('category','(4, category, 0xA8','(4, category ^ 1, 0xA8'),('lifetime','created[0x92] = lifetime','created[0x92] = lifetime ^ 1'),('origin','func_1517E05C(x, y, z)','func_1517E05C(x, y ^ 1, z)')]:
   assert old in body,name;controls.append(dict(name=name,**run('control-'+name,body.replace(old,new),'-O2',42)))
- q=dict(cases_per_profile=4096,profiles=profiles,translation_units=3,actual_nine_argument_C_void_entry=True,typed_84_halfword_allocation_with_character_access=True,full_initialized_storage_canaries_calls_packets_coefficient_origin_and_MXCSR_compared=True,all_four_rounding_modes_signed_conversion_finite_trig_and_truncation=True,private_home_mutations_only_guest=True,providers_are_opaque_counterparts=True,strict_aliasing_UBSan_traps_LTO_types=True,no_signal_or_trap_counted_as_control=True,effective_controls=controls,source_installed=target_packet.installed(),matching_credit=0);(o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k!='effective_controls'}),flush=True);return q
+ q=dict(cases_per_profile=4096,profiles=profiles,translation_units=3,actual_nine_argument_C_void_entry=True,typed_84_halfword_allocation_with_character_access=True,full_initialized_storage_canaries_calls_packets_coefficient_origin_and_MXCSR_compared=True,all_four_rounding_modes_signed_conversion_finite_trig_and_truncation=True,private_home_mutations_only_guest=True,providers_are_opaque_counterparts=True,strict_aliasing_UBSan_traps_LTO_types=True,no_signal_or_trap_counted_as_control=True,effective_controls=controls,source_installed=installed,matching_credit=0);(o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k!='effective_controls'}),flush=True);return q
 if __name__=='__main__':main()
