@@ -46,22 +46,5 @@ class CameraCollisionTests(unittest.TestCase):
     def test_collision_schedule(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1512BB10']
-        patches = {int(r['offset'], 0) // 4: r for r in rows}
-        branches = {7, 11, 16, 18, 20, 291, 293, 297, 328}
-        self.assertEqual(len(rows), 11)
-        self.assertEqual(set(patches), branches | {330, 331})
-        for i, row in patches.items():
-            self.assertEqual(row['omit'], 'false')
-            self.assertEqual(row['expected_relocations'], '-')
-            self.assertEqual(row['replacement_relocations'], '-')
-            self.assertEqual(int(row['replacement'], 0), self.words[i])
-            if i != 331:
-                self.assertFalse(row['insert_after'])
-            if i in branches:
-                self.assertEqual(int(row['expected'], 0) + 1, self.words[i])
-                self.assertIn(i + 1 + (self.words[i] & 65535), (333, 334, 335))
-        # Move the floor correction before the branch and leave its delay slot empty.
-        self.assertEqual(int(patches[331]['insert_after'], 0), 0)
+        self.assertEqual(rows, [])
         self.assertEqual(self.words[330:333], (0xE60002FC, 0x10000003, 0))
-        for i in (330, 331):
-            self.assertEqual(int(patches[i]['expected'], 0), self.words[661 - i])

@@ -79,7 +79,7 @@ def swap(data,layout):
     for n in layout:z.extend(data[i:i+n][::-1]);i+=n
     return z
 def vectors():
-    out=[];rows=[];program=streams()[0]
+    out=[];rows=[];program=struct.unpack_from('>238I', ROM, 0xeb944) if INSTALLED else streams()[0]
     for row in cases():
         via,p,phase,mode,k=row
         if phase:continue
@@ -98,6 +98,9 @@ def main():
     source=(O/'selected-v29.c').read_text()
     body=(O/'candidate-v13.c').read_text()
     assert source.count(body.rstrip())==1 and json.loads((O/'qualification-v31.json').read_bytes())['passed']
+    print(exercise(body, dest, N))
+
+def exercise(body, dest, N):
     out,rows=vectors()
     assert set(map(len,rows))=={8}
     seq=lambda values:','.join('0x%xU'%U(v)for v in values)
@@ -118,7 +121,7 @@ def main():
         if change:assert body.count(change[0])==1
         f.write_text(H+(body.replace(*change)if change else body))
         for opt in ('-O0','-O2','-O3'):
-            flags=native_command(opt)+['-fstrict-aliasing','-Werror=lto-type-mismatch','-fno-builtin']+(['-flto']if opt!='-O0'else[])
+            flags=native_command(opt)+(['-include','cbfd_function_names.h'] if INSTALLED else [])+['-fstrict-aliasing','-Werror=lto-type-mismatch','-fno-builtin']+(['-flto']if opt!='-O0'else[])
             exe=N/(name+opt+'.exe')
             q=subprocess.run(flags+[str(f),str(N/'driver.c'),'-o',str(exe)],cwd=R,capture_output=True,text=True)
             exe.with_suffix('.log').write_text(q.stdout+q.stderr)
@@ -128,6 +131,6 @@ def main():
             results.append([name,opt,q.returncode])
         return results
     with ThreadPoolExecutor(max_workers=3) as pool:results=[row for group in pool.map(run,controls.items()) for row in group]
-    report=dict(passed=True,vectors=len(rows),full_word_trail_declaration=True,positive_entries=len(rows)*3,actual_C_callers=0,effective_C_controls=len(results)-3,strict_aliasing=True,UBSan_trap=True,SDK32=True,profiles=results,source_installed=False,new_matching_credit=0)
-    dest.write_text(json.dumps(report,indent=2)+'\n');print(report)
+    report=dict(passed=True,vectors=len(rows),full_word_trail_declaration=True,positive_entries=len(rows)*3,actual_C_callers=0,effective_C_controls=len(results)-3,strict_aliasing=True,UBSan_trap=True,SDK32=True,profiles=results,source_installed=INSTALLED,new_matching_credit=0)
+    dest.write_text(json.dumps(report,indent=2)+'\n');return report
 if __name__=='__main__':main()

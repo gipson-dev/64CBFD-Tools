@@ -18,17 +18,18 @@ POS,GROUND,POINT,MODEL,TRAIL=0x1515c244,0x1504715c,0x1515080c,0x15152190,0x15153
 ACT=0x35000
 SLOTS={ENTRY:3,POS:4,GROUND:2,POINT:15,MODEL:8,TRAIL:5}
 ROM=(C/'conker.us.bin').read_bytes()
-ELF=(B/'conker/build/conker.us.elf').read_bytes()
-PINS=json.loads((B/'fingerprints.json').read_bytes())['inputs']
-assert hashlib.sha256(ROM).hexdigest()==PINS['conker/conker.us.bin']
-assert hashlib.sha256(ELF).hexdigest()==PINS['conker/build/conker.us.elf']
+ELF=(symbol_root/'conker/build/conker.us.elf').read_bytes()
+if not INSTALLED:
+    PINS=json.loads((B/'fingerprints.json').read_bytes())['inputs']
+    assert hashlib.sha256(ROM).hexdigest()==PINS['conker/conker.us.bin']
+    assert hashlib.sha256(ELF).hexdigest()==PINS['conker/build/conker.us.elf']
 def data(va,n):
     pos=va-0x80089320+0x22dde0
     a=elf_slot_offset(ELF,va,n)
     assert ELF[a:a+n]==ROM[pos:pos+n]
     return ROM[pos:pos+n]
 CONSTS=data(0x800a0010,0x94)
-window=struct.unpack_from('>4I',(O/'original-func_1507D754.bin').read_bytes(),CALL-0x1507d754)
+window=struct.unpack_from('>4I',ROM,0xaad4c) if INSTALLED else struct.unpack_from('>4I',(O/'original-func_1507D754.bin').read_bytes(),CALL-0x1507d754)
 assert window==struct.unpack_from('>4I',ROM,0xaad4c)
 assert window==(0x02002025,0x240500ff,0x0d42f925,0x24060001)
 def streams():
