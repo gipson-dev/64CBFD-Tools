@@ -24,7 +24,7 @@ def main():
   int ordinal=setup_count++;if(stage++!=ordinal || a!=(ordinal?D_800B0E04:D_800B0E00)||b!=D_800902DC||c!=1||d!=-1||e!=0||f!=ordinal||g!=0||h!=-4)bad=1;
   if(!ordinal && mutation){D_800B0E04=(s32)0x12344321u;D_800902DC=(s32)0xfedcba98u;}return 0;
  }
- s32 func_1500FE30(void){if(stage++!=2)bad=1;return 0;}
+ void func_1500FE30(void){if(stage++!=2)bad=1;}
  void func_1500FF9C(void){if(stage++!=3)bad=1;}
  u8 *func_151491F4(s32 a,s32 b,s32 c,s32 d,s32 e,s32 f,s32 g,s32 h){
   if(stage++!=4||a!=300||b!=-1||c!=18||d!=0||e!=14||f!=4||g!=255||h!=0)bad=1;return alloc1?rec1:0;
