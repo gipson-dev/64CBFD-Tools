@@ -66,6 +66,43 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ViewLimitTests(unittest.TestCase):
+    def test_direct_view_limit(self):
+        import csv
+        import shlex
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+        from tools.experiments.game_paired_ground_constructor_match import payload
+        from tools.experiments.game_path_heading_turn_roles import bound_blob
+
+        game = ROOT / 'conker'
+        name = 'func_151108C4'
+        obj = 'build/src/game/generated_13D350.c.o'
+        with (game / 'retail_word_patches.us.csv').open(newline='') as stream:
+            self.assertNotIn(name, {r['function'] for r in csv.DictReader(stream)})
+        plan = subprocess.check_output(['make', '-Bn', obj], cwd=game, text=True)
+        args, = [shlex.split(line) for line in plan.splitlines()
+                 if '/cc -c ' in line and ' -o ' + obj + '.compact ' in line]
+        with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
+            raw = Path(tmp) / 'view.o'
+            subprocess.run([*args[:-2], raw, args[-1]], cwd=game, check=True)
+            code, refs = payload(raw, name)
+        self.assertEqual((len(code), len(refs)), (1080, 22))
+        # The owner binds its local read-only section to the start of the switch table.
+        table = 'jtbl_800A2E00_game'
+        normalized = {i: [(kind, table if sym == '.rodata' else sym) for kind, sym in rows]
+                      for i, rows in refs.items()}
+        self.assertEqual((code, normalized), payload(game / obj, name))
+        elf = (game / 'build/conker.us.elf').read_bytes()
+        symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
+        self.assertEqual((symbols[name], symbols[table]), (ENTRY, 0x800A2E00))
+        rom = (game / 'conker.us.bin').read_bytes()
+        retail = rom[0x13DD74:0x13DD74 + 1080]
+        words = bound_blob(code, normalized, symbols, elf_order=True)
+        self.assertEqual(struct.pack('>270I', *words), retail)
+        at = elf_slot_offset(elf, ENTRY, len(retail))
+        self.assertEqual(elf[at:at + len(retail)], retail)
+        pool = elf_slot_offset(elf, symbols[table], 288)
+        self.assertEqual(elf[pool:pool + 288], rom[0x2478C0:0x2479E0])
+
     def test_guest(self):
         rom=(ROOT/'conker/conker.us.bin').read_bytes()
         self.assertEqual(struct.unpack_from('>I',rom,0x13d6cc)[0],0x0d444231)
@@ -75,7 +112,8 @@ class ViewLimitTests(unittest.TestCase):
 
     def test_native(self):
         src=(ROOT/'conker/src/game/generated_13D350.c').read_text()
-        body=src[src.index('extern u8 D_800C35E8'):src.index('\n}',src.index('s32 func_151108C4('))+2]
+        start = src.index('s32 func_151108C4(f32 x,')
+        body = src[start:src.index('\n}', start)+2]
         header=r'''
 typedef float f32; typedef int s32; typedef unsigned int u32; typedef unsigned char u8;
 s32 D_800BE9F0, first, second, calls;
@@ -88,18 +126,18 @@ s32 func_150A29C8(u32 index,u32 id) {
         harness=r'''
 static int run(void) {
     D_800BE9F0=11;
-    if(func_151108C4(0,1218,0,1)!=160 || calls!=24)return 42;
+    if(func_151108C4(0,1218,0,1,90)!=160 || calls!=24)return 42;
     calls=0; first=1;
-    if(func_151108C4(0,2000,0,0)!=320 || calls!=2446)return 42;
-    if(func_151108C4(0,2000,0,1)!=0)return 42;
+    if(func_151108C4(0,2000,0,0,90)!=320 || calls!=2446)return 42;
+    if(func_151108C4(0,2000,0,1,90)!=0)return 42;
     calls=0; second=1;
-    if(func_151108C4(0,1000,0,-1)!=0)return 42;
+    if(func_151108C4(0,1000,0,-1,90)!=0)return 42;
     D_800BE9F0=60;
-    if(func_151108C4(3495,0,0,0)!=0)return 42;
+    if(func_151108C4(3495,0,0,0,90)!=0)return 42;
     D_800BE9F0=0;
-    if(func_151108C4(0,1800,0,27)!=185)return 42;
+    if(func_151108C4(0,1800,0,27,90)!=185)return 42;
     D_800BE9F0=19; D_800C35EA=1; D_800C35E8=2;
-    if(func_151108C4(0,0,0,0)!=320)return 42;
+    if(func_151108C4(0,0,0,0,90)!=320)return 42;
     return 0;
 }
 void _start(void) {
@@ -114,6 +152,6 @@ void _start(void) {
                 return subprocess.run([exe],timeout=10).returncode
             for opt in ('-O0','-O2','-O3'):
                 self.assertEqual(run(body,opt),0)
-            for old,new in [('3495.0f','3494.0f'),('1218.0f','1219.0f'),('0, 46','0, 45'),('51.0f','52.0f')]:
+            for old,new in [('3495.0f','3494.0f'),('1218.0f','1219.0f'),('0, 46','0, 45'),('51.0f','52.0f'),('upperLimit = 320','upperLimit = 319')]:
                 self.assertIn(old,body)
                 self.assertEqual(run(body.replace(old,new),'-O2'),42)
