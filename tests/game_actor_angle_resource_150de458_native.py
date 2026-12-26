@@ -45,7 +45,8 @@ def main():
   vals=[str(v)+'u'for v in vals]+[array(image(m,guest.ACTOR,160,fields))for m in(initial,expected)]+[array(guest.read(expected,guest.SYMS['D_80090204']+4*i)for i in range(4)),array(image(expected,guest.SYMS['D_800D9ED8'],128,qfields)),'{'+','.join(array(e)for e in events)+'}']
   rows.append('{'+','.join(vals)+'}')
  queue_initial=image(guest.fixture(guest.Case()),guest.SYMS['D_800D9ED8'],128,qfields)
- program=header+r'''
+ paired = 'D_80090204[][2]' in header
+ program=header+('#define PAIRED_RESOURCES 1\n' if paired else '')+r'''
 _Static_assert(sizeof(void*)==4&&sizeof(ActorAngleState10B7D0)==160,"actor ABI");
 _Static_assert(__builtin_offsetof(ActorAngleState10B7D0,flags)==0x73&&__builtin_offsetof(ActorAngleState10B7D0,velocityY)==0x5C&&__builtin_offsetof(ActorAngleState10B7D0,lifetime)==0x8A,"field layout");
 typedef struct {u32 ticks,seed,variant,mutation,capacity,finalTicks,finalCount,ncalls;u8 initial[160],expected[160];u32 table[4];u8 queue[128];u32 calls[4][6];}Fixture;
@@ -53,7 +54,15 @@ static const Fixture fixtures[]={
 '''+',\n'.join(rows)+r'''
 };
 static const u8 queueInitial[128]='''+array(queue_initial)+r''';
-s32 D_800BE9E4,D_80090204[4];static ActorAngleState10B7D0 actor;static u8 queueBytes[128],queueExpected[128];static u32 count,loads,event,error;static const Fixture*c;
+s32 D_800BE9E4;
+#ifdef PAIRED_RESOURCES
+s32 D_80090204[2][2];
+#define RESOURCE_AT(i) D_80090204[(i)/2][(i)%2]
+#else
+s32 D_80090204[4];
+#define RESOURCE_AT(i) D_80090204[i]
+#endif
+static ActorAngleState10B7D0 actor;static u8 queueBytes[128],queueExpected[128];static u32 count,loads,event,error;static const Fixture*c;
 static void copy(u8*d,const u8*s,u32 n){u32 i;for(i=0;i<n;i++)d[i]=s[i];}
 static int equal(const u8*a,const u8*b,u32 n){u32 i;for(i=0;i<n;i++)if(a[i]!=b[i])return 0;return 1;}
 static void wr32(u8*p,u32 v){u32 i;for(i=0;i<4;i++)p[i]=(u8)(v>>(8*i));}
@@ -62,7 +71,7 @@ static u32 extent(u32 i){const u32 a[]={0,1,511,512,513,0x7FFFFFFFu,0x80000000u,
 __attribute__((noinline,noclone)) u32 func_1510D0EC(s32 identity,s32*out,s32 priority,s32 retain){const u32*a;
  if(event>=c->ncalls||event>=4){error=1;return 0;}a=c->calls[event++];if(a[0]||a[1]!=(u32)identity||priority!=(s32)a[3]||retain!=(s32)a[4]||!out||((u32)out&3))error=2;
  *out=(s32)extent(loads);if(c->mutation&1){D_800BE9E4=(s32)0x87654321;actor.variant=c->variant^1;}
- if(c->mutation&2){D_80090204[c->variant*2+1]=(s32)(0x12340000u+loads);actor.flags^=3;}
+ if(c->mutation&2){RESOURCE_AT(c->variant*2+1)=(s32)(0x12340000u+loads);actor.flags^=3;}
  return address(loads++);}
 __attribute__((noinline,noclone)) void func_1510D874(s32 object,s32 start,s32 end,s32 first,s32 last){const u32*a;u8*p;
  if(event>=c->ncalls||event>=4){error=3;return;}a=c->calls[event++];if(a[0]!=1||(u32)object!=(u32)&actor||(u32)start!=a[2]||(u32)end!=a[3]||(u32)first!=a[4]||(u32)last!=a[5])error=4;
@@ -74,10 +83,10 @@ typedef void(*Update)(void*);
 static int check(Update fn){u32 n,i;for(n=0;n<sizeof(fixtures)/sizeof(fixtures[0]);n++){c=fixtures+n;loads=event=error=0;count=c->capacity;
  copy((u8*)&actor,c->initial,160);copy(queueBytes,queueInitial,128);copy(queueExpected,c->queue,128);
  for(i=c->capacity;i<c->finalCount;i++)wr32(queueExpected+i*16,(u32)&actor);
- D_800BE9E4=(s32)c->ticks;for(i=0;i<4;i++)D_80090204[i]=(s32)(0x692+i);
+ D_800BE9E4=(s32)c->ticks;for(i=0;i<4;i++)RESOURCE_AT(i)=(s32)(0x692+i);
  fn(&actor);if(error||event!=c->ncalls||(u32)D_800BE9E4!=c->finalTicks||count!=c->finalCount)return 1;
  if(!equal((u8*)&actor,c->expected,160)||!equal(queueBytes,queueExpected,128))return 2;
- for(i=0;i<4;i++)if((u32)D_80090204[i]!=c->table[i])return 3;
+ for(i=0;i<4;i++)if((u32)RESOURCE_AT(i)!=c->table[i])return 3;
  }return 0;}
 static int run(void){if(check(func_150DE458))return 10;
 '''

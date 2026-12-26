@@ -109,7 +109,7 @@ def cases():
  for flags in range(256):yield Case(seed=flags%8,flags=flags,kind=(12,0x800C,0,13)[flags%4],pattern=flags%5,mutation=flags%4)
  for ticks,pattern,kind,variant,capacity in itertools.product((0,1,2,255,256,0x7FFFFFFF,0x80000000,0xFFFFFFFF),range(5),(12,0x800C,0),(0,1),(0,7,8)):
   yield Case(seed=(ticks+pattern)%8,ticks=ticks,pattern=pattern,kind=kind,variant=variant,capacity=capacity,lifetime=(0,1,255)[capacity%3],mutation=pattern%4,phase=(pattern%2)*8)
-def main():
+def main(*, expected_helpers=(False, True)):
  ps=[words(out/n)for n in('retail-reference.o','qualified-padded.o','qualified-owner.o')];assert ps[0]==ps[1];visited=set();count=0
  for c in cases():
   initial=fixture(c);pair=[]
@@ -140,7 +140,7 @@ def main():
  for function in('func_1510D0EC','func_1510D874'):
   a=asm.index('glabel '+function+'\n');b=asm.index('endlabel '+function,a);rows=re.findall(r'/\* ([0-9A-F]+) ([0-9A-F]+) ([0-9A-F]{8}) \*/',asm[a:b]);off,addr=int(rows[0][0],16),int(rows[0][1],16);truth=rom[off:off+len(rows)*4];at=elf_slot_offset(elf,addr,len(truth));baseline_exact=elf[at:at+len(truth)]==truth;code.update(zip(range(addr,addr+len(truth),4),struct.unpack('>%dI'%len(rows),truth)))
   size=production_functions[function]['size'];production=elf[at:at+size];production_code.update(zip(range(addr,addr+size,4),struct.unpack('>%dI'%(size//4),production)));helpers.append(dict(function=function,original_words=len(rows),production_words=size//4,baseline_exact=baseline_exact))
- assert[helper['baseline_exact']for helper in helpers]==[False,True]
+ assert tuple(helper['baseline_exact'] for helper in helpers) == expected_helpers
  connected=0
  for c in(Case(seed=seed,variant=variant,capacity=capacity,flags=flags)for seed,variant,capacity,flags in itertools.product(range(4),(0,1),(0,7,8),(0,3))):
   initial=fixture(c)
