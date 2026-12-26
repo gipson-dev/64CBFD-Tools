@@ -215,7 +215,7 @@ def native(core,out):
     controls=dict(stub='s32 func_1509CF28(s32 resource,u32 *lastIndex){return 0;}',wrong_initial_count=body.replace('count = 0;','count = 1;'),
       wrong_depth=body.replace('(s32 *)&count, 3, 8, 0','(s32 *)&count, 2, 8, 0'),wrong_path=body.replace('(s32 *)&count, 3, 8, 0','(s32 *)&count, 3, 9, 0'),wrong_resource=body.replace('8, 0, resource','8, 0, resource + 1U'),
       wrong_failure_output=body.replace('*lastIndex = 0;','*lastIndex = 1;'),wrong_header_count=body.replace('*(u32 *)(loaded + 4) = count - 1','*(u32 *)(loaded + 4) = count'),wrong_output=body.replace('*lastIndex = count - 1','*lastIndex = count'),
-      skip_first=body.replace('index = 1;','index = 2;'),wrong_offset=body.replace('offset = 8;','offset = 16;'),subtract_base=body.replace('pair[0] +=','pair[0] -='),
+      skip_first=body.replace('index = 1','index = 2',1),wrong_offset=body.replace('offset = 8','offset = 16',1),subtract_base=body.replace('pair[0] +=','pair[0] -='),
       wrong_terminal_bit=body.replace('0x80000000U','0x40000000U'),retain_header_bits=body.replace('0x0FFFFFFF','0x7FFFFFFF'),wrong_footer_shift=body.replace('>> 1','>> 2'),
       skip_final_data=body.replace('pair[0] +=','if ((pair[1] & 0x80000000U) == 0) pair[0] +='),wrong_return=body.replace('return 1;','return 0;'))
     assert all(v!=body for v in controls.values());rows=[]
