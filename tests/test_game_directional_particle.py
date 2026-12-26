@@ -112,8 +112,10 @@ class DirectionalParticleTests(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.path = Path(temp.name)
         source = (ROOT/'conker/src/game/generated_1F2730.c').read_text()
-        cls.body = source[source.index('typedef struct { f32 x, y, z; } Point151C5F44;'):
-                          source.index('/* Submit one fixed input descriptor')]
+        types = source.index('typedef struct { f32 x, y, z; } Point151C5F44;')
+        end = source.index('\n', source.index('void *memcpy(', types))
+        start = source.index('void *func_151C5F44(', end)
+        cls.body = source[types:end] + '\n' + source[start:source.index('\n}', start)+2] + '\n'
         cls.types = """typedef signed char s8; typedef unsigned char u8; typedef short s16;
 typedef int s32; typedef unsigned int u32; typedef float f32;
 """
@@ -210,7 +212,7 @@ void *memcpy(void *to,const void *from,u32 n) {
         duration=input.durationBase=durations[j]; input.opaqueChance=(f32)opaque;
         for(i=0;i<192;i++) dst[i]=0xDA;
         stage=copies=0;
-        func_15154684(&input,0x18A,-33);
+        func_15154684(&input,(u8)0x18A,-33);
         if(error || stage!=8 || copies!=(fail?0:2)) return 1;
         if(!fail && (*(f32 *)(dst+168)!=input.mode || dst[176]!=1 || dst[177] ||
                      *(f32 *)(dst+180)!=D_800AAAF0)) return 2;
