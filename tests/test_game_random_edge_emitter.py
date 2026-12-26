@@ -190,8 +190,8 @@ if(capturedScale!=550 || capturedTag!=0xA7 || !trace_equals("FFFFFIIIIPSEIIT")) 
                        check=True, capture_output=True)
         words = list(struct.unpack('>' + 'I' * (binary.stat().st_size // 4), binary.read_bytes()))
         end = max(i for i, word in enumerate(words) if word == 0x03E00008) + 2
-        self.assertEqual(end, 176)
-        self.assertEqual(words[:end], raw_schedule(retail_words()))
+        self.assertEqual(end, 177)
+        self.assertEqual(words[:end], retail_words())
         targets = [0x10000000 | ((word & 0x3FFFFFF) << 2) for word in words[:end] if word >> 26 == 3]
         self.assertEqual(targets.count(0x150ADA20), 3)
         self.assertEqual(targets.count(0x150ADA68), 2)
@@ -209,16 +209,6 @@ CASES = [(v, r, f, mutate) for v in range(4)
 
 def retail_words():
     return list(struct.unpack_from('>177I', (ROOT/'conker/conker.us.bin').read_bytes(), 0x114b80))
-
-
-def raw_schedule(retail):
-    """Undo the retail copy of the shared slot load in the variant 1 exit."""
-    assert retail[114:117] == [0xe7a60054, 0x10000030, 0x93b800d7]
-    assert retail[116] == retail[163]
-    raw = retail[:114] + [0x1000002f, retail[114]] + retail[117:]
-    for i in (62, 65, 67, 101, 108):
-        raw[i] -= 1
-    return raw
 
 
 class EdgeGuest(dispatch.DispatchGuest):
@@ -318,12 +308,7 @@ class EdgeMatchTests(unittest.TestCase):
         self.assertEqual(len(refs), 10)
         with (c/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_150E76D0']
-        self.assertEqual([int(r['offset'], 0)//4 for r in rows], [62, 65, 67, 101, 108, 114, 115])
-        self.assertEqual([int(r['insert_after'], 0) for r in rows if r['insert_after']], [self.code[163]])
-
-    def test_raw_schedule(self):
-        self.code = raw_schedule(self.code)
-        self.test_paths()
+        self.assertEqual(rows, [])
 
 
 if __name__ == '__main__':
