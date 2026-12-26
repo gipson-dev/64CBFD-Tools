@@ -2,10 +2,10 @@
 from tools.tests.game_resource_effect_pair_150ebc80_match_guest import *
 from tools.tests.test_game_projected_packet_draw import native_command
 
-def prepare():
+def native_support(words, *, live=False):
     rows=[];cs=list(corpus())
     for c in cs:
-        m=Machine(variants()[0],c);end,calls,observations=reference(c,fixture(c),m.before,m.saved_f)
+        m=Machine(words,c);end,calls,observations=reference(c,fixture(c),m.before,m.saved_f)
         obs=iter(observations);events=[]
         for t,a in calls:
             values=list(a)+[0]*(7-len(a));point=[0]*3;header=[0]*5
@@ -18,7 +18,11 @@ def prepare():
         final=[((read(end,RECORD+at,2)^32768)-32768)for at in(0,2,4,8)]
         values=(c.effect,c.context,c.x,c.y,c.z,c.height,*c.randoms,*c.floats,c.parameter,c.mutation,c.seed,read(end,GLOBAL),*final)
         rows.append('{'+fmt(values[:6])+',{'+fmt(values[6:10])+'},{'+fmt(values[10:12])+'},'+fmt(values[12:16])+',{'+fmt(values[16:20])+'},{'+','.join(events)+'}}')
-    source=SELECTED.read_text();head=source[:source.index('s32 func_150EB484(f32 *,')];a=source.index('typedef struct {\n    u8 flags, reserved1;');z=source.index('/* Snapshot the resource',a);head+='\n'+source[a:z];root=definition(source,FN)
+    preset = (
+        'Effect15164780 *func_15164F0C(u8 k,u8 i,const EffectRange *a2,u8 e,s32 c)'
+        if live else 'void func_15164F0C(u8 k,u8 i,s32 a2,u8 e,s32 c)'
+    )
+    finish = 'return 0;' if live else ''
     support='''
 struct Event {u32 target,argc,args[7],point[3],header[5];};
 struct TestCase {u32 effect,context,x,y,z,height,randoms[4],floats[2],parameter,mutation,seed,wantGlobal,wantRecord[4];struct Event events[15];};
@@ -49,7 +53,7 @@ s32 func_150ADA20(void){u32 a[1]={0};observe(0x150ada20u,0,a,0,0);if(rngCount>=4
 f32 func_150ADA68(void){u32 a[1]={0};observe(0x150ada68u,0,a,0,0);if(floatCount>=2){error=11;return 0;}return fromBits(active->floats[floatCount++]);}
 void func_150E83AC(struct17*p,s16 d,u8 e,s32 c){u32 a[4]={0,(u32)(s32)d,e,(u32)c};observe(0x150e83acu,4,a,p,0);}
 u8*func_151D8868(u8*h,s32 n,u8 e,s32 c){u32 a[4]={0,(u32)n,e,(u32)c};observe(0x151d8868u,4,a,0,(TimedLevelRequest1188E0*)h);return results+callCount;}
-void func_15164F0C(u8 k,u8 i,s32 a2,u8 e,s32 c){u32 a[5]={k,i,(u32)a2,e,(u32)c};observe(0x15164f0cu,5,a,0,0);}
+''' + preset + r'''{u32 a[5]={k,i,(u32)a2,e,(u32)c};observe(0x15164f0cu,5,a,0,0);''' + finish + r'''}
 void func_151D3FF4(struct17*p,u8 e,s32 c){u32 a[3]={0,e,(u32)c};observe(0x151d3ff4u,3,a,p,0);}
 void func_151D5514(struct17*p,u8 e,s32 c){u32 a[3]={0,e,(u32)c};observe(0x151d5514u,3,a,p,0);}
 u8*func_151541B8(struct17*p,f32 a1,f32 a2,f32 a3,f32 a4,u8 e,s32 c){u32 a[7]={0,toBits(a1),toBits(a2),toBits(a3),toBits(a4),e,(u32)c};observe(0x151541b8u,7,a,p,0);return results+callCount;}
@@ -73,7 +77,13 @@ static s32 run(void){u32 n,i,skip,selected;const struct TestCase*c;
 }
 __attribute__((force_align_arg_pointer)) void _start(void){s32 code=run();__asm__ volatile("int $0x80"::"a"(1),"b"(code):"memory");__builtin_unreachable();}
 '''
-    return head,root,support,len(cs)
+    return support, len(cs)
+
+
+def prepare():
+    support, count = native_support(variants()[0])
+    source=SELECTED.read_text();head=source[:source.index('s32 func_150EB484(f32 *,')];a=source.index('typedef struct {\n    u8 flags, reserved1;');z=source.index('/* Snapshot the resource',a);head+='\n'+source[a:z];root=definition(source,FN)
+    return head,root,support,count
 
 def build_run(head,root,support,label,opt):
     p=O/(label+'.c');exe=p.with_suffix('.bin');assert not p.exists()and not exe.exists();p.write_text(head+'\n'+root+'\n'+support)

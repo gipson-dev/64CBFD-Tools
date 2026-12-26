@@ -169,7 +169,7 @@ class EmitterTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, syms), self.code)
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_150E5AE0']
-        self.assertEqual([int(r['offset'], 16) for r in rows], [596, 672, 692])
+        self.assertEqual(rows, [])
         caller, refs = payload(C/'build/src/game/generated_117490.c.o', 'func_150EA8E0')
         self.assertEqual(refs[12][0][1], 'func_150E5AE0')
         self.assertEqual(len(caller), 36)
@@ -242,7 +242,7 @@ static int run(void) {
         with tempfile.TemporaryDirectory() as temp:
             src, exe = Path(temp)/'emit.c', Path(temp)/'emit'
             src.write_text(source + START)
-            for opt in ('-O0', '-O2'):
+            for opt in ('-O0', '-O2', '-O3'):
                 cmd = [*native_command(opt), '-fno-builtin', '-mstackrealign', str(src), '-o', str(exe)]
                 proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, proc.stderr[:1500])
