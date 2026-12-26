@@ -51,7 +51,7 @@ class GameOrientedRecordOverlapTests(unittest.TestCase):
         position_wrapper = re.search(r"s32 func_15044CE4\([^;{]*\{\n.*?\n\}",
                                      source, re.S)
         wrapper_source = (root / "conker/src/game_75E60.c").read_text()
-        wrapper = re.search(r"f32 func_15048A40\(u8 arg0\) \{\n.*?\n\}",
+        wrapper = re.search(r"f32 func_15048A40\(u8 [A-Za-z_]\w*\) \{\n.*?\n\}",
                             wrapper_source, re.S)
         if record is None or body is None or wrapper is None or position_wrapper is None:
             raise AssertionError("overlap layout, body, or float-return wrapper was not found")
