@@ -1,4 +1,5 @@
 """Check trail interpolation, point eviction, particle failure and expiry in a 32-bit harness."""
+import csv
 import subprocess
 import tempfile
 from pathlib import Path
@@ -70,7 +71,7 @@ def check(source, conker):
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         (p/'probe.c').write_text(body+HARNESS)
-        for opt in ('-O0','-O2'):
+        for opt in ('-O0', '-O2', '-O3'):
             subprocess.run(['gcc','-m32',opt,'-fno-strict-aliasing','-DF3DEX_GBI_2',
                 '-D_LANGUAGE_C','-D_FINALROM','-Iinclude','-Iinclude/2.0L','-Iinclude/2.0L/PR',
                 str(p/'probe.c'),'-nostdlib','-static','-ffreestanding','-fno-pie','-o',str(p/'probe')],cwd=conker,check=True)
@@ -96,11 +97,15 @@ def compile_raw(source, conker, dest):
         text, funcs, relocs = parse_object(p/'owner.o')
         fn = funcs['func_150DCEA0']
         pos = fn['value']
-        assert fn['size'] == 1944
-        body = bytearray(text[pos:pos+1944])
+        with (conker / 'retail_word_patches.us.csv').open(newline='') as stream:
+            assert not any(row['function'] == 'func_150DCEA0' for row in csv.DictReader(stream))
+        assert fn['size'] == 1952
+        body = bytearray(text[pos:pos+1952])
+        bound = 0
         for off, entries in relocs.items():
-            if not pos <= off < pos+1944:
+            if not pos <= off < pos+len(body):
                 continue
+            bound += 1
             ((kind, name),) = entries
             val = int(name.split('_')[1],16)
             delta = {'R_MIPS_HI16':(val+32768)>>16, 'R_MIPS_LO16':val&65535,
@@ -108,15 +113,14 @@ def compile_raw(source, conker, dest):
             value, = struct.unpack_from('>I', body, off-pos)
             struct.pack_into('>I', body, off-pos, value+delta)
         orig = (conker/'conker.us.bin').read_bytes()[0x10a350:0x10aaf0]
-        w = struct.unpack('>486I',body)
-        ref = struct.unpack('>488I',orig)
-        assert w[:62]==ref[:62] and w[63:65]==ref[63:65] and w[66]==ref[66] and w[68:]==ref[70:]
-        assert w[62]+2==ref[62] and w[65]==ref[67]+(30<<16) and w[67]==ref[68]+(30<<11)
-        assert ref[65]==0 and ref[69]==0x46000786
+        assert bound == 28
+        assert body == orig
         dest.write_bytes(body)
 
 if __name__ == '__main__':
     import sys
+    if not __debug__:
+        raise SystemExit('Enable assertions')
     conker = Path(__file__).resolve().parents[2]/'conker'
     source = Path(sys.argv[2]).resolve() if len(sys.argv)>2 else conker/'src/game/generated_108E90.c'
     check(source, conker)
