@@ -5,8 +5,13 @@ sys.path.insert(0,str(Path.cwd()))
 from tools.experiments.game_remaining_donor_candidates import function_span
 from tools.experiments import game_phase_height_update_1511f788_match as target_packet
 o=target_packet.OUT;r=target_packet.ROOT
-def main():
- source=target_packet.MANIFEST['selected_source'];assert (o/'selected-owner.c').read_text()==source;lo,hi=function_span(source,'func_1511F788');body=source[lo:hi];end=source.index('} HeightPhaseState1511F788;')+len('} HeightPhaseState1511F788;');start=source.rfind('typedef struct {',0,end);types=source[start:end];(o/'candidate-body.c').write_text(body);(o/'candidate-types.h').write_text(types+'\n')
+def main(source=None, output=None):
+ o=target_packet.OUT if output is None else output
+ direct=source is not None
+ if not direct:
+  source=target_packet.MANIFEST['selected_source']
+  assert (o/'selected-owner.c').read_text()==source
+ lo,hi=function_span(source,'func_1511F788');body=source[lo:hi];end=source.index('} HeightPhaseState1511F788;')+len('} HeightPhaseState1511F788;');start=source.rfind('typedef struct {',0,end);types=source[start:end];(o/'candidate-body.c').write_text(body);(o/'candidate-types.h').write_text(types+'\n')
  header='''typedef unsigned char u8;typedef short s16;typedef unsigned int u32;typedef int s32;typedef float f32;
 '''+types+'''
 typedef struct{u32 pre[4];HeightPhaseState1511F788 state;u8 tail[24];u32 post[4];}Storage;
@@ -47,8 +52,20 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){s32 result=ma
   path=o/(name+'.c');path.write_text('#include "native-shared.h"\n'+text);exe=o/(name+'.exe');q=subprocess.run([*flags,opt,str(path),str(o/'native-provider.c'),str(o/'native-harness.c'),'-o',str(exe)],capture_output=True,text=True);(o/(name+'-compile.txt')).write_text(q.stdout+q.stderr);assert q.returncode==0,(name,q.stderr);q=subprocess.run([str(exe)],capture_output=True,timeout=30);report=dict(profile=opt,comparison_exit=q.returncode,diagnostic=list(struct.unpack('<4I',q.stdout))if len(q.stdout)==16 else q.stdout.hex(),source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),binary_sha256=hashlib.sha256(exe.read_bytes()).hexdigest());assert q.returncode==expected,(name,report);return report
  profiles=[run('native-'+p,body,'-'+p,0)for p in('O0','O2','O3')];controls=[]
  for name,old,new in [('gate','if (resetPhase != 0)','if (resetPhase == 0)'),('duration-product','threshold = threshold * divisor','threshold = (s32)((u32)threshold * 59u)'),('unsigned-division','threshold /= divisor','threshold = (s32)((u32)threshold / (u32)divisor)'),('phase-mask','& 0xFFFF','& 0x7FFF'),('coefficient','0.0054931640625f','0.010986328125f'),('amplitude','* 25.0f','* 24.0f'),('phase-step','10u *','11u *'),('timer-comparison','threshold < record->timer','threshold <= record->timer'),('fall-step','(u32)(s32)record->height - (u32)D_800BE9E4','(u32)(s32)record->height + (u32)D_800BE9E4'),('fall-boundary','< -10000','< -9999'),('delta','- (f32)previousHeight','+ (f32)previousHeight')]:
+  if direct:
+   if name=='gate':
+    old,new='D_800BE9B4 != 0','D_800BE9B4 == 0'
+   elif name=='duration-product':
+    old,new='product = threshold * divisor','product = threshold * 59'
+   elif name=='unsigned-division':
+    old,new='threshold = product / divisor','threshold = (s32)((u32)product / (u32)divisor)'
   assert old in body,name;controls.append(dict(name=name,**run('control-'+name,body.replace(old,new),'-O2',42)))
- old='    threshold = threshold * divisor;\n    threshold /= divisor;';assert old in body;controls.append(dict(name='duration-identity',**run('control-duration-identity',body.replace(old,'    (void)divisor;'),'-O2',42)))
+ old='    threshold = threshold * divisor;\n    threshold /= divisor;'
+ replacement='    (void)divisor;'
+ if direct:
+  old='    product = threshold * divisor;\n    threshold = product / divisor;'
+  replacement='    (void)divisor; (void)sizeof(product);'
+ assert old in body;controls.append(dict(name='duration-identity',**run('control-duration-identity',body.replace(old,replacement),'-O2',42)))
  assert '-fwrapv'in flags and '-fsanitize=undefined,float-cast-overflow'in flags
- q=dict(cases_per_profile=4096,profiles=profiles,compiler_command_prefix=flags,translation_units=3,actual_C_void_one_argument_ABI=True,canonical_source_record_type_and_all_offsets_asserted=True,full_initialized_storage_canaries_state_globals_calls_snapshots_and_MXCSR_compared=True,signed_duration_low_word_contract_explicit=True,native_fwrapv_required_for_pinned_N64_signed_integer_semantics=True,independent_reference_product_is_unsigned_32bit=True,all_32bit_duration_edge_domains_retained=True,no_claim_of_unflagged_generic_C_signed_overflow_semantics=True,strict_aliasing_UBSan_float_cast_traps_and_LTO_types=True,private_home_mutations_only_guest=True,finite_cosine_contract=True,no_signal_or_trap_counted_as_control=True,effective_controls=controls,source_installed=target_packet.installed(),matching_credit=0);(o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k!='effective_controls'}),flush=True);return q
+ q=dict(cases_per_profile=4096,profiles=profiles,compiler_command_prefix=flags,translation_units=3,actual_C_void_one_argument_ABI=True,canonical_source_record_type_and_all_offsets_asserted=True,full_initialized_storage_canaries_state_globals_calls_snapshots_and_MXCSR_compared=True,signed_duration_low_word_contract_explicit=True,native_fwrapv_required_for_pinned_N64_signed_integer_semantics=True,independent_reference_product_is_unsigned_32bit=True,all_32bit_duration_edge_domains_retained=True,no_claim_of_unflagged_generic_C_signed_overflow_semantics=True,strict_aliasing_UBSan_float_cast_traps_and_LTO_types=True,private_home_mutations_only_guest=True,finite_cosine_contract=True,no_signal_or_trap_counted_as_control=True,effective_controls=controls,source_installed=source==(r/target_packet.MANIFEST['source']).read_text(),matching_credit=0);(o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k!='effective_controls'}),flush=True);return q
 if __name__=='__main__':main()
