@@ -12,7 +12,11 @@ else:
 
 NAME='func_150C2C00'
 
-def verify(path):
+# Literal values and relocation sites are identical for both schedules.
+MOTION_XZ_SHA256 = '7a3ccd50d8b269c96a947751eafa04baab45a85b02bdb12401d4e69439051ce0'
+
+
+def verify(path, *, motion_xz=False):
     path=Path(path);data=path.read_bytes();header=ELF_HEADER.unpack_from(data)
     if header[0][:6]!=b'\x7fELF\x01\x02' or header[1]!=1 or header[2]!=8:
         raise ValueError('Expected a big-endian MIPS ELF32 relocatable object')
@@ -28,7 +32,8 @@ def verify(path):
     text,functions,relocations=parse_object(path)
     if NAME not in functions:raise ValueError('Motion function missing from owner')
     fn=functions[NAME];raw=text[fn['value']:fn['value']+fn['size']]
-    if len(raw)!=972 or hashlib.sha256(raw).hexdigest()!=manifest['raw_body_sha256']:
+    expected = MOTION_XZ_SHA256 if motion_xz else manifest['raw_body_sha256']
+    if len(raw)!=972 or hashlib.sha256(raw).hexdigest()!=expected:
         raise ValueError('Motion compiler body changed; update qualification first')
     refs={str(at-fn['value']):[list(x) for x in values] for at,values in relocations.items() if fn['value']<=at<fn['value']+fn['size']}
     if refs!=manifest['raw_relocations']:raise ValueError('Motion relocation set changed')
@@ -37,8 +42,12 @@ def verify(path):
     return dict(function=NAME,body_words=243,literal_bytes=80,pool_sha256=manifest['constant_pool_sha256'],verified=True)
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('object',type=Path);args=parser.parse_args()
-    try:report=verify(args.object)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--motion-xz', action='store_true',
+                        help='Require the nine-guard planar motion schedule')
+    parser.add_argument('object', type=Path)
+    args = parser.parse_args()
+    try:report=verify(args.object, motion_xz=args.motion_xz)
     except (ValueError,OSError) as exc:parser.exit(1,'Motion literal binding check failed: '+str(exc)+'\n')
     print(json.dumps(report))
 
