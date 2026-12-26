@@ -605,6 +605,8 @@ for(byte=0;byte<256;byte++) for(gate=0;gate<8;gate++) for(mutate=0;mutate<4;muta
                 self.assertEqual(model.r[2], 1 if secondary_byte == 255 else 0x87654321)
                 seen.update(model.visits)
             def canonical(value):
+                if self.raw == self.retail:  # Direct IDO output already has the retail frame.
+                    return value
                 if isinstance(value, tuple):
                     return tuple(canonical(item) for item in value)
                 return value + 8 if isinstance(value, int) and STACK - 0x600 <= value < STACK else value
@@ -683,6 +685,8 @@ for(byte=0;byte<256;byte++) for(gate=0;gate<8;gate++) for(mutate=0;mutate<4;muta
                     phase=phase, connected=code).run())
             # Shrinking this callback's frame translates nested scratch pointers by exactly eight.
             def canonical(value):
+                if self.raw == self.retail:  # Direct IDO output already has the retail frame.
+                    return value
                 if isinstance(value, tuple):
                     return tuple(canonical(item) for item in value)
                 return value + 8 if isinstance(value, int) and STACK - 0x600 <= value < STACK else value
