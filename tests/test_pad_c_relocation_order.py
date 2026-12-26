@@ -10,7 +10,7 @@ from tools.experiments.game_path_heading_turn_roles import bound_blob
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pad_c_object import emit_padded_assembly, join_slot_tail, retain_final_alignment
-from pad_generated_object import emit_padded_assembly as emit_slice, parse_object, validate_ordered_patches
+from pad_generated_object import emit_padded_assembly as emit_slice, parse_object, ordered_relocation_offsets
 
 
 class RelocationOrderTests(unittest.TestCase):
@@ -21,18 +21,58 @@ class RelocationOrderTests(unittest.TestCase):
             patch = dict(expected_relocations=[], replacement_relocations=[],
                          insert_after_relocations=[], omit=False, insert_after=None)
             patch.update(changes)
-            validate_ordered_patches('load', 8, 24, refs, {('load', offset): patch})
+            return ordered_relocation_offsets('load', 8, 24, refs, {('load', offset): patch})
 
-        check(0)
+        self.assertEqual(check(0), {4: 4, 12: 12})
+        self.assertEqual(check(0, omit=True), {4: 0, 12: 8})
+        self.assertEqual(check(8, insert_after=0), {4: 4, 12: 16})
         check(16, insert_after=0)
         check(20, omit=True)
-        for offset, changes in [(4, {}), (12, {}), (0, dict(omit=True)),
-                                (8, dict(insert_after=0)),
+        for offset, changes in [(4, {}), (12, {}),
                                 (16, dict(expected_relocations=refs[12])),
                                 (16, dict(replacement_relocations=refs[12])),
                                 (16, dict(insert_after=0, insert_after_relocations=refs[12]))]:
             with self.assertRaisesRegex(ValueError, 'ordered relocation'):
                 check(offset, **changes)
+
+    def test_moved_nop_preserves_out_of_order_pairs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def assemble(name, source):
+                path = root / (name + '.o')
+                subprocess.run(['mips-linux-gnu-as', '-EB', '-march=vr4300',
+                                '-o', path, '-'], input=source, check=True, text=True)
+                return path
+
+            original = assemble('raw', """
+.text
+.globl load
+.type load, @function
+load:
+.reloc .+8, R_MIPS_HI16, table
+.reloc .+12, R_MIPS_LO16, table
+.reloc ., R_MIPS_HI16, table
+.reloc .+20, R_MIPS_LO16, table
+.word 0x3C020000, 0, 0x3C030000, 0x24630000, 0, 0x2442000C
+.size load, .-load
+""")
+            layout = root / 'slice.s'
+            layout.write_text('glabel load\n' + ''.join(
+                f'/* {i:06X} {0x15000000+i:08X} 00000000 */ nop\n' for i in range(0, 24, 4)))
+            patches = root / 'patches.csv'
+            patches.write_text(
+                'filename,function,offset,expected,replacement,expected_relocations,'
+                'replacement_relocations,note,insert_after,insert_after_relocations,omit\n'
+                'example,load,4,0,0,-,-,omit,,,true\n'
+                'example,load,16,0,0,-,-,insert,0,-,false\n')
+            result = assemble('fitted', emit_slice(
+                original, layout, filename='example', word_patches_path=patches,
+                preserve_relocation_order=['load']))
+            data, _, refs = parse_object(result)
+            self.assertEqual(list(refs), [4, 8, 0, 20])
+            self.assertEqual(bound_blob(data[:24], refs, {'table': 0x7FFC}, elf_order=True),
+                             [0x3C020001, 0x3C030000, 0x24637FFC, 0, 0, 0x24428008])
 
     def test_final_alignment_uses_compiler_bytes(self):
         row = dict(name='last', address=0x15000004, end=0x15000010)

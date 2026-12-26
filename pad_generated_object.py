@@ -347,18 +347,22 @@ def parse_literal_objects(parser, args):
     return literal_objects
 
 
-def validate_ordered_patches(name, start, size, relocations, patches):
-    """Only allow word edits that leave the anchored relocation list intact."""
+def ordered_relocation_offsets(name, start, size, relocations, patches):
+    """Map input sites to output offsets without changing ELF pair order."""
     sites = {pc - start for pc in relocations if start <= pc < start + size}
-    last = max(sites, default=-1)
+    shifts = []
     for (function, offset), patch in patches.items():
         if function != name:
             continue
         if (offset in sites or patch["expected_relocations"] or
                 patch["replacement_relocations"] or patch["insert_after_relocations"]):
             raise ValueError(f"{name} patch at 0x{offset:X} touches an ordered relocation")
-        if offset < last and (patch["omit"] or patch["insert_after"] is not None):
-            raise ValueError(f"{name} patch at 0x{offset:X} shifts an ordered relocation")
+        if patch["omit"]:
+            shifts.append((offset, -4))
+        elif patch["insert_after"] is not None:
+            shifts.append((offset, 4))
+    return {site: site + sum(delta for at, delta in shifts if at < site)
+            for site in sites}
 
 
 def emit_padded_assembly(
@@ -488,7 +492,9 @@ def emit_padded_assembly(
         output.extend((f".globl {name}", f".type {name}, @function", f"{name}:"))
         start = symbol["value"]
         if name in ordered:
-            validate_ordered_patches(name, start, symbol["size"], source_relocations, word_patches)
+            mapped = ordered_relocation_offsets(
+                name, start, symbol["size"], source_relocations, word_patches
+            )
             # MIPS HI16 uses the next matching LO16 in relocation table order.
             # Sorting by instruction address can pair it with a different addend.
             # Anchor each directive at the function start before emitting words.
@@ -498,7 +504,7 @@ def emit_padded_assembly(
                         if target_symbol == ".rodata":
                             target_symbol = literal_bases.get(name, rodata_symbol) or target_symbol
                         output.append(
-                            f".reloc .+0x{offset - start:X}, {kind}, {target_symbol}"
+                            f".reloc .+0x{mapped[offset - start]:X}, {kind}, {target_symbol}"
                         )
             source_relocations = {}
         emitted_relative = 0
@@ -610,7 +616,7 @@ def main():
         action="append",
         default=[],
         metavar="FUNCTION",
-        help="retain compiler relocation order for a function with fixed relocation sites",
+        help="retain compiler relocation order for a function with edits to non-relocated instructions",
     )
     parser.add_argument(
         "--internal-label", action="append", default=[],
