@@ -14,7 +14,7 @@ class AttachmentEffectTests(unittest.TestCase):
         cls.root = Path(__file__).resolve().parents[2] / 'conker'
         cls.image = (cls.root / 'build/conker.us.elf').read_bytes()
         obj = cls.root / 'build/src/game/generated_1F2730.c.o'
-        cls.raw, cls.refs = payload(obj, 'func_151C5280')
+        cls.fitted, cls.refs = payload(obj, 'func_151C5280')
 
     def linked(self, address, size):
         start = elf_slot_offset(self.image, address, size)
@@ -30,24 +30,25 @@ class AttachmentEffectTests(unittest.TestCase):
     def test_frame_and_random_sample_slots(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_151C5280']
-        self.assertEqual(len(rows), 44)
-        self.assertEqual(len({r['offset'] for r in rows}), 44)
-        samples = {113: (176, 136), 115: (172, 140), 138: (176, 136), 147: (172, 140)}
+        words = struct.unpack('>194I', self.fitted)
+        self.assertEqual(words[0], 0x27BDFF20)
+        self.assertEqual(words[191], 0x27BD00E0)
+        # Only the two ordered random samples move out of the discarded up vector.
+        samples = {
+            113: (0xE7A000B0, 0xE7A00088),
+            115: (0xE7A000B4, 0xE7A0008C),
+            138: (0xC7A800B0, 0xC7A80088),
+            147: (0xC7B000B4, 0xC7B0008C),
+        }
+        self.assertEqual(len(rows), len(samples))
+        self.assertEqual({int(r['offset'], 0) for r in rows}, {4*i for i in samples})
         for row in rows:
             offset = int(row['offset'], 0)
-            before = int(row['expected'], 0)
-            after = int(row['replacement'], 0)
             self.assertNotIn(offset, self.refs)
-            self.assertEqual(struct.unpack_from('>I', self.raw, offset)[0], after)
-            self.assertEqual((before >> 21) & 31, 29)
-            self.assertEqual(before >> 16, after >> 16)
-            if offset == 0:
-                self.assertEqual((before, after), (0x27BDFF18, 0x27BDFF20))
-            elif offset // 4 in samples:
-                self.assertEqual((before & 65535, after & 65535), samples[offset // 4])
-            else:
-                self.assertGreaterEqual(before & 65535, 184)
-                self.assertEqual(after, before - 8)
+            before, after = samples[offset // 4]
+            self.assertEqual(int(row['expected'], 0), before)
+            self.assertEqual(int(row['replacement'], 0), after)
+            self.assertEqual(words[offset // 4], after)
 
     def test_attachment_and_random_calls(self):
         self.assertEqual(len(self.refs), 20)
