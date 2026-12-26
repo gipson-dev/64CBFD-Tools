@@ -359,14 +359,15 @@ if(cases!=544) return 5;
     def test_production_source_rows_and_complete_linked_identity(self):
         source = (self.root / 'conker/src/game_57FA0.c').read_text()
         body = re.search(r'u32 \*func_1502B110\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
-        self.assertEqual(body, source_body())
+        # Keep the guarded fixture above as a historical control.
+        direct = source_body().replace('while (depth >= 2)', 'for (; depth >= 2; depth--)')
+        self.assertEqual(body, direct.replace('        depth--;\n', ''))
+        record, words = screen.compile_candidate(self.root, self.output, 'direct', body)
+        self.assertEqual(record['diagnostics'], '')
+        self.assertEqual(words, self.retail)
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as file:
             rows = [r for r in csv.DictReader(file) if r['function'] == 'func_1502B110']
-        self.assertEqual(len(rows), 2)
-        self.assertEqual({int(r['offset'], 0): (int(r['expected'], 0), int(r['replacement'], 0)) for r in rows}, GUARDS)
-        for row in rows:
-            self.assertEqual((row['filename'], row['expected_relocations'], row['replacement_relocations'],
-                              row['insert_after'], row['omit']), ('game_57FA0', '-', '-', '', 'false'))
+        self.assertEqual(rows, [])
         functions, _, addresses = load_elf_functions(str(self.root / 'conker/build/conker.us.elf'),
                                                     'mips-linux-gnu-objdump')
         self.assertEqual(addresses['func_1502B110'], ENTRY)
