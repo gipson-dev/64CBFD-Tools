@@ -26,10 +26,17 @@ class GameThresholdUpdateTests(unittest.TestCase):
             raise unittest.SkipTest("host C compiler is unavailable")
         source = (Path(__file__).resolve().parents[2] /
                   "conker/src/game/generated_1D0840.c").read_text()
-        record = re.search(r"typedef struct \{\n    u8 pad0\[0x1A\];.*?\n\} UpdateRecord1D0840;",
-                           source, re.S)
-        body = re.search(r"s32 func_151A4900\(UpdateRecord1D0840 \*arg0, s32 arg1\) \{\n.*?\n\}",
-                         source, re.S)
+        if "} ThresholdParams1D0840;" in source:
+            record = re.search(
+                r"typedef struct \{\n    s16 switchLimit, secondScale;.*?\n\} ThresholdParams1D0840;"
+                r".*?\n\} ThresholdEffectRecord1D0840;", source, re.S)
+            record_type = "ThresholdEffectRecord1D0840"
+        else:
+            record = re.search(r"typedef struct \{\n    u8 pad0\[0x1A\];.*?\n\} UpdateRecord1D0840;",
+                               source, re.S)
+            record_type = "UpdateRecord1D0840"
+        body = re.search(r"s32 func_151A4900\(" + record_type +
+                         r" \*\w+, (s32 |void \*)\w+\) \{\n.*?\n\}", source, re.S)
         if record is None or body is None:
             raise AssertionError("threshold update source was not found")
         cls.directory = tempfile.TemporaryDirectory()
@@ -41,15 +48,16 @@ class GameThresholdUpdateTests(unittest.TestCase):
             "typedef uint8_t u8; typedef int16_t s16; typedef int32_t s32;\n"
             "typedef uint32_t u32; typedef float f32; s32 D_800BE9E4;\n" +
             record.group(0) + "\n" + body.group(0) + "\n" +
+            f"typedef {record_type} TestedRecord;\n" +
             "size_t recordOffset(int field) {\n"
             "switch (field) {\n"
-            "case 0: return offsetof(UpdateRecord1D0840, counter);\n"
-            "case 1: return offsetof(UpdateRecord1D0840, firstOutput);\n"
-            "case 2: return offsetof(UpdateRecord1D0840, secondOutput);\n"
-            "case 3: return offsetof(UpdateRecord1D0840, firstValue);\n"
-            "case 4: return offsetof(UpdateRecord1D0840, secondValue);\n"
-            "case 5: return offsetof(UpdateRecord1D0840, parameters);\n"
-            "default: return sizeof(UpdateRecord1D0840); } }\n"
+            "case 0: return offsetof(TestedRecord, counter);\n"
+            "case 1: return offsetof(TestedRecord, firstOutput);\n"
+            "case 2: return offsetof(TestedRecord, secondOutput);\n"
+            "case 3: return offsetof(TestedRecord, firstValue);\n"
+            "case 4: return offsetof(TestedRecord, secondValue);\n"
+            "case 5: return offsetof(TestedRecord, parameters);\n"
+            "default: return sizeof(TestedRecord); } }\n"
         )
         library = directory / "threshold.so"
         subprocess.run([compiler, "-shared", "-fPIC", "-O2", "-std=c99",
@@ -57,7 +65,8 @@ class GameThresholdUpdateTests(unittest.TestCase):
                        check=True, capture_output=True, text=True)
         cls.library = ctypes.CDLL(str(library))
         cls.update = cls.library.func_151A4900
-        cls.update.argtypes = [ctypes.POINTER(Record), ctypes.c_int32]
+        cls.update.argtypes = [ctypes.POINTER(Record),
+                               ctypes.c_void_p if body.group(1) == 'void *' else ctypes.c_int32]
         cls.update.restype = ctypes.c_int32
         cls.offset = cls.library.recordOffset
         cls.offset.argtypes = [ctypes.c_int]
