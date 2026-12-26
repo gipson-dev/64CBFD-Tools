@@ -107,9 +107,9 @@ NAME = 'func_1517FB9C'
 
 
 def guard_rows(raw, refs):
-    # IDO assigns seven spill slots differently. Move every access, including
+    # IDO assigns six spill slots differently. Move every access, including
     # both stores on alternate branches, and keep all instruction fields intact.
-    slots = {0: 4, 4: 8, 8: 64, 64: 68, 68: 72, 72: 76, 76: 80}
+    slots = {0: 4, 4: 8, 8: 64, 64: 68, 68: 76, 76: 80}
     rows = []
     for i, word in enumerate(struct.unpack('>633I', raw)):
         if (word >> 21 & 31) != 29 or word >> 26 not in (35, 43, 49, 57):
@@ -121,7 +121,7 @@ def guard_rows(raw, refs):
             new = word - offset + slots[offset]
             rows.append(f'generated_1AC2F0,func_1517FB9C,0x{i*4:X},0x{word:08X},0x{new:08X},'
                         '-,-,Normalize reflected overlay stack spill locations,,,false')
-    assert len(rows) == 16
+    assert len(rows) == 13
     return rows
 
 
@@ -173,7 +173,7 @@ def compile_candidate(body, original=None):
                      'requires Linux, Unicorn and the built US checkout')
 class OverlayCorners(unittest.TestCase):
     def test_overlay_commands(self):
-        # All four calls are in func_15180580. Only the retail caller is available.
+        # All four calls are in func_15180580. Check the retail call sites directly.
         rom = ROM.read_bytes()
         call = struct.pack('>I', 0x0C000000 | (ENTRY >> 2))
         expected = [0x1AE4F4, 0x1AE5A8, 0x1AE6A8, 0x1AE6C4]
