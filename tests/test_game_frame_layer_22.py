@@ -116,7 +116,7 @@ class FrameLayer22Tests(unittest.TestCase):
         src = (self.conker/'src/game/generated_11FF10.c').read_text()
         begin = src.rindex('typedef struct {', 0, src.index('} FrameLayerRecord2A60;'))
         body = src[begin:src.index('void func_150F2C8C(')]
-        self.fixture = '#include <ultra64.h>\nextern u8 D_800CC2D0[];\n' + body + DRIVER
+        self.fixture = '#include <ultra64.h>\nstruct struct127;\nextern u8 D_800CC2D0[];\n' + body + DRIVER
         self.run_host(CASES)
 
 
@@ -150,9 +150,8 @@ void func_10010630(u16 n, u8 *p, s32 c, s16 d, u16 e) {
 void func_15145A50(u8 *p) {
     if (p != D_800CC2D0 || events++ != 2U+!!D_800CC40C) error = 5;
 }
-s32 func_1507CD64(u8 *p, s32 n) {
-    if (p != D_800CC2D0 || n != 6 || events++ != 3U+!!D_800CC40C) error = 6;
-    return 0;
+void func_1507CD64(struct struct127 *p, s32 n) {
+    if ((u8 *)p != D_800CC2D0 || n != 6 || events++ != 3U+!!D_800CC40C) error = 6;
 }
 u8 *func_15083E90(u8 n) {
     if (n != 14 || events != resets*(4U+!!D_800CC40C)) error = 7;
