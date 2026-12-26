@@ -10,10 +10,30 @@ from tools.experiments.game_path_heading_turn_roles import bound_blob
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pad_c_object import emit_padded_assembly, join_slot_tail, retain_final_alignment
-from pad_generated_object import emit_padded_assembly as emit_slice, parse_object
+from pad_generated_object import emit_padded_assembly as emit_slice, parse_object, validate_ordered_patches
 
 
 class RelocationOrderTests(unittest.TestCase):
+    def test_ordered_schedule_edits(self):
+        refs = {12: [('R_MIPS_HI16', 'a')], 20: [('R_MIPS_LO16', 'a')],
+                32: [('R_MIPS_26', 'next')]}
+        def check(offset, **changes):
+            patch = dict(expected_relocations=[], replacement_relocations=[],
+                         insert_after_relocations=[], omit=False, insert_after=None)
+            patch.update(changes)
+            validate_ordered_patches('load', 8, 24, refs, {('load', offset): patch})
+
+        check(0)
+        check(16, insert_after=0)
+        check(20, omit=True)
+        for offset, changes in [(4, {}), (12, {}), (0, dict(omit=True)),
+                                (8, dict(insert_after=0)),
+                                (16, dict(expected_relocations=refs[12])),
+                                (16, dict(replacement_relocations=refs[12])),
+                                (16, dict(insert_after=0, insert_after_relocations=refs[12]))]:
+            with self.assertRaisesRegex(ValueError, 'ordered relocation'):
+                check(offset, **changes)
+
     def test_final_alignment_uses_compiler_bytes(self):
         row = dict(name='last', address=0x15000004, end=0x15000010)
         symbol = dict(value=12, size=8)

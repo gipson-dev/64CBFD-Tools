@@ -347,6 +347,20 @@ def parse_literal_objects(parser, args):
     return literal_objects
 
 
+def validate_ordered_patches(name, start, size, relocations, patches):
+    """Only allow word edits that leave the anchored relocation list intact."""
+    sites = {pc - start for pc in relocations if start <= pc < start + size}
+    last = max(sites, default=-1)
+    for (function, offset), patch in patches.items():
+        if function != name:
+            continue
+        if (offset in sites or patch["expected_relocations"] or
+                patch["replacement_relocations"] or patch["insert_after_relocations"]):
+            raise ValueError(f"{name} patch at 0x{offset:X} touches an ordered relocation")
+        if offset < last and (patch["omit"] or patch["insert_after"] is not None):
+            raise ValueError(f"{name} patch at 0x{offset:X} shifts an ordered relocation")
+
+
 def emit_padded_assembly(
     object_path,
     retail_path,
@@ -474,13 +488,12 @@ def emit_padded_assembly(
         output.extend((f".globl {name}", f".type {name}, @function", f"{name}:"))
         start = symbol["value"]
         if name in ordered:
-            if any(fn == name for fn, _ in word_patches):
-                raise ValueError(f"{name} requires an unpatched, in-slot body")
+            validate_ordered_patches(name, start, symbol["size"], source_relocations, word_patches)
             # MIPS HI16 uses the next matching LO16 in relocation table order.
             # Sorting by instruction address can pair it with a different addend.
             # Anchor each directive at the function start before emitting words.
             for offset, entries in source_relocations.items():
-                if start <= offset < start + emitted_size:
+                if start <= offset < start + symbol["size"]:
                     for kind, target_symbol in entries:
                         if target_symbol == ".rodata":
                             target_symbol = literal_bases.get(name, rodata_symbol) or target_symbol
@@ -597,7 +610,7 @@ def main():
         action="append",
         default=[],
         metavar="FUNCTION",
-        help="retain compiler relocation order for an unpatched in-slot function",
+        help="retain compiler relocation order for a function with fixed relocation sites",
     )
     parser.add_argument(
         "--internal-label", action="append", default=[],

@@ -13,9 +13,14 @@ def qualify(root,output,body):
  controls.append(('ignore-live-next-slot',body.replace('    u8 *record;','    u8 *record;\n    u8 *cachedNext;').replace('D_800DD198[D_800DD190] = *(u8 **)(record + 8);','D_800DD198[D_800DD190] = *(u8 **)(record + 8);\n                cachedNext = *(u8 **)(record + 8);').replace('record = D_800DD198[D_800DD190];','record = cachedNext;')))
  controls.append(('unsigned-next-index',body.replace('record = D_800DD198[D_800DD190];','record = D_800DD198[(u8)D_800DD190];')))
  controls.append(('omit-depth-decrement',body.replace('D_800DD190--;','(void)D_800DD190;')))
- controls.append(('skip-second-row',body.replace('row += 0x1A0;','row += 0x340;')))
- controls.append(('advisory-extra-depth-exit',body.replace('while (row != rowEnd);','while (row != rowEnd && D_800DD190 >= 0);')))
- controls.append(('advisory-prime-once',body.replace('        do {','        D_800DD190++;\n        do {',1).replace('            D_800DD190++;\n','')))
+ if 'for (row = 0; row < 2; row++)' in body:
+  controls.append(('skip-second-row',body.replace('row < 2','row < 1')))
+  controls.append(('advisory-extra-depth-exit',body.replace('row < 2','row < 2 && (row == 0 || D_800DD190 >= 0)')))
+  controls.append(('advisory-prime-once',body.replace('        for (row','        D_800DD190++;\n        for (row',1).replace('            D_800DD190++;\n','')))
+ else:
+  controls.append(('skip-second-row',body.replace('row += 0x1A0;','row += 0x340;')))
+  controls.append(('advisory-extra-depth-exit',body.replace('while (row != rowEnd);','while (row != rowEnd && D_800DD190 >= 0);')))
+  controls.append(('advisory-prime-once',body.replace('        do {','        D_800DD190++;\n        do {',1).replace('            D_800DD190++;\n','')))
  assert len(controls)==8 and all(text!=body for _,text in controls)
  rows=[];seen=set()
  for c in g.cases():

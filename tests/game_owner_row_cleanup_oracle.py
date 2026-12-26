@@ -119,11 +119,11 @@ def programs(layout):
   assert(regs[17],regs[18],regs[19],regs[20])==(s['depth'],s['slots'],s['table'],s['depth'])
  assert result[0]==result[2];return entry,s,result
 
-def qualify(root,output,raw_object=None):
+def qualify(root,output,raw_object=None,*,preserve_relocation_order=()):
  global r,o,RAW_OBJECT,NORM_OBJECT
  r,o=Path(root),Path(output);RAW_OBJECT=Path(raw_object)if raw_object is not None else o/'selected-final.o'
  NORM_OBJECT=o/'public-normalized-isolated.o';assembly=NORM_OBJECT.with_suffix('.s')
- assembly.write_text(emit_padded_assembly(RAW_OBJECT,o/'isolated-retail.s',filename='generated_1B8F40',word_patches_path=o/'proposed-guards.csv'))
+ assembly.write_text(emit_padded_assembly(RAW_OBJECT,o/'isolated-retail.s',filename='generated_1B8F40',word_patches_path=o/'proposed-guards.csv',preserve_relocation_order=preserve_relocation_order))
  subprocess.run(['mips-linux-gnu-as','-EB','-mtune=vr4300','-march=vr4300','-mabi=32','-I',str(r/'conker/include'),'-o',str(NORM_OBJECT),str(assembly)],capture_output=True,check=True)
  assert NORM_OBJECT.read_bytes()==(o/'normalized-isolated.o').read_bytes()
  all_cases=cases();root_cases=[];cyclic=[]
