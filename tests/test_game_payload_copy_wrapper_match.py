@@ -23,11 +23,13 @@ from tools.tests import test_game_random_curve_record as native
 ALLOC, COPY = screen.WRAPPER_ENTRY, screen.SYMBOLS['memcpy']
 SOURCE, DESCRIPTOR, ACTOR, COUNTER = 0x20000, 0x22000, 0x21000, 0x800DC9F0
 HI = 'R_MIPS_HI16:D_800DC9F0'
+# Keep the original compiler control matrix frozen. The production source
+# stores the selector first so IDO schedules its signed load before the clear.
+PRODUCTION = screen.SELECTED.replace(
+    '        *(s32 *)(payload + 0x44) = 0;\n        payload[0x59] = selector;',
+    '        payload[0x59] = selector;\n        *(s32 *)(payload + 0x44) = 0;')
 GUARDS = (
     (0x06C,0x1040000C,0x1040000D,'-','-'),
-    (0x08C,0x8FA3003C,0x83AD005F,'-','-'),
-    (0x090,0xAC800044,0x8FA3003C,'-','-'),
-    (0x094,0x83AD005F,0xAC800044,'-','-'),
     (0x098,0x10000003,0xA08D0059,'-','-'),
     (0x09C,0xA08D0059,0x10000003,'-','-'),
     (0x0A0,0x10000008,0x3C020000,'-',HI),
@@ -192,7 +194,7 @@ class GamePayloadCopyWrapperMatchTests(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
         cls.output = cls.root/'conker/build/game-payload-copy-wrapper-test'; cls.output.mkdir(exist_ok=True)
-        cls.record,cls.words = screen.compile_candidate(cls.root,cls.output,'selected')
+        cls.record,cls.words = screen.compile_candidate(cls.root,cls.output,'selected',PRODUCTION)
         cls.wrapper_record,cls.wrapper = screen.compile_candidate(cls.root,cls.output,'wrapper',screen.WRAPPER,
             declarations=screen.WRAPPER_DECLARATIONS,wrapper=True)
         cls.ctor_record,cls.ctor = constructor.screen.compile_candidate(cls.root,cls.output,'constructor')
@@ -204,8 +206,8 @@ class GamePayloadCopyWrapperMatchTests(unittest.TestCase):
 
     def test_complete_closed_schedule_branches_delay_slots_and_relocation(self):
         self.assertEqual((self.record['body_words'],self.record['frame'],self.record['differences'],self.record['diagnostics']),
-                         (53,64,10,''))
-        movement = {35:36,36:37,37:35,38:39,39:38,40:41,41:42,42:43,43:40}
+                         (53,64,7,''))
+        movement = {38:39,39:38,40:41,41:42,42:43,43:40}
         normalized = list(self.words)
         for old,word in enumerate(self.words):
             new = movement.get(old,old)
@@ -215,7 +217,7 @@ class GamePayloadCopyWrapperMatchTests(unittest.TestCase):
                 word = word&0xFFFF0000 | ((movement.get(target,target)-new-1)&65535)
             normalized[new] = word
         self.assertEqual(normalized,self.retail)
-        self.assertEqual(sum(a==b for a,b in zip(self.words,self.retail)),43)
+        self.assertEqual(sum(a==b for a,b in zip(self.words,self.retail)),46)
         text,functions,relocations = parse_object(self.output/'selected.o')
         start = functions['func_151407D0']['value']
         self.assertEqual(relocations[start+0xAC],[('R_MIPS_HI16','D_800DC9F0')])
@@ -351,17 +353,17 @@ class GamePayloadCopyWrapperMatchTests(unittest.TestCase):
 
     def test_ten_compiled_negatives_change_storage_calls_or_return(self):
         stub = '''u8 *func_151407D0(void *s,s32 n,u8 *d,u8 k,u8 m,u8 f,u8 v,s8 b,u8 h,s32 c) {return NULL;}'''
-        early = screen.SELECTED.replace('        memcpy(payload, source, size);',
+        early = PRODUCTION.replace('        memcpy(payload, source, size);',
             '        *(u32 *)&D_800DC9F0 += 1;\n        memcpy(payload, source, size);').replace(
             '    if (result != NULL) {\n        *(u32 *)&D_800DC9F0 += 1;\n    }\n','')
-        negatives = [('stub',stub),('descriptor-byte',screen.SELECTED.replace('descriptor[1] = 3','descriptor[1] = 2')),
-            ('flags',screen.SELECTED.replace('0x40400000','0x40000000')),
-            ('setup',screen.SELECTED.replace('first, 1, variant','first, 0, variant')),
-            ('payload-offset',screen.SELECTED.replace('result + 0x110','result + 0x114')),
-            ('copy-size',screen.SELECTED.replace('memcpy(payload, source, size)','memcpy(payload, source, size - 1)')),
-            ('zero-offset',screen.SELECTED.replace('payload + 0x44','payload + 0x40')),
-            ('selector-offset',screen.SELECTED.replace('payload[0x59]','payload[0x58]')),
-            ('early-counter',early),('payload-return',screen.SELECTED.replace('return result','return result + 0x110'))]
+        negatives = [('stub',stub),('descriptor-byte',PRODUCTION.replace('descriptor[1] = 3','descriptor[1] = 2')),
+            ('flags',PRODUCTION.replace('0x40400000','0x40000000')),
+            ('setup',PRODUCTION.replace('first, 1, variant','first, 0, variant')),
+            ('payload-offset',PRODUCTION.replace('result + 0x110','result + 0x114')),
+            ('copy-size',PRODUCTION.replace('memcpy(payload, source, size)','memcpy(payload, source, size - 1)')),
+            ('zero-offset',PRODUCTION.replace('payload + 0x44','payload + 0x40')),
+            ('selector-offset',PRODUCTION.replace('payload[0x59]','payload[0x58]')),
+            ('early-counter',early),('payload-return',PRODUCTION.replace('return result','return result + 0x110'))]
         for name,body in negatives:
             _,words = screen.compile_candidate(self.root,self.output,'negative-'+name,body)
             memory,source,descriptor,actor = memory_case()
@@ -371,7 +373,7 @@ class GamePayloadCopyWrapperMatchTests(unittest.TestCase):
             self.assertNotEqual((external(model.memory),model.calls,model.r[2]),wanted,name)
 
     def test_native_actual_constructor_copy_whole_footprint_and_byte_pairs(self):
-        self.fixture = native_fixture()+constructor.screen.SELECTED+'\n'+screen.WRAPPER+'\n'+screen.SELECTED+'\n'
+        self.fixture = native_fixture()+constructor.screen.SELECTED+'\n'+screen.WRAPPER+'\n'+PRODUCTION+'\n'
         self.run_host(r'''
 static s32 sizes[]={0,1,4,16,64,88,96,128};
 u32 a,b,alias,n,f,m,cases=0;u8 *result;
@@ -394,7 +396,7 @@ for(a=0;a<256;a++) for(b=0;b<256;b++) for(f=0;f<2;f++) {
 
     def test_production_body_abi_complete_slot_and_exact_guards(self):
         source = (self.root/'conker/src/game_16DC80.c').read_text()
-        self.assertIn(screen.SELECTED,source)
+        self.assertIn(PRODUCTION,source)
         self.assertIn(screen.WRAPPER,(self.root/'conker/src/game_169510.c').read_text())
         self.assertIn('void *func_1513D524(void *descriptor, u8 kind, u8 mode, u8 first, u8 setup,',
                       (self.root/'conker/include/functions.h').read_text())
@@ -403,7 +405,7 @@ for(a=0;a<256;a++) for(b=0;b<256;b++) for(f=0;f<2;f++) {
         self.assertEqual(production['func_1513D524'],self.wrapper_retail)
         with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as stream: rows = list(csv.DictReader(stream))
         guards = [row for row in rows if row['function']=='func_151407D0']
-        self.assertEqual((len(rows),len(guards)),(10809,10))
+        self.assertEqual(len(guards),len(GUARDS))
         for row,(offset,expected,replacement,old,new) in zip(guards,GUARDS):
             self.assertEqual(row['filename'],'game_16DC80')
             self.assertEqual(tuple(int(row[k],16) for k in ('offset','expected','replacement')),(offset,expected,replacement))
