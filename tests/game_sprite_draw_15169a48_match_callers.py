@@ -18,8 +18,10 @@ scope=dict(vars(g),service=effect)
 text=inspect.getsource(g.reference).replace('def reference(initial,c,home=None):','def reference_at(initial,c,home=None,cursor_argument=OUTPUT):')
 assert 'cursor=OUTPUT' in text;text=text.replace('cursor=OUTPUT','cursor=cursor_argument');exec(compile(text,'<qualified-root-reference-with-caller-cursor>','exec'),scope)
 reference_at=scope['reference_at']
-def fixture(c):
-    m=g.fixture(c);elf=(B/'conker/build/conker.us.elf').read_bytes();at=elf_slot_offset(elf,DESC,104*52)
+def fixture(c, elf=None):
+    if elf is None:
+        elf = (B/'conker/build/conker.us.elf').read_bytes()
+    m=g.fixture(c);at=elf_slot_offset(elf,DESC,104*52)
     for i,v in enumerate(elf[at:at+104*52]):m[DESC+i]=v
     for col in range(104):g.put(m,DESC+col*52+8,g.ENTRY if col==COLUMN else 0)
     d=DESC+COLUMN*52

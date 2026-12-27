@@ -110,7 +110,13 @@ def prepare():
     cases += [Case(7,63,0,0,0,i) for i in (25,26,27)]
     selected=(O/'candidate-v21.c').read_text();start=selected.index('typedef struct {\n    u32 unk0;')
     end=selected.index('/* Set sprite render state',start)
-    header='#include <ultra64.h>\n'+selected[start:end].replace('extern u32 D_800D2C9C, D_800A4AC8[];',BACKING)
+    declaration = 'extern u32 D_800D2C9C, D_800A4AC8[];'
+    backing = BACKING
+    if 'D_800A4AC8[][2];' in selected[start:end]:
+        declaration = 'extern u32 D_800D2C9C, D_800A4AC8[][2];'
+        backing = BACKING.replace('value[512]', 'value[256][2]')
+    assert selected[start:end].count(declaration) == 1
+    header='#include <ultra64.h>\n'+selected[start:end].replace(declaration,backing)
     header+='Gfx *func_15169A48(Gfx *,void *,s16);\nGfx *invokeSprite(Gfx *,void *,s16);\n'
     root='#include "native-types-v23.h"\n'+selected[end:]
     caller='#include "native-types-v23.h"\n__attribute__((noinline))Gfx*invokeSprite(Gfx*p,void*r,s16 v){Gfx*(*callback)(Gfx*,void*,s16)=func_15169A48;return callback(p,r,v);}\n'

@@ -15,11 +15,15 @@ from tools.tests.game_owner_pool import normalized_pools
 from tools.pad_generated_object import parse_object
 FN='func_15169A48';SOURCE='src/game/generated_196DB0.c';OWNER='generated_196DB0';WORDS=135
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-SYMBOLS={n:r[1] for _,n,r,_ in symbol_rows((B/'conker/build/conker.us.elf').read_bytes()) if n}
-accepted=(B/'tools/experiments/game_actor_placement_15085430_match.py').read_text()
-for name in('commands','compile_actual'):
-    node=next(n for n in ast.parse(accepted).body if isinstance(n,ast.FunctionDef) and n.name==name)
-    exec(compile(ast.get_source_segment(accepted,node),'<qualified-frozen-recipe-'+name+'>','exec'),globals())
+# Direct IDO verification supplies a live ELF and never runs frozen build recipes.
+live_elf = os.environ.get('CBFD_SPRITE_DRAW_15169A48_ELF')
+elf_path = Path(live_elf) if live_elf else B/'conker/build/conker.us.elf'
+SYMBOLS={n:r[1] for _,n,r,_ in symbol_rows(elf_path.read_bytes()) if n}
+if not live_elf:
+    accepted=(B/'tools/experiments/game_actor_placement_15085430_match.py').read_text()
+    for name in('commands','compile_actual'):
+        node=next(n for n in ast.parse(accepted).body if isinstance(n,ast.FunctionDef) and n.name==name)
+        exec(compile(ast.get_source_segment(accepted,node),'<qualified-frozen-recipe-'+name+'>','exec'),globals())
 def evaluate(source,label):
     dest=O/(label+'.json');assert not dest.exists();generated=compile_actual(source,label);raw=O/(label+'-owner.o');assert not raw.exists();raw.write_bytes(generated.read_bytes())
     data,refs=payload(raw,FN);words=tuple(bound_blob(data,refs,SYMBOLS));truth=struct.unpack('>'+str(WORDS)+'I',(O/'original-target.bin').read_bytes());_,functions,_=parse_object(raw)
