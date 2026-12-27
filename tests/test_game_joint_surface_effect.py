@@ -9,6 +9,11 @@ ENTRY = 0x150CBF80
 
 class JointSurfaceEffectTest(unittest.TestCase):
     def test_joint_surface_effect(self):
+        for raw in (False, True):
+            with self.subTest(raw=raw):
+                self.replay(raw)
+
+    def replay(self, raw):
         try:
             from unicorn import (
                 UC_ARCH_MIPS, UC_HOOK_CODE, UC_MODE_BIG_ENDIAN, UC_MODE_MIPS32, Uc,
@@ -30,6 +35,10 @@ class JointSurfaceEffectTest(unittest.TestCase):
         pos = elf_slot_offset(elf, ENTRY, 1720)
         code = elf[pos : pos + 1720]
         self.assertEqual(code, rom.read_bytes()[0xF9430:0xF9AE8])
+        if raw:
+            from tools.tests.game_surface_effect_compiler import raw_surface_effect
+            code = raw_surface_effect(self, root, elf, "F9430", "func_150CBF80",
+                                      code, 25, [0x528, 0x52C])
         u = Uc(UC_ARCH_MIPS, UC_MODE_BIG_ENDIAN | UC_MODE_MIPS32)
         for base in (0, 0x10000000, 0x15000000):
             u.mem_map(base, 0x200000)
@@ -110,3 +119,79 @@ class JointSurfaceEffectTest(unittest.TestCase):
                 self.assertEqual(calls.count(0x150ADA20), 5 * int(hit))
                 self.assertEqual(calls.count(0x151D5404), int(hit))
                 self.assertEqual(particles, [(41, 17, None), (15, 18, bytes([11, 42, 213]))] if hit else [])
+
+    def test_native_ring(self):
+        import subprocess
+        import tempfile
+        from tools.tests.test_game_projected_packet_draw import native_command
+        from tools.tests.test_game_row_destination_fill import START
+
+        root = Path(__file__).resolve().parents[2]
+        src = (root / "conker/src/game/generated_F9430.c").read_text()
+        src = src[:src.index("\n}", src.index("void func_150CBF80(")) + 2]
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "ring.c"
+            exe = target.with_suffix(".elf")
+            for opt in ("-O0", "-O2", "-O3"):
+                for mutant in (False, True):
+                    body = src.replace("ring.duration = 25;", "ring.duration = 20;") if mutant else src
+                    target.write_text(body + DRIVER + START)
+                    subprocess.run([*native_command(opt), "-mstackrealign", "-Wno-unused-variable",
+                                    target, "-o", exe], cwd=root, check=True)
+                    self.assertEqual(subprocess.run([exe], timeout=5).returncode, 2 if mutant else 0)
+
+
+DRIVER = r'''
+FlashPreset D_800A0640[3];
+f32 D_800A06C4, D_800A06C8;
+static int bad, rings, particles, hit, span;
+static u8 joints[64];
+static struct { u8 prefix[0x1D4]; u8 *matrix; } actor;
+
+void func_1504715C(HeightResult71820 *surface, void *a) { surface->height = 32; }
+void func_15143134(f32 *offset, f32 *out, u8 *joint) {
+    FlashPoint *p = (FlashPoint *)out;
+    p->x = 10; p->y = -20; p->z = 30;
+}
+s32 func_15046C80(f32 *p, u16 mode, f32 limit, HeightResult71820 *surface) {
+    if (p[1] != 180 || limit != -2020) bad = 1;
+    return hit;
+}
+void func_150CCD90(f32 z, f32 *r, f32 *g, f32 *b) { *r = 11; *g = 42; *b = 213; }
+s32 func_150ADA20(void) { return 0; }
+f32 func_150ADA68(void) { return 0.0f; }
+void *memcpy(void *dst, const void *src, unsigned int size) {
+    while (size--) ((u8 *)dst)[size] = ((const u8 *)src)[size];
+    return dst;
+}
+u8 *func_1513D668(void *a, s32 b, u8 c, u8 d, u8 e, u8 f, s16 g, f32 h, f32 i,
+                  s32 j, void *k, u8 l, s32 m, u8 n, s32 o) { return NULL; }
+void func_1514C678(f32 x, f32 y, f32 z, f32 scale, s16 a, s16 b, s16 duration,
+                   u8 kind, s32 c, f32 d, void *tint, u8 alpha) {
+    u8 *rgb = tint;
+    if (particles++ == 0) {
+        if (kind != 17 || tint || duration != 41) bad = 1;
+        D_800A06C4 = span * 50.0f;
+    } else if (kind != 18 || !rgb || rgb[0] != 11 || rgb[1] != 42 || rgb[2] != 213) bad = 1;
+}
+void *func_150C88D0(FlashRing *r, s32 a, u8 b, s32 c) {
+    rings++;
+    if (particles != 1 || r->origin.x != 10 || r->origin.y != 32 || r->origin.z != 30 ||
+        r->radius != 77 || r->fadeStep != span * 5 || r->step != span * 2) bad = 1;
+    return NULL;
+}
+void func_151D5404(f32 *p, f32 a, f32 b, f32 c, s32 d, s32 e, s32 f, s32 g) {}
+int run(void) {
+    actor.matrix = joints;
+    D_800A06C8 = 77;
+    for (hit = 0; hit < 2; hit++) {
+        for (span = 1; span <= 12; span++) {
+            rings = particles = 0;
+            D_800A06C4 = -1;
+            func_150CBF80((u8 *)&actor, span % 3, 1, 255);
+            if (bad || rings != hit || particles != 2 * hit) return 2;
+        }
+    }
+    return 0;
+}
+'''

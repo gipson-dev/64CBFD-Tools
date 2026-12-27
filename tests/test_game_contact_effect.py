@@ -139,6 +139,9 @@ class ContactTests(unittest.TestCase):
     def test_linked(self):
         syms = {n: r[1] for _, n, r, _ in symbol_rows(self.elf) if n}
         self.assertEqual(syms[FN], ENTRY)
+        from tools.tests.game_surface_effect_compiler import raw_surface_effect
+        retail = struct.pack(">192I", *self.words)
+        self.assertEqual(raw_surface_effect(self, C, self.elf, "105760", FN, retail, 17, []), retail)
         raw, refs = payload(C/'build/src/game/generated_105760.c.o', FN)
         self.assertEqual(len(refs), 17)
         self.assertEqual(bound_blob(raw, refs, syms), self.words)
