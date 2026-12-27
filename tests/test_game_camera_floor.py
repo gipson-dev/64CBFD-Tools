@@ -49,12 +49,13 @@ class CameraFloorTests(unittest.TestCase):
         self.assertEqual(self.image[start:start + 36], struct.pack('>9f', *([-10000] * 5), 10000, -10000, -10000, .85))
 
     def test_floor_allocation(self):
-        with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
+        self.check_allocation(self.root / 'retail_word_patches.us.csv')
+
+    def check_allocation(self, manifest):
+        with manifest.open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1512A390']
-        # Only the tracked actor spill and three register lifetimes may change.
+        # Only the tracked actor spill and the final mode check registers may change.
         masks = {7: 100 ^ 88, 24: 100 ^ 88}
-        masks.update({i: 2 << 16 for i in (210, 213, 216, 225, 227, 367, 369)})
-        masks.update({i: 2 << 11 for i in (221, 375)})
         masks.update({i: 12 << 16 for i in (501, 505, 515)})
         masks.update({517: 12 << 21, 519: 1 << 16, 521: (1 << 21) | (23 << 16), 522: 23 << 21})
         self.assertEqual(len(rows), len(masks))
