@@ -90,7 +90,9 @@ def programs(core,q,c):
     syms={'D_800BE9E4':symbol(c)}
     # Retail/normalized words are literally equal at the original bindings.
     normal=list(bound_blob(q['normal'],q['normal_refs'],syms));raw=list(bound_blob(q['raw'],q['refs'],syms))
-    truth=list(struct.unpack('>60I',(core.ROOT/'conker/conker.us.bin').read_bytes()[core.ROM:core.ROM+240]))
+    if 'retail_words' not in q:
+        q['retail_words'] = struct.unpack_from('>60I', (core.ROOT/'conker/conker.us.bin').read_bytes(), core.ROM)
+    truth = list(q['retail_words'])
     addr=symbol(c);truth[1]=(truth[1]&0xFFFF0000)|((addr+0x8000)>>16&65535);truth[28]=(truth[28]&0xFFFF0000)|(addr&65535)
     assert truth==normal
     return truth,normal,raw
@@ -166,9 +168,9 @@ def native(core,out):
     body=core.SELECTED
     controls=dict(stub='void func_15115F68(u8 *state) {(void)state;}',
       unsigned_divisor=body.replace('s8 divisor','u8 divisor'),
-      unsigned_increment=body.replace('s8 increment','u8 increment'),
+      unsigned_increment=body.replace(', increment =', '; s8 increment =').replace('s8 increment','u8 increment'),
       unsigned_upper=body.replace('s8 upper','u8 upper'),
-      unsigned_lower=body.replace('s8 lower','u8 lower'),
+      unsigned_lower=body.replace(', lower =', '; s8 lower =').replace('s8 lower','u8 lower'),
       wrong_pending=body.replace('*(f32 *)(state + 0x7C) /','*(f32 *)(state + 0x80) /'),
       wrong_division=body.replace('/ (f32)divisor','* (f32)divisor'),
       wrong_addition_order=body.replace('*(f32 *)state += *(f32 *)(state + 0x7C) / (f32)divisor + (f32)increment;',
