@@ -58,7 +58,10 @@ int main(void){
 """
 
 def check(source,conker):
-    text=source.read_text()
+    text = source.read_text()
+    if 'void func_1511CB44(' not in text:
+        origin = text.index('void func_1511CB2C(')
+        text = text[:text.index('\n}', origin) + 2] + '\n' + source.with_name('wave_surface.c').read_text()
     body="""#include <ultra64.h>
 extern u8 D_800BE9C0;
 extern s32 D_800BE9E4,D_800BE9F0;
@@ -86,7 +89,9 @@ def compile_raw(source, conker, dest, manifest=None):
     from tools.pad_generated_object import parse_object
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
-        shutil.copyfile(source, p/'owner.c')
+        split = 'void func_1511CB44(' not in source.read_text()
+        unit = source.with_name('wave_surface.c') if split else source
+        shutil.copyfile(unit, p/'owner.c')
         (p/'include').symlink_to(conker/'include')
         flags = ('-c -32 -G 0 -Xfullwarn -Xcpluscomm -signed -nostdinc -non_shared '
                  '-Wab,-r4300_mul -D_LANGUAGE_C -D_FINALROM -DF3DEX_GBI_2 -D_MIPS_SZLONG=32 '
@@ -125,6 +130,12 @@ def compile_raw(source, conker, dest, manifest=None):
                             972: 'R_MIPS_HI16', 976: 'R_MIPS_LO16'}
         with (manifest or conker/'retail_word_patches.us.csv').open() as stream:
             rows = [row for row in csv.DictReader(stream) if row['function'] == 'func_1511CB44']
+        if split:
+            # The dedicated unit owns exactly these two constants at offsets 0 and 4.
+            assert not rows and first == 0 and second == 4
+            assert body == orig
+            dest.write_bytes(body)
+            return
         assert len(rows) == len(bindings)
         for row, (offset, kind) in zip(sorted(rows, key=lambda r: int(r['offset'], 0)),
                                        sorted(bindings.items())):
