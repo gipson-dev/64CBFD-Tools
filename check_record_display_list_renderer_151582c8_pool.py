@@ -47,7 +47,12 @@ DIRECT_HEIGHT_BODY_SHA256='bbb7030c5136cecb6a0400378296cdb618921d925bd00247cd8b1
 # Only func_151580B0 offsets 0xA4 and 0xAC differ from the height profile.
 DIRECT_EFFECT_TEXT_SHA256='09ed379cc20b8165d2846011aa63c2828e4fb3e4bc8acc60093486e43301f8fc'
 DIRECT_EFFECT_BODY_SHA256='44343b42d705e4e240849df983b797829d436e6c9f57eaa65bcf1d609b502a12'
-HEIGHT_PROFILES=(DIRECT_HEIGHT_TEXT_SHA256,DIRECT_EFFECT_TEXT_SHA256)
+# The direct selector removes ten shift masks. All later compact functions
+# and their relocation sites move back 40 bytes before retail padding.
+DIRECT_SELECTOR_TEXT_SHA256='cc2621f7f4f54cafa4d669967f89dc830b49682fe0f76fff71c139f7c7385a6b'
+DIRECT_SELECTOR_BODY_SHA256='b68c08768b8d28092f0281a08c7df98f2519e141603711761a39815e9d8e471e'
+EFFECT_PROFILES=(DIRECT_EFFECT_TEXT_SHA256,DIRECT_SELECTOR_TEXT_SHA256)
+HEIGHT_PROFILES=(DIRECT_HEIGHT_TEXT_SHA256,*EFFECT_PROFILES)
 POSITION_PROFILES=(DIRECT_POSITION_TEXT_SHA256,DIRECT_FACTORY_TEXT_SHA256,*HEIGHT_PROFILES)
 NAME='func_151582C8'
 MANIFEST='game_record_display_list_renderer_151582c8_manifest.json'
@@ -86,7 +91,7 @@ def verify(path,manifest=None):
   if digest in (DIRECT_PHASE_TEXT_SHA256,*POSITION_PROFILES):
    m['raw_owner_functions']['func_1515A11C']['sha256']=DIRECT_PHASE_BODY_SHA256
    m['raw_text_relocations']['8512']=m['raw_text_relocations'].pop('8508')
-  if digest==DIRECT_EFFECT_TEXT_SHA256:
+  if digest in EFFECT_PROFILES:
    m['raw_owner_functions']['func_151580B0']['sha256']=DIRECT_EFFECT_BODY_SHA256
   if digest in HEIGHT_PROFILES:
    m['raw_owner_functions']['func_15159084']['sha256']=DIRECT_HEIGHT_BODY_SHA256
@@ -100,6 +105,14 @@ def verify(path,manifest=None):
     if f['value']>=boundary:f['value']+=4
    for table in ('raw_text_relocations','raw_literal_relocations'):
     m[table]={str(int(k)+4 if int(k)>=boundary else int(k)):v for k,v in m[table].items()}
+  if digest==DIRECT_SELECTOR_TEXT_SHA256:
+   selector=m['raw_owner_functions']['func_1515942C']
+   boundary=selector['value']+selector['size']
+   selector.update(size=360,sha256=DIRECT_SELECTOR_BODY_SHA256)
+   for f in m['raw_owner_functions'].values():
+    if f['value']>=boundary:f['value']-=40
+   for table in ('raw_text_relocations','raw_literal_relocations'):
+    m[table]={str(int(k)-40 if int(k)>=boundary else int(k)):v for k,v in m[table].items()}
  if digest!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
  for name,want in m['raw_owner_functions'].items():
   f=functions[name];start,size=f['value'],f['size']
