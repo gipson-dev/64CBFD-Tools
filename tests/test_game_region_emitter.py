@@ -1,5 +1,8 @@
 """Exercise the region emitter against its linked slot and a native SDK32 build."""
 import csv
+import shlex
+
+from tools.check_rate_driven_emitter_150e9e34_pool import _sections
 import struct
 import subprocess
 import tempfile
@@ -205,18 +208,26 @@ class RegionEmitterTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, symbols), self.words)
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
-        self.assertEqual([int(r['offset'], 0)//4 for r in guards],
-                         [174, 176, 177, 178, 179, 180, 183, 184, 188])
-        for row in guards:
-            change = int(row['expected'], 0) ^ int(row['replacement'], 0)
-            mask = 31 << 16
-            if int(row['offset'], 0) == 178*4:
-                mask |= 31 << 21
-            self.assertEqual(change & ~mask, 0)
-            self.assertFalse(row['insert_after'])
-            self.assertEqual(row['expected_relocations'], '-')
-            self.assertEqual(row['replacement_relocations'], '-')
-            self.assertEqual(row['omit'], 'false')
+        self.assertEqual(guards, [])
+
+        # Compare before padding, including the constants carried by this object.
+        obj = 'build/' + SOURCE + '.o'
+        plan = subprocess.check_output(['make', '-Bn', obj], cwd=C, text=True,
+                                       stderr=subprocess.PIPE)
+        command, = [line for line in plan.splitlines()
+                    if '/cc -c ' in line and ' -o ' + obj + '.compact ' in line]
+        args = shlex.split(command)
+        self.assertEqual(args[-1], SOURCE)
+        with tempfile.TemporaryDirectory(dir='/tmp') as directory:
+            raw = Path(directory) / 'region.o'
+            subprocess.run(args[:-2] + [raw, SOURCE], cwd=C, check=True)
+            code, relocations = payload(raw, NAME)
+            sections, chunk = _sections(raw.read_bytes())
+            pool, = [chunk(row[4], row[5]) for _, name, row in sections if name == '.rodata']
+        self.assertEqual(pool, struct.pack('>4I', *g.LITERALS))
+        bindings = {off: [(kind, 'D_800A2450' if sym == '.rodata' else sym)
+                          for kind, sym in entries] for off, entries in relocations.items()}
+        self.assertEqual((code, bindings), (data, refs))
 
     def test_paths(self):
         visited = set()
@@ -225,9 +236,33 @@ class RegionEmitterTests(unittest.TestCase):
         missing = [i for i, w in enumerate(self.words) if g.ENTRY+4*i not in visited]
         self.assertEqual(missing, [])
 
+    def test_dispatcher(self):
+        entry = 0x15149264
+        caller = struct.unpack_from('>45I', self.rom, 0x176714)
+        connected = dict(zip(range(g.ENTRY, g.ENTRY + 904, 4), self.words))
+        for flags in (0, 1):
+            for mask in (0, 1, 3):
+                for phase in (0, 8):
+                    case = g.Case(flags=flags, allocation_mask=mask, phase=phase)
+                    memory = g.fixture(case)
+                    memory[g.RECORD + 13] = 0
+                    memory[g.RECORD + 17] = 38
+                    g.put(memory, 0x8008A580, g.ENTRY)
+                    vm = g.Oracle(caller, case, entry=entry, connected=connected, memory=memory).run()
+                    final, calls, observations, fcsr = g.reference(vm.initial, case, home=vm.home)
+                    self.assertEqual(vm.calls, [(g.ENTRY, (g.RECORD,))] + calls)
+                    self.assertEqual(vm.observations[1:], observations)
+                    self.assertEqual(g.public(vm.memory), g.public(final))
+                    self.assertEqual(vm.fcsr, fcsr)
+
     def test_native(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)
             self.assertEqual(vectors(path), 255)
             for opt in ('-O0', '-O2', '-O3'):
-                self.assertEqual(execute((C/SOURCE).read_text(), path, opt), 0, opt)
+                source = (C/SOURCE).read_text()
+                self.assertEqual(execute(source, path, opt), 0, opt)
+            for bit in ('0x8000', '0x4000'):
+                changed = source.replace(' | ' + bit, '', 1)
+                self.assertNotEqual(source, changed)
+                self.assertEqual(execute(changed, path, '-O2'), 1, bit)
