@@ -22,6 +22,9 @@ def main():
   'mode':('second * 219.0f + 77.0f, mode','second * 219.0f + 77.0f, mode ^ 1'),
   'selector':('0, 0, 1, 0, selector, 1','0, 0, 1, 0, selector ^ 1, 1'),
  }
+ # The historical constructor reads the global separately for each axis.
+ if 'f32 scale = D_800A9D8C;' in selected:
+  controls['velocity_scale']=('scale = D_800A9D8C;', 'scale = D_800A9D90;')
  code=r'''#include <ultra64.h>
  _Static_assert(sizeof(void*)==4 && sizeof(s32)==4,"SDK32");
  f32 D_800A9D8C,D_800A9D90,D_800A9D94;
