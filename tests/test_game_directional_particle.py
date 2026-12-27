@@ -163,21 +163,29 @@ typedef int s32; typedef unsigned int u32; typedef float f32;
 
     def test_native_factory_and_constructor(self):
         source = (ROOT/'conker/src/game/generated_17CAF0.c').read_text()
-        factory = source[source.rindex('typedef struct {', 0, source.index('} DirectionEffectInput;')):
+        start = source.rindex('#if', 0, source.index('#define TRAIL_INTEGER('))
+        macros = source[start:source.index('#endif', start) + len('#endif')] + '\n'
+        factory = macros + source[source.rindex('typedef struct {', 0, source.index('} DirectionEffectInput;')):
                          source.index('typedef struct { f32 x, y, z; } EffectVector15154884;')]
         self.fixture = self.types + self.body + r"""
 static u8 dst[192] __attribute__((aligned(4)));
 static f32 pos[3] = {-3.5f,-0.0f,11.25f};
-static s32 fail, stage, error, flags, opaque, duration, copies;
+static s32 fail, stage, error, flags, opaque, duration, copies, draws;
 f32 D_800AAAF0 = -1.25f;
 s32 func_150ADA20(void) {
     ++stage;
     if(stage>7) error=1;
+    if(stage==2) return 7;
+    if(stage==4) return 1;
     return stage==6 ? (flags & 1) : stage==7 ? (flags >> 1) : 0;
 }
-f32 func_150ADA68(void) { return 0.5f; }
+f32 func_150ADA68(void) {
+    static const f32 samples[] = {0.25f, 0.5f, 0.75f, 0.125f};
+    if(draws >= 4 || stage != (draws < 2 ? 3 : 5)) { error=1; return 0; }
+    return samples[draws++];
+}
 void func_15143794(s16 a,s16 b,f32 radius,f32 *d) {
-    if(stage!=3 || a || b || radius!=4.0f) error=1;
+    if(stage!=3 || draws!=1 || a!=7 || b || radius!=4.0f) error=1;
     d[0]=1; d[1]=-8; d[2]=0.25f;
 }
 void *func_15130280(void *p,u8 kind,void *request,s32 size,u8 priority,s32 owner) {
@@ -204,16 +212,17 @@ void *memcpy(void *to,const void *from,u32 n) {
     DirectionEffectInput input={0};
     s32 i,j;
     s16 durations[4]={-32768,-1,0,32767};
-    input.countBase=1; input.providerType=pos; input.radiusBase=4;
-    input.scaleBase=-2.5f; input.mode=0.9375f; input.selectorBase=254;
-    input.timeBase=32.5f; input.requestValue=0x132450;
+    input.countBase=1; input.providerType=pos; input.radiusBase=3; input.radiusRange=4;
+    input.scaleBase=-3.5f; input.scaleRange=2; input.mode=0.9375f; input.selectorBase=253;
+    input.selectorRange=1; input.durationRange=1; input.secondAngleRange=15;
+    input.timeBase=29.5f; input.timeRange=4; input.requestValue=0x132450;
     for(flags=0;flags<4;flags++) for(opaque=0;opaque<2;opaque++)
     for(fail=0;fail<2;fail++) for(j=0;j<4;j++) {
         duration=input.durationBase=durations[j]; input.opaqueChance=(f32)opaque;
         for(i=0;i<192;i++) dst[i]=0xDA;
-        stage=copies=0;
+        stage=copies=draws=0;
         func_15154684(&input,(u8)0x18A,-33);
-        if(error || stage!=8 || copies!=(fail?0:2)) return 1;
+        if(error || draws!=4 || stage!=8 || copies!=(fail?0:2)) return 1;
         if(!fail && (*(f32 *)(dst+168)!=input.mode || dst[176]!=1 || dst[177] ||
                      *(f32 *)(dst+180)!=D_800AAAF0)) return 2;
         for(i=0;i<192;i++)

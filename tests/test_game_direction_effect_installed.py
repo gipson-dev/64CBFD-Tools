@@ -35,16 +35,8 @@ class DirectionEffectInstalled(unittest.TestCase):
         self.assertEqual((len(raw), len(refs)), (512, 11))
         self.assertEqual(refs, bindings)
         with (GAME / 'retail_word_patches.us.csv').open(newline='') as stream:
-            guards = [(int(row[2], 16), int(row[3], 16), int(row[4], 16))
-                      for row in csv.reader(stream) if row[1] == NAME]
-        self.assertEqual(guards, [(0x140, 0x46148482, 0x4610A482),
-                                  (0x164, 0x46164282, 0x4608B282)])
-        adjusted = bytearray(raw)
-        for at, before, after in guards:
-            self.assertEqual(struct.unpack_from('>I', raw, at)[0], before)
-            self.assertNotIn(at, refs)
-            struct.pack_into('>I', adjusted, at, after)
-        self.assertEqual(adjusted, fitted)
+            self.assertNotIn(NAME, {row['function'] for row in csv.DictReader(stream)})
+        self.assertEqual(raw, fitted)
         elf = (GAME / 'build/conker.us.elf').read_bytes()
         symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
         rom = (GAME / 'conker.us.bin').read_bytes()
