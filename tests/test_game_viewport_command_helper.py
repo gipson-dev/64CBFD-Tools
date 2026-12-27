@@ -72,6 +72,8 @@ class GameViewportCommandHelperTests(unittest.TestCase):
         if not (cls.root / 'ido/ido5.3_recomp/cc').is_file():
             raise unittest.SkipTest('IDO is unavailable')
         source = (cls.root / 'conker/src/game/generated_138520.c').read_text()
+        start = source.index('typedef struct {', 0, source.index('} ViewProjection138520;'))
+        cls.layout = source[start:source.index('\n', source.index('#define PROJECTION_VIEWS_138520'))] + '\n'
         cls.body = re.search(r'Gfx \*func_1510B7B4\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
         color_source = (cls.root / 'conker/src/game/generated_139FC0.c').read_text()
         color = re.search(r'Gfx \*func_1510CDB8\([^;{}]+\) \{\n.*?\n\}', color_source, re.S).group(0)
@@ -92,10 +94,14 @@ class GameViewportCommandHelperTests(unittest.TestCase):
         cls.types = ('typedef unsigned char u8; typedef unsigned short u16; '
                      'typedef unsigned int u32; typedef int s32;\n'
                      'typedef struct { struct { u32 w0,w1; } words; } Gfx;\n'
-                     'typedef struct { u8 bytes[64]; } Mtx;\n')
-        cls.fixture = cls.types + macros + r'''
-static u8 records[4*0x180], matrices[2][4*0x40];
-u8 D_80089470[64], D_800BE9C0, *D_800BE628=records;
+                     'typedef float f32; typedef struct { u8 bytes[64]; } __attribute__((aligned(8))) Mtx;\n')
+        cls.fixture = cls.types + cls.layout + macros + r'''
+typedef char CheckViewSize[sizeof(ViewProjection138520) == 0x180 ? 1 : -1];
+typedef char CheckNormalization[__builtin_offsetof(ViewProjection138520, normalization) == 0xB8 ? 1 : -1];
+typedef char CheckProjection[__builtin_offsetof(ViewProjection138520, projection) == 0x100 ? 1 : -1];
+static ViewProjection138520 records[4];
+static u8 matrices[2][4*0x40];
+u8 D_80089470[64], D_800BE9C0, *D_800BE628=(u8 *)records;
 u8 *D_800DC2A0[2]={matrices[0],matrices[1]};
 u8 D_800D9B68[4][3], D_800D9B78[4][3];
 static Gfx commands[18];
@@ -105,7 +111,7 @@ static const u32 words0[12]={0xE7000000,0xF9000000,0xDA380003,0xDB0E0000,
 static void reset(int slot,int page,u16 normalize) {
     int i;
     D_800BE9C0=(u8)page;
-    *(u16 *)(records+slot*0x180+0xB8)=normalize;
+    records[slot].normalization=normalize;
     for(i=0;i<18;i++) commands[i].words.w0=commands[i].words.w1=0xA5A5A5A5;
 }
 static int check(int slot,int page,u16 normalize,Gfx *end) {
@@ -119,7 +125,7 @@ static int check(int slot,int page,u16 normalize,Gfx *end) {
         ||commands[i+1].words.w1!=words1[i]) return 0;
     for(i=0;i<18;i++) if((i==0||i>=13)&&(commands[i].words.w0!=0xA5A5A5A5
         ||commands[i].words.w1!=0xA5A5A5A5)) return 0;
-    return *(u16 *)(records+slot*0x180+0xB8)==normalize && D_800BE9C0==page;
+    return records[slot].normalization==normalize && D_800BE9C0==page;
 }
 ''' + cls.body + '\n' + color + '\n'
         cls.directory = tempfile.TemporaryDirectory()
@@ -261,7 +267,7 @@ for(slot=0;slot<4;slot++) for(page=0;page<2;page++) {
                                     for suffix in ('.c', '.o', '.elf', '.bin')]
         source.write_text('#include <ultra64.h>\nextern u8 *D_800BE628;\n'
                           'extern u8 D_80089470[], D_800BE9C0;\n'
-                          'extern u8 *D_800DC2A0[];\n' + self.body + '\n')
+                          'extern u8 *D_800DC2A0[];\n' + self.layout + self.body + '\n')
         result = subprocess.run([str(self.root / 'ido/ido5.3_recomp/cc'), '-c', '-32', '-G', '0',
             '-Xfullwarn', '-Xcpluscomm', '-signed', '-nostdinc', '-non_shared', '-Wab,-r4300_mul',
             '-D_LANGUAGE_C', '-D_FINALROM', '-DF3DEX_GBI_2', '-D_MIPS_SZLONG=32',
@@ -283,22 +289,11 @@ for(slot=0;slot<4;slot++) for(page=0;page<2;page++) {
         production = self.production['func_1510B7B4']
         end = max(index for index, word in enumerate(actual) if word == 0x03E00008) + 2
         self.assertEqual(addresses['func_1510B7B4'], ENTRY)
-        # The raw isolated compiler output must satisfy every checked guard;
-        # applying those rows must reproduce the installed retail stream.
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as manifest:
-            rows = [row for row in csv.DictReader(manifest)
-                    if row['filename'] == 'generated_138520' and row['function'] == 'func_1510B7B4']
-        self.assertEqual(len(rows), 24)
-        guarded = list(actual[:end])
-        for row in rows:
-            index = int(row['offset'], 0) // 4
-            self.assertEqual(guarded[index], int(row['expected'], 0))
-            self.assertIn(row['expected_relocations'], ('', '-'))
-            self.assertIn(row['replacement_relocations'], ('', '-'))
-            self.assertFalse(row['insert_after'])
-            self.assertNotEqual(row['omit'].lower(), 'true')
-            guarded[index] = int(row['replacement'], 0)
-        self.assertEqual(guarded, production[:end])
+            self.assertFalse(any(row['function'] == 'func_1510B7B4' for row in csv.DictReader(manifest)))
+        self.assertEqual(end, 105)
+        self.assertEqual(actual[:end], self.retail)
+        self.assertEqual(actual[:end], production[:end])
         self.assertFalse(any(actual[end:]))
         self.assertFalse(any(production[end:]))
 
@@ -323,10 +318,8 @@ for(slot=0;slot<4;slot++) for(page=0;page<2;page++) {
         self.assertEqual(self.addresses['func_1510B7B4'], ENTRY)
         self.assertFalse(any(word >> 16 == 0x27BD for word in words))
         self.assertFalse(any(word >> 26 == 3 for word in words))
-        self.assertIn('gSPClipRatio(arg0++, FRUSTRATIO_3)', self.body)
-        self.assertIn('gSPClearGeometryMode(arg0++, G_LOD)', self.body)
-        patches = (self.root / 'conker/retail_word_patches.us.csv').read_text()
-        self.assertEqual(sum(',func_1510B7B4,' in row for row in patches.splitlines()), 24)
+        self.assertIn('gSPClipRatio(commands++, FRUSTRATIO_3)', self.body)
+        self.assertIn('gSPClearGeometryMode(commands++, G_LOD)', self.body)
         self.compare(case(), queue.OUTPUT, 0)
         end = max(index for index, word in enumerate(words) if word == 0x03E00008) + 2
         self.assertEqual(end, 105)
