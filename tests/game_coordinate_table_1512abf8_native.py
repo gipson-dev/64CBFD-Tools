@@ -5,9 +5,13 @@ root,out=packet.ROOT,packet.OUT
 from tools.experiments.game_remaining_donor_candidates import body
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
-def run():
+def run(out=out):
  fn=body((out/'after.c').read_text(),'func_1512ABF8')
  controls={'half':('* 0.5f','* 0.25f'),'mode':('mode == 27','mode == 28'),'othermode':('mode == 30','mode == 31'),'source':('= D_80089590[index]','= D_80089590[group]'),'clear':('0x130','0x12F'),'loop':('index < 4','index < 3')}
+ # The historical packet snapshots mode. The direct match reads the global.
+ if 'D_800BE9F0 == 27' in fn:
+  for key in ('mode', 'othermode'):
+   controls[key] = tuple(expr.replace('mode ==', 'D_800BE9F0 ==') for expr in controls[key])
  head='''#include <ultra64.h>
  typedef struct { s16 x,y,width,height; } CoordinatePreset1512ABF8;
  CoordinatePreset1512ABF8 D_80089590[4],D_800DC200[4][4];
