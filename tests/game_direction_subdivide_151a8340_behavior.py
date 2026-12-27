@@ -111,7 +111,7 @@ class CoupledOracle(parent.Oracle):
   for reg in (1,2,3,*range(4,16),24,25):self.r[reg]=u32(0xa5000000+reg)
   self.f[:20]=[0xa5000000+i for i in range(20)];self.f[0]=answer;self.r[2]=0xa5000002;self.hi,self.lo=0xa5000010,0xa5000011
 def run():
- programs=load();assert programs[0]==programs[2];count=0;seen=[set() for p in programs]
+ programs=load();assert programs[0]==programs[1]==programs[2];count=0;seen=[set() for p in programs]
  for c in cases():
   initial=fixture(c);expected,calls,obs=reference(initial,c)
   states=[]
@@ -120,9 +120,9 @@ def run():
    assert m.r[29]==m.before[29] and all(m.r[j]==m.before[j] for j in (*range(16,24),28,30,31)) and m.f[20:]==m.before_f[20:]
    states.append(state(m))
    seen[i].update(m.visits)
-  assert states[0]==states[2]
+  assert states[0]==states[1]==states[2]
   count+=1
- assert [len(s) for s in seen]==[136,135,136]
+ assert [len(s) for s in seen]==[136,136,136]
  aliases=0
  for kind,phase,amplitude in itertools.product((0,1),(0,8),(0.,1.)):
   c=Case(first=0,last=2,depth=2,phase=phase,amplitude=amplitude,record=STACK+phase+0x180 if kind==0 else RECORD);initial=fixture(c)
@@ -132,23 +132,23 @@ def run():
     for axis,v in enumerate((.25*j,.5*j,-.125*j)):put(initial,base+24*j+4*axis,fb(v))
    put(initial,c.record+100,base)
   states=[]
-  for p in (programs[0],programs[2]):
+  for p in programs:
    m=Oracle(p,initial,c);m.run();states.append(state(m))
    if kind==0:
     expected,calls,obs=reference(initial,c);assert bytes(m.memory[c.record+i] for i in range(256))==bytes(expected[c.record+i] for i in range(256)) and m.calls==calls and m.observed==obs
-  assert states[0]==states[1];aliases+=1
+  assert states[0]==states[1]==states[2];aliases+=1
  prefixes=0
  for c in (Case(last=1),Case(last=2,depth=0),Case(last=2,mutation=1),Case(last=5,depth=2,mutation=2)):
   initial=fixture(c);whole=Oracle(programs[0],initial,c);whole.run()
   for cut in range(whole.all_accesses):
    states=[]
-   for p in (programs[0],programs[2]):
+   for p in programs:
     m=Oracle(p,initial,c);m.cut=cut
     try:m.run()
     except AccessBoundary:pass
     else:raise AssertionError('missing fired boundary')
     states.append(state(m))
-   assert states[0]==states[1];prefixes+=1
+   assert states[0]==states[1]==states[2];prefixes+=1
  _,parents,_,crosscode=parent.load();coupled=0
  for n,amplitude,phase,real_cross in itertools.product((0,1,2,3,5),(0.,-0.,.5,-2.),(0,8),(False,True)):
   c=parent.Case(count=n,timer=-.25,phase=phase,real_cross=real_cross);hc=Case(last=n-1,depth=100,phase=phase,amplitude=amplitude);initial=parent.fixture(c);put(initial,c.record+32,fb(amplitude));before=dict(initial);put(before,c.record+104,fb(c.timer-c.timestep))
@@ -159,7 +159,7 @@ def run():
    code=dict(zip(range(ENTRY,ENTRY+4*len(p),4),p))
    if real_cross:code.update(crosscode)
    m=CoupledOracle(parents[0],initial,c,hc,code);m.run();assert (public(m.memory),m.calls,m.observed)==(public(expected),calls,obs),(n,amplitude,phase,real_cross,i);states.append(state(m))
-  assert states[0]==states[2];coupled+=1
+  assert states[0]==states[1]==states[2];coupled+=1
  report=dict(cases=count,words=[len(p) for p in programs],observed=[len(s) for s in seen],guest_alias_cases=aliases,access_prefixes=prefixes,coupled_parent_cases=coupled,actual_parent_words=183,actual_cross_words=29,helpers_modeled=True)
  o=Path.cwd()/'conker/build/game-direction-subdivide-151a8340-screen';(o/'behavior.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True)
 if __name__=='__main__':run()

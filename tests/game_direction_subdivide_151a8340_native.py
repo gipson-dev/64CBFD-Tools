@@ -9,7 +9,8 @@ bad={'wrong_range_cutoff':body.replace('last - first < 2','last - first < 3'),
  'wrong_midpoint':body.replace('((last - first) >> 1)','1'),
  'wrong_noise_bias':body.replace('+ -amplitude','+ amplitude'),
  'cached_output_array':body.replace('((DirectionState151A7A90 *)record)->vertices[middle]','(left - first)[middle]'),
- 'reload_anchor':body.replace('        draw = func_150ADA68();','        draw = func_150ADA68();\n        left = ((DirectionState151A7A90 *)record)->vertices + first;'),
+ # The second draw switches back to the original array. Reload after the first switch.
+ 'reload_anchor':body.replace('f32 draw = func_150ADA68();','f32 draw = func_150ADA68();\n            left = ((DirectionState151A7A90 *)record)->vertices + first;'),
  'wrong_z_delta':body.replace('left->z + dz * 0.5f','left->z + dy * 0.5f').replace('        draw = func_150ADA68();','        (void)dz;\n        draw = func_150ADA68();')}
 assert all(v!=body for v in bad.values()) and len(set(bad.values()))==7
 code='#include <ultra64.h>\ntypedef struct {f32 unk0,unk4,unk8;} struct17;\n'+head+'\nf32 func_150ADA68(void);\n'+'\n'.join(v.replace('func_151A8340','candidate_'+str(i)) for i,v in enumerate([body,*bad.values()]))
@@ -43,9 +44,9 @@ static int run(void){u32 i,j,k,n,killed=0;for(i=0;i<sizeof(cases)/sizeof(cases[0
   if(draws!=current->draws||object.state.vertices!=(current->alternate?alternate+2:primary+2))error=1;
   for(n=0;n<2;n++)for(k=0;k<16;k++){DirectionVertex151A7A90*v=(n?alternate:primary)+k;u32 base=n*96+k*6;if(word(v->x)!=current->values[base]||word(v->y)!=current->values[base+1]||word(v->z)!=current->values[base+2]||word(v->outX)!=current->values[base+3]||word(v->outY)!=current->values[base+4]||word(v->outZ)!=current->values[base+5])error=1;}
   for(k=0;k<256;k++)if(!(k>=100&&k<104)&&((u8*)&object)[k]!=before[k])error=1;
-  if(error){if(!j)return 10;killed|=1u<<(j-1);}
+  if(error){if(!j)return 128;killed|=1u<<(j-1);}
  }
-}return killed==127u?0:11;}
+}return 127u ^ killed;}
 '''+START.replace('void _start(void)','__attribute__((force_align_arg_pointer)) void _start(void)')
 p=o/'native-direction-subdivide.c';p.write_text(code);profiles=[]
 for opt in ('-O0','-O2','-O3'):
