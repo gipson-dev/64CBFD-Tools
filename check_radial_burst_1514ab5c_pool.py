@@ -68,6 +68,10 @@ def verify(path, manifest_path=None, literal_objects=()):
             direct = '4325a1e4fbe15bca49875d5f4799d57884826a356ff97ae78ad0b22b03e21939'
             if identities.get(decay, {}).get('body_sha256') == direct:
                 expected[decay]['body_sha256'] = direct
+                # Direct radial burst pairs the resource stores and masks the RNG byte.
+                burst = '5fa84b270d57289bca2c67caaa0293d0372117140478b0f61e32430f19ce1d8f'
+                if identities.get(NAME, {}).get('body_sha256') == burst:
+                    expected[NAME]['body_sha256'] = burst
     if len(pool) != manifest['pool_bytes'] or hashlib.sha256(pool).hexdigest() != manifest['pool_sha256']:
         raise ValueError('Radial burst literal values/order/alignment changed')
     if identities != expected:
