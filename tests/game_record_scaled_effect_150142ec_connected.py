@@ -54,7 +54,10 @@ def expected(c,m,active=True):
     return g.public(model.m),[(g.ENTRY,(c.record,))]+calls,model.observed
 def main():
     target_packet.prepare()
-    words=g.streams();count=0;visits={name:set()for name in('caller','target','shape','factory','copy')};lengths={'caller':45,'target':115,'shape':56,'factory':49,'copy':11};entries={'caller':CALLER,'target':g.ENTRY,'shape':g.SHAPE,'factory':g.FACTORY,'copy':g.COPY}
+    replay(g.streams(), target_packet.installed())
+
+def replay(words, installed):
+    count=0;visits={name:set()for name in('caller','target','shape','factory','copy')};lengths={'caller':45,'target':115,'shape':56,'factory':49,'copy':11};entries={'caller':CALLER,'target':g.ENTRY,'shape':g.SHAPE,'factory':g.FACTORY,'copy':g.COPY}
     for kind,dims,mode,mask,selection,outcome,phase in itertools.product(range(4),((23,-17,11),(-32768,32767,-32768)),(0,2),(0,4),(0,19),(0,1),(0,8)):
         c=g.Case(shape=kind,mode=mode,mask=mask,selection=selection,outcome=outcome,phase=phase);machines=[]
         for w in words:
@@ -71,6 +74,6 @@ def main():
             for name,entry in entries.items():visits[name].update(p for p in m.visits if entry<=p<entry+4*lengths[name])
             empty+=1
     assert len(visits['caller'])==45 and len(visits['target'])==101 and len(visits['shape'])==55
-    q=dict(cases=count,executions=count*3,empty_or_null_callback_executions=empty,original_words_present=lengths,original_words_reached={name:len(v)for name,v in visits.items()},full_provider_path_coverage_claimed=False,actual_original_caller_float_helper_factory_and_memcpy_executed=True,only_allocator_and_zero_hooks_explicit=True,independent_shape_float_and_payload_model_equal=True,original_guarded_complete_machine_and_trace_equal=True,source_installed=target_packet.installed(),matching_credit=0)
+    q=dict(cases=count,executions=count*3,empty_or_null_callback_executions=empty,original_words_present=lengths,original_words_reached={name:len(v)for name,v in visits.items()},full_provider_path_coverage_claimed=False,actual_original_caller_float_helper_factory_and_memcpy_executed=True,only_allocator_and_zero_hooks_explicit=True,independent_shape_float_and_payload_model_equal=True,original_guarded_complete_machine_and_trace_equal=True,source_installed=installed,matching_credit=0)
     (g.O/'replay-connected.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True)
 if __name__=='__main__':main()

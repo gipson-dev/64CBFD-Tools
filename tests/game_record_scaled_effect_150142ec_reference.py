@@ -146,7 +146,10 @@ def unreachable(words):
     return dead
 def main():
     target_packet.prepare()
-    ws=streams();dead=[unreachable(w)for w in ws];visits=[set(),set(),set()];count=faults=0
+    replay(streams(), target_packet.installed())
+
+def replay(ws, installed):
+    dead=[unreachable(w)for w in ws];visits=[set(),set(),set()];count=faults=0
     for c in cases():
         model=Semantics(c)
         try:model.run();wanted=None
@@ -170,6 +173,6 @@ def main():
                 try:m.run();raise AssertionError('missed access cutoff')
                 except AccessBoundary:pair.append(m)
             assert state(pair[0])==state(pair[1]),(c,cut);cuts+=1
-    q=dict(cases=count,executions=3*count,fault_cases=faults,raw_and_original_packet_public_effects_calls_and_faults_equal=True,original_guarded_complete_machine_and_trace_equal=True,words_per_stream=115,reachable_words_per_stream=[len(v)for v in visits],provably_unreachable_words_per_stream=14,unsigned_mask_correction_words_unreachable=13,no_incoming_edge_clone_words=1,access_cut_pairs=cuts,saved_state_and_return1_checked=True,hardware_FCSR_or_exception_EPC_claimed=False,source_installed=target_packet.installed(),matching_credit=0)
+    q=dict(cases=count,executions=3*count,fault_cases=faults,raw_and_original_packet_public_effects_calls_and_faults_equal=True,original_guarded_complete_machine_and_trace_equal=True,words_per_stream=115,reachable_words_per_stream=[len(v)for v in visits],provably_unreachable_words_per_stream=14,unsigned_mask_correction_words_unreachable=13,no_incoming_edge_clone_words=1,access_cut_pairs=cuts,saved_state_and_return1_checked=True,hardware_FCSR_or_exception_EPC_claimed=False,source_installed=installed,matching_credit=0)
     (O/'replay-guest.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True)
 if __name__=='__main__':main()

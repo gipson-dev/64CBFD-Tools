@@ -13,9 +13,13 @@ def host_bytes(m,p,n,fields):
 
 def main():
     target_packet.prepare()
+    source_path=(R/target_packet.MANIFEST['source'])if target_packet.installed()else O/'qualified-source.c'
+    replay(source_path, target_packet.installed())
+
+def replay(source_path, installed):
     N.mkdir(exist_ok=True);prior=target_packet.TOOLROOT/'tests/fixtures'
     for n in('native_runtime.h','native_runtime.c','map.s'):shutil.copyfile(prior/('game_record_scaled_effect_150142ec_'+n),N/n)
-    source_path=(R/target_packet.MANIFEST['source'])if target_packet.installed()else O/'qualified-source.c';s=source_path.read_text();lo,hi=function_span(s,'func_150142EC');body=s[lo:hi]
+    s=source_path.read_text();lo,hi=function_span(s,'func_150142EC');body=s[lo:hi]
     declarations=s.split('/* Generated placeholder declarations. */')[0]
     header='#ifndef N116_TYPES\n#define N116_TYPES\n'+declarations+'\n#include "libc/string.h"\ns32 func_150142EC(DispatchRecord40490 *);\n#endif\n'
     (N/'types.h').write_text(header)
@@ -53,6 +57,6 @@ def main():
         assert old in body;p=N/(label+'.c');p.write_text(prefix+body.replace(old,new)+'\n');controls.append(run(label,p,expected=42))
     old='    ((u8 *)record)[0x16] |= 4;';changed=body.replace(old,'    f32 cachedPost = D_80096684;\n'+old).replace('factor * D_80096684','factor * cachedPost')
     p=N/'stale-post.c';p.write_text(prefix+changed+'\n');controls.append(run('stale-post',p,expected=42))
-    q=dict(cases_per_wrapper_profile=len(rows),wrappers=['direct_typed_call','existing_C_dispatcher'],executions=6*len(rows),profiles=profiles,controls=controls,SDK32=True,separate_caller_target_and_provider_TUs=True,strict_aliasing_LTO_trapping_UBSan=True,binary32_SSE_rounding=True,all24_packet_bytes_128_record_bytes_128_output_bytes_and5_globals_compared=True,helper_order_and_all_arguments_checked=True,full_original_helpers_executed_separately_in_guest=True,guest_only_literal_address_aliases_and_faults=True,native_NaN_payload_matching_claimed=False,source_SHA256=hashlib.sha256(source_path.read_bytes()).hexdigest(),source_installed=target_packet.installed(),matching_credit=0)
+    q=dict(cases_per_wrapper_profile=len(rows),wrappers=['direct_typed_call','existing_C_dispatcher'],executions=6*len(rows),profiles=profiles,controls=controls,SDK32=True,separate_caller_target_and_provider_TUs=True,strict_aliasing_LTO_trapping_UBSan=True,binary32_SSE_rounding=True,all24_packet_bytes_128_record_bytes_128_output_bytes_and5_globals_compared=True,helper_order_and_all_arguments_checked=True,full_original_helpers_executed_separately_in_guest=True,guest_only_literal_address_aliases_and_faults=True,native_NaN_payload_matching_claimed=False,source_SHA256=hashlib.sha256(source_path.read_bytes()).hexdigest(),source_installed=installed,matching_credit=0)
     (O/'replay-native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k not in('profiles','controls')}),flush=True)
 if __name__=='__main__':main()
