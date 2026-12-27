@@ -192,6 +192,14 @@ def native(core,out):
       wrong_sound=body.replace('first + selected','first - selected'),wrong_distance=body.replace('volume, distance, farDistance','volume, (s16)~distance, farDistance'),wrong_far=body.replace('volume, distance, farDistance','volume, distance, farDistance + 1U'),
       default_all_bits=body.replace('0xFFFFFFFFU >> ((0U - (u8)(last - first + 1)) & 31)','0xFFFFFFFFU'),no_retry=body.replace('while ((mask & (1U << (selected & 31))) == 0)','while (0)'),
       consume_failure=body.replace('farDistance) != 0','farDistance) == 0'),or_bit=body.replace('mask ^=','mask |='),wrong_return=body.replace('return mask;','return ~mask;'))
+    # Keep the historical explicit-mask controls and exercise the current
+    # IDO/portable shift macro directly when the caller supplies the live body.
+    if '#define SOUND_SHIFT(' in body:
+        controls['default_all_bits'] = body.replace(
+            '0xFFFFFFFFU >> SOUND_SHIFT(0U - (u8)(last - first + 1))', '0xFFFFFFFFU')
+        controls['no_retry'] = body.replace(
+            'while ((mask & (1U << SOUND_SHIFT(selected))) == 0)', 'while (0)')
+        controls['narrow_consumed_bit'] = body.replace('mask ^= 1U << SOUND_SHIFT(selected)', 'mask ^= 1U << (selected & 15)')
     assert all(v!=body for v in controls.values())
     rows=[]
     for c in cases():
