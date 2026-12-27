@@ -1,10 +1,15 @@
 """Exercise the model and eight glyph requests, retail caller window and memcpy."""
+import csv
 from pathlib import Path
+import shlex
+import subprocess
 import struct
 import tempfile
 import unittest
 
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+from tools.experiments.game_paired_ground_constructor_match import payload
+from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.tests import test_game_random_dispatch as native
 from tools.tests.game_animation_timeline_oracle import bits
 from tools.tests.game_owner_float_payload_oracle import FactoryOracle, STACK, data, public
@@ -63,8 +68,8 @@ class ModelGlyphTests(unittest.TestCase):
 
         cls.body = struct.unpack('>220I', original(ENTRY, 0x1282C8, 880))
         cls.copy = struct.unpack('>11I', original(COPY, 0x22EC0, 44))
-        # The production dispatcher remains a stub. Execute its retail case only.
-        cls.window = struct.unpack_from('>6I', rom, 0x54F80)
+        # Exercise just the six instructions of the dispatcher case.
+        cls.window = struct.unpack('>6I', original(WINDOW, 0x54F80, 24))
         if cls.window != (0x87A40662, 0x93A50773, 0x0D43EB86, 0x24060001, 0x10000830, 0x24020001):
             raise AssertionError('Changed dispatcher case')
         cls.globals = {}
@@ -135,14 +140,45 @@ class ModelGlyphTests(unittest.TestCase):
         self.assertEqual(vm.calls, calls)
         self.assertEqual(public(vm.memory), public(want))
 
-    def test_constructor(self):
+    def check_allocations(self):
         for mask in range(512):
             self.check(mask, False, (-32768, -1, 0, 32767)[mask % 4], bool(mask & 4))
 
-    def test_dispatcher_window(self):
+    def check_dispatcher(self):
         for mask in (0, 1, 0xAA, 0x155, 0x1FE, 0x1FF):
             for lifetime in (-32768, -1, 0, 32767):
                 self.check(mask, True, lifetime, mask % 2)
+
+    def test_constructor(self):
+        self.check_allocations()
+
+    def test_dispatcher_window(self):
+        self.check_dispatcher()
+
+    def test_raw_schedule(self):
+        name = 'func_150FAE18'
+        obj = 'build/src/game/generated_126F60.c.o'
+        plan = subprocess.check_output(['make', '-Bn', obj], cwd=self.conker, text=True)
+        args, = [shlex.split(line) for line in plan.splitlines()
+                 if '/cc -c ' in line and f' -o {obj}.compact ' in line]
+        raw = self.path / 'glyph.o'
+        subprocess.run([*args[:-2], raw, args[-1]], cwd=self.conker, check=True)
+        code, refs = payload(raw, name)
+        self.assertEqual((len(code), len(refs)), (880, 8))
+        symbols = dict(D_800A5480=ORIGIN, D_800A1D20=TABLE, func_15157010=MODEL,
+                       func_1515548C=GLYPH, memcpy=COPY)
+        self.body = tuple(bound_blob(code, refs, symbols))
+        with (self.conker / 'retail_word_patches.us.csv').open(newline='') as stream:
+            rows = [r for r in csv.DictReader(stream) if r['function'] == name]
+        offsets = {int(row['offset'], 0) for row in rows}
+        self.assertLessEqual(len(rows), 112)
+        self.assertEqual(len(rows), len(offsets))
+        self.assertTrue(offsets.isdisjoint(range(57 * 4, 62 * 4, 4)))
+        for i, (actual, original) in enumerate(zip(self.body, type(self).body)):
+            if i * 4 not in offsets:
+                self.assertEqual(actual, original, i)
+        self.check_allocations()
+        self.check_dispatcher()
 
     def test_native(self):
         source = (self.conker/'src/game/generated_126F60.c').read_text()
