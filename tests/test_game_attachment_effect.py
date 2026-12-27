@@ -33,12 +33,11 @@ class AttachmentEffectTests(unittest.TestCase):
         words = struct.unpack('>194I', self.fitted)
         self.assertEqual(words[0], 0x27BDFF20)
         self.assertEqual(words[191], 0x27BD00E0)
-        # Only the two ordered random samples move out of the discarded up vector.
+        # Only width still uses the discarded up vector. Length is direct.
+        self.assertEqual((words[115], words[147]), (0xE7A0008C, 0xC7B0008C))
         samples = {
             113: (0xE7A000B0, 0xE7A00088),
-            115: (0xE7A000B4, 0xE7A0008C),
             138: (0xC7A800B0, 0xC7A80088),
-            147: (0xC7B000B4, 0xC7B0008C),
         }
         self.assertEqual(len(rows), len(samples))
         self.assertEqual({int(r['offset'], 0) for r in rows}, {4*i for i in samples})
