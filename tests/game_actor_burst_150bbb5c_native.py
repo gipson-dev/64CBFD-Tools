@@ -7,27 +7,7 @@ from tools.tests.test_game_projected_packet_draw import native_command
 
 def run(attempt="native"):
  r=s.ROOT;o=s.OUT/attempt;s.check_inputs();o.mkdir(parents=True,exist_ok=False)
- W=lambda n:struct.pack('<I',n&0xFFFFFFFF)
- rows=[g.Case(seed,pattern,mutation,0,gate) for seed,pattern,mutation,gate in itertools.product(range(16),range(4),(0,1),range(3))]
- blob=bytearray(W(len(rows)));tags={'sprite':1,'descriptor':2,'position':3,'velocity':4}
- for c in rows:
-  initial=g.fixture(c);final,calls,observations=g.reference(initial,c);observations=iter(observations)
-  for value in (c.seed,c.pattern,c.gate,c.mutation,*(g.read(initial,address)for address in g.GLOBALS)):blob+=W(value)
-  for i in range(512):blob+=W(initial[c.actor+i])
-  blob+=W(len(calls))
-  for target,args in calls:
-   data=[]
-   if target in (g.COLOR,g.FACTORY,g.TRAIL):
-    observed=next(observations);assert observed[0]==target
-    data=list(observed[1])+list(observed[2])if target==g.TRAIL else list(observed[1])
-   blob+=W(target)+W(len(args))+b''.join(W(tags[value]if isinstance(value,str)else value)for value in args)
-   blob+=W(len(data))+b''.join(W(value)for value in data)
-  assert next(observations,None)is None
-  for address in g.GLOBALS:blob+=W(g.read(final,address))
-  for i in range(512):blob+=W(final[c.actor+i])
- binary=o/'fixture.bin';binary.write_bytes(blob);assembly=o/'fixture.s';obj=assembly.with_suffix('.o')
- assembly.write_text('.section .rodata\n.balign 4\n.global fixture_rows,fixture_end\nfixture_rows:\n.incbin '+json.dumps(str(binary.resolve()))+'\nfixture_end:\n.section .note.GNU-stack,"",@progbits\n')
- q=subprocess.run(['cc','-m32','-c',str(assembly),'-o',str(obj)],capture_output=True,text=True);assert not q.returncode and not q.stderr,q.stderr
+ rows,blob,obj=build_fixture(o)
  template=Path(__file__).with_name('game_actor_burst_150bbb5c_native.c.in').read_text()
  baseline=(s.FROZEN/s.SOURCE).read_text()
  declarations=baseline.split('/* Emit an attached particle',1)[0].replace('#include <ultra64.h>','')+s.PIN['declarations']
@@ -59,5 +39,29 @@ def run(attempt="native"):
  print(json.dumps({key:value for key,value in report.items()if key!='runs'}),flush=True)
  s.check_inputs()
  return report
+
+def build_fixture(o):
+ W=lambda n:struct.pack('<I',n&0xFFFFFFFF)
+ rows=[g.Case(seed,pattern,mutation,0,gate) for seed,pattern,mutation,gate in itertools.product(range(16),range(4),(0,1),range(3))]
+ blob=bytearray(W(len(rows)));tags={'sprite':1,'descriptor':2,'position':3,'velocity':4}
+ for c in rows:
+  initial=g.fixture(c);final,calls,observations=g.reference(initial,c);observations=iter(observations)
+  for value in (c.seed,c.pattern,c.gate,c.mutation,*(g.read(initial,address)for address in g.GLOBALS)):blob+=W(value)
+  for i in range(512):blob+=W(initial[c.actor+i])
+  blob+=W(len(calls))
+  for target,args in calls:
+   data=[]
+   if target in (g.COLOR,g.FACTORY,g.TRAIL):
+    observed=next(observations);assert observed[0]==target
+    data=list(observed[1])+list(observed[2])if target==g.TRAIL else list(observed[1])
+   blob+=W(target)+W(len(args))+b''.join(W(tags[value]if isinstance(value,str)else value)for value in args)
+   blob+=W(len(data))+b''.join(W(value)for value in data)
+  assert next(observations,None)is None
+  for address in g.GLOBALS:blob+=W(g.read(final,address))
+  for i in range(512):blob+=W(final[c.actor+i])
+ binary=o/'fixture.bin';binary.write_bytes(blob);assembly=o/'fixture.s';obj=assembly.with_suffix('.o')
+ assembly.write_text('.section .rodata\n.balign 4\n.global fixture_rows,fixture_end\nfixture_rows:\n.incbin '+json.dumps(str(binary.resolve()))+'\nfixture_end:\n.section .note.GNU-stack,"",@progbits\n')
+ q=subprocess.run(['cc','-m32','-c',str(assembly),'-o',str(obj)],capture_output=True,text=True);assert not q.returncode and not q.stderr,q.stderr
+ return rows,blob,obj
 
 if __name__=='__main__':run()
