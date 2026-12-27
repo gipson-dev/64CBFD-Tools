@@ -9,12 +9,18 @@ PARENT,CONTINUE,ACTOR,MODEL=0x150B7B40,0x150B7D9C,0x60000,0x68000
 elf=(g.f/'conker/build/conker.us.elf').read_bytes();rom=(g.f/'conker/conker.us.bin').read_bytes();original=rom[0xE4FF0:0xE5780]
 assert len(original)==1936
 installed_parent=elf[elf_slot_offset(elf,PARENT,len(original)):][:len(original)]
-assert installed_parent!=original and (g.f/'conker/src/game/generated_E4070.c').read_text().count('s32 func_150B7B40() {\n    return 0;\n}')==1
-rows=symbol_rows(elf);assert next(v[2][2]for v in rows if v[1]=='func_150B7B40')==12
+rows=symbol_rows(elf)
+parent_size=next(v[2][2] for v in rows if v[1]=='func_150B7B40')
+installed=g.f==g.source.ROOT
+if installed:
+ assert installed_parent==original and parent_size==len(original)
+else:
+ assert installed_parent!=original and (g.f/'conker/src/game/generated_E4070.c').read_text().count('s32 func_150B7B40() {\n    return 0;\n}')==1
+ assert parent_size==12
 asm=(g.f/'conker/asm/E4070.s').read_text();fragment='glabel func_150B7B40\n'+asm.split('glabel func_150B7B40\n')[1].split('endlabel func_150B7B40')[0]+'.size func_150B7B40,.-func_150B7B40\n'
 def verify_original():
  source=g.p/'caller-original.s';obj=source.with_suffix('.o');source.write_text('.include "macro.inc"\n.set noat\n.set noreorder\n.set gp=64\n.text\n'+fragment)
- q=subprocess.run(['mips-linux-gnu-as','-EB','-mtune=vr4300','-march=vr4300','-mabi=32','-I','include','-o',str(obj),str(source)],cwd=g.f.parents[3]/'conker',capture_output=True,text=True)
+ q=subprocess.run(['mips-linux-gnu-as','-EB','-mtune=vr4300','-march=vr4300','-mabi=32','-I','include','-o',str(obj),str(source)],cwd=g.source.ROOT/'conker',capture_output=True,text=True)
  assert q.returncode==0 and not q.stderr,(q.stdout,q.stderr)
  lookup={v[1]:v[2][1]for v in rows};assert struct.pack('>484I',*bound_blob(*payload(obj,'func_150B7B40'),lookup))==original
 parent_words=list(struct.unpack('>484I',original));assert parent_words[(0x150B7D94-PARENT)//4]==0x0D42E170
@@ -99,5 +105,5 @@ def main():
   assert len(target_seen)==119 and seen==set(range(PARENT,PARENT+1936,4))-{0x150B7D60}
   assert parent_words[(0x150B7D60-PARENT)//4]==0x3C013F80
   row=dict(stream=label,cases=count,complete_parent_words=484,parent_words_covered=len(seen),target_words_covered=len(target_seen),helper_invocations=invocations,full_parent_and_real_call_verified=True,other_providers_modeled=True);reports.append(row);print(json.dumps(row),flush=True)
- report=dict(passes=True,callers=reports,original_parent_GNU_and_ROM_verified=True,production_parent_unrestored=True,frozen_installed_parent_sha256=hashlib.sha256(installed_parent).hexdigest(),hardware_runtime_unclaimed=True,c_match_credit=0);(g.p/'caller-report.json').write_text(json.dumps(report,indent=2)+'\n');return report
+ report=dict(passes=True,callers=reports,original_parent_GNU_and_ROM_verified=True,production_parent_unrestored=not installed,frozen_installed_parent_sha256=hashlib.sha256(installed_parent).hexdigest(),hardware_runtime_unclaimed=True,c_match_credit=0);(g.p/'caller-report.json').write_text(json.dumps(report,indent=2)+'\n');return report
 if __name__=='__main__':main()

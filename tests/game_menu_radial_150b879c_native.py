@@ -5,7 +5,9 @@ from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
 
 def run(state=None):
- fn=s.PIN['body'];controls={
+ fn=s.PIN['body']
+ high_flags=' | 0x4000 | 0x8000' if ' | 0x4000 | 0x8000' in fn else ' | 0xC000'
+ controls={
  'kind':('packet.field08 = 0xE03','packet.field08 = 0xE04'),
  'type':('packet.field1D = 41','packet.field1D = 40'),
  'duration':(' & 15) + 25',' & 7) + 25'),
@@ -16,7 +18,7 @@ def run(state=None):
  'direction':('&packet.direction.x, &packet.direction.z','&packet.direction.z, &packet.direction.x'),
  'flag1':('? 0x40 : 0','? 0x20 : 0'),
  'flag2':('? 0x80 : 0','? 0x20 : 0'),
- 'flags-base':(' | 0xC000',' | 0x8000'),
+ 'flags-base':(high_flags,' | 0x8000'),
  'tail':('packet.field64 = -1','packet.field64 = 0'),
  'height':('packet.field24 = D_8009FDA0','packet.field24 = D_8009FD8C'),
  'capture':('bonus = D_8009FD8C','bonus = D_8009FDA0'),
