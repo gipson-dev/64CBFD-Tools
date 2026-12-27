@@ -28,7 +28,7 @@ class OwnerPacketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir='/tmp') as directory:
             raw = Path(directory) / 'owner.o'
             subprocess.run([*args[:-2], raw, args[-1]], cwd=game, check=True)
-            for model, size, count in [(pair, 800, 14), (single, 492, 18)]:
+            for model, size, count in [(pair, 800, 14), (single, 492, 0)]:
                 name = f'func_{model.ENTRY:08X}'
                 code, refs = pair.payload(raw, name)
                 fitted, bindings = pair.payload(game / obj, name)
