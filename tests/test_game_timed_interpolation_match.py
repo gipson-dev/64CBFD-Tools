@@ -248,6 +248,7 @@ class GameTimedInterpolationMatchTests(unittest.TestCase):
         cls.root = Path(__file__).resolve().parents[2]
         cls.output = cls.root/'conker/build/game-timed-interpolation-test'
         cls.output.mkdir(exist_ok=True)
+        # Retain the old nine-guard form as a differential control.
         cls.record, cls.raw = screen.compile_candidate(cls.root, cls.output, 'selected')
         cls.normalized = normalize(cls.raw)
         cls.retail = list(struct.unpack_from('>59I', (cls.root/'conker/conker.us.bin').read_bytes(), screen.ROM))
@@ -256,6 +257,7 @@ class GameTimedInterpolationMatchTests(unittest.TestCase):
         cls.path = Path(cls.directory.name)
         owner = (cls.root/'conker/src/game_16DC80.c').read_text()
         cls.body = re.search(r's32 func_15141478\([^;{}]+\) \{\n.*?\n\}', owner, re.S).group(0)
+        cls.production, cls.direct = screen.compile_candidate(cls.root, cls.output, 'production', cls.body)
         cls.fixture = native_fixture(cls.body)
 
     def test_derived_private_slot_and_commutative_operands_complete_slot(self):
@@ -308,7 +310,7 @@ class GameTimedInterpolationMatchTests(unittest.TestCase):
             samples = (first, second)
             wanted = reference(memory, actor, samples, integer, mutation)
             traces = []
-            for i, (body, home) in enumerate(((self.raw, 0x20), (self.normalized, 0x24), (self.retail, 0x24))):
+            for i, (body, home) in enumerate(((self.raw, 0x20), (self.direct, 0x24), (self.retail, 0x24))):
                 model = InterpolationOracle(body, memory, actor, samples, integer, mutation, phase, home).run()
                 self.assertEqual((external(model.memory), model.calls), wanted, (count, i))
                 self.assertEqual(model.r[2], 1)
@@ -330,7 +332,7 @@ class GameTimedInterpolationMatchTests(unittest.TestCase):
             redirects = (earlier, later)
             samples = (sample, 1-sample)
             wanted = reference(memory, actor, samples, integer, mutation, redirects)
-            for body, home in ((self.raw, 0x20), (self.normalized, 0x24), (self.retail, 0x24)):
+            for body, home in ((self.raw, 0x20), (self.direct, 0x24), (self.retail, 0x24)):
                 model = InterpolationOracle(body, memory, actor, samples, integer, mutation, phase, home, redirects).run()
                 self.assertEqual((external(model.memory), model.calls), wanted)
                 self.assertEqual(model.r[2], 1)
@@ -362,7 +364,7 @@ if(count!=4320) return 2;
             put(memory, location if location == TIME else actor+location, pattern)
             samples = (0.25, 0.75)
             models = [InterpolationOracle(body, memory, actor, samples, integer, phase=phase, home=home).run()
-                      for body, home in ((self.raw, 0x20), (self.normalized, 0x24), (self.retail, 0x24))]
+                      for body, home in ((self.raw, 0x20), (self.direct, 0x24), (self.retail, 0x24))]
             self.assertEqual(external(models[1].memory), external(models[2].memory))
             self.assertEqual(external_trace(models[1]), external_trace(models[2]))
             wanted, calls = reference(memory, actor, samples, integer)
@@ -404,7 +406,7 @@ for(a=0;a<12;a++) for(b=0;b<12;b++) for(c=0;c<2;c++) {
             samples = (floating(first), floating(second))
             wanted, calls = reference(memory, actor, samples, integer)
             models = [InterpolationOracle(body, memory, actor, samples, integer, phase=phase, home=home).run()
-                      for body, home in ((self.raw, 0x20), (self.normalized, 0x24), (self.retail, 0x24))]
+                      for body, home in ((self.raw, 0x20), (self.direct, 0x24), (self.retail, 0x24))]
             self.assertEqual(external(models[1].memory), external(models[2].memory))
             self.assertEqual(external_trace(models[1]), external_trace(models[2]))
             for model in models:
@@ -420,7 +422,11 @@ for(a=0;a<12;a++) for(b=0;b<12;b++) for(c=0;c<2;c++) {
         self.assertEqual(count, 576)
 
     def test_production_source_complete_slot_and_guard_metadata(self):
-        self.assertEqual(self.body, screen.SELECTED)
+        self.assertEqual((self.production['body_words'], self.production['frame'],
+                          self.production['differences'], self.production['diagnostics']), (59, 48, 0, ''))
+        self.assertEqual(self.direct, self.retail)
+        image = (self.root/'conker/conker.us.bin').read_bytes()
+        self.assertEqual(struct.unpack_from('>I', image, 0x22E8A0)[0], ENTRY)
         owner = (self.root/'conker/src/game_16DC80.c').read_text()
         self.assertIn('s32 func_15141478(u8 *actor);', owner)
         self.assertNotIn('s32 func_15141478();', owner)
@@ -431,15 +437,7 @@ for(a=0;a<12;a++) for(b=0;b<12;b++) for(c=0;c<2;c++) {
         with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as stream:
             rows = list(csv.DictReader(stream))
         guards = [row for row in rows if row['function'] == 'func_15141478']
-        self.assertEqual((len(rows), len(guards)), (10809, 9))
-        self.assertEqual([int(row['offset'], 0) for row in guards], sorted((*STACK_WORDS, *FLOAT_WORDS)))
-        for row in guards:
-            offset = int(row['offset'], 0)//4
-            self.assertEqual((int(row['expected'], 0), int(row['replacement'], 0)),
-                             (self.raw[offset], self.normalized[offset]))
-            self.assertEqual((row['filename'], row['expected_relocations'], row['replacement_relocations'],
-                              row['insert_after'], row['insert_after_relocations'], row['omit']),
-                             ('game_16DC80', '-', '-', '', '', 'false'))
+        self.assertEqual(guards, [])
 
     def test_compiler_profile_and_source_shape_controls(self):
         records = []
