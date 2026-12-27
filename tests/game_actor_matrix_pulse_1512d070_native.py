@@ -93,7 +93,12 @@ def packed(c):
  blob=struct.pack('<32I',*prefix)+little_actor(initial)+little_actor(want)+little_banks(initial)+little_banks(want);assert len(blob)==6784;return blob
 def main():
  target_packet.prepare()
- text=(target_packet.ROOT/target_packet.MANIFEST['source']).read_text()if target_packet.installed()else(r.O/'selected-source.c').read_text();assert text==r.BODY;body=text[text.index('extern f32 D_800A36C0'):text.index('\nextern void *D_800DC280')]
+ text=(target_packet.ROOT/target_packet.MANIFEST['source']).read_text()if target_packet.installed()else(r.O/'selected-source.c').read_text();assert text==r.BODY
+ return replay(text, target_packet.installed())
+
+def replay(text, installed):
+ start=text.index('extern f32 D_800A36C0')
+ body=text[start:text.index('\n}',text.index('void func_1512D070(',start))+2]
  helper=(r.B/'conker/src/game/generated_76A60.c').read_text();start=helper.index('void func_150495B0(');end=helper.index('\n}',start)+2;helper=helper[start:end].replace('void func_150495B0(','static void spring_impl(',1)
  cases=[c for c in g.corpus()if not c.real];blob=b''.join(packed(c)for c in cases);fixture=r.O/'replay-native-rows.bin';fixture.write_bytes(blob)
  asm=r.O/'replay-native-rows.S';asm.write_text('.section .rodata\n.balign 4\n.global rows\nrows:\n.incbin "'+fixture.relative_to(r.R).as_posix()+'"\n.section .note.GNU-stack,"",@progbits\n')
@@ -110,5 +115,5 @@ def main():
    assert(q.returncode==0)==(label=='selected'),(label,opt,q.returncode,struct.unpack('<5I',q.stdout)if len(q.stdout)==20 else q.stdout)
    if label=='selected':assert not q.stdout
    results.append(dict(variant=label,optimization=opt,exit=q.returncode))
- q=dict(function=r.FN,cases=len(cases),executions=len(cases)*3,typed_actual_SDK32_C=True,UBSan_strict_aliasing_no_inline=True,actor_and_Mtx_layout_offsets_widths_and_signature_statically_checked=True,real_mapped_actor_and_sixteen_typed_Mtx_objects=True,actual_recovered_spring_C_body_executed=True,all2304_actor_bytes_and1024_matrix_bank_bytes_checked=True,all_constants_ticks_page_and_table_pointers_checked=True,call_arguments_and_private_packet_hashes_checked=True,provider_mutation_modes=8,output_table_alias_placements=3,effective_C_controls=6,results=results,fixture_SHA256=hashlib.sha256(blob).hexdigest(),source_installed=target_packet.installed(),matching_credit=0,scope='Finite typed actor state and finite opaque trig returns. Native identity/convert/concatenate providers validate SDK pointer roles and matrix packets; conversion and concatenation use a deterministic bit-packet copy, not the hardware fixed-matrix arithmetic. Original converter/trig/spring bodies are exercised separately in guest tests.')
+ q=dict(function=r.FN,cases=len(cases),executions=len(cases)*3,typed_actual_SDK32_C=True,UBSan_strict_aliasing_no_inline=True,actor_and_Mtx_layout_offsets_widths_and_signature_statically_checked=True,real_mapped_actor_and_sixteen_typed_Mtx_objects=True,actual_recovered_spring_C_body_executed=True,all2304_actor_bytes_and1024_matrix_bank_bytes_checked=True,all_constants_ticks_page_and_table_pointers_checked=True,call_arguments_and_private_packet_hashes_checked=True,provider_mutation_modes=8,output_table_alias_placements=3,effective_C_controls=6,results=results,fixture_SHA256=hashlib.sha256(blob).hexdigest(),source_installed=installed,matching_credit=0,scope='Finite typed actor state and finite opaque trig returns. Native identity/convert/concatenate providers validate SDK pointer roles and matrix packets; conversion and concatenation use a deterministic bit-packet copy, not the hardware fixed-matrix arithmetic. Original converter/trig/spring bodies are exercised separately in guest tests.')
  (r.O/'replay-native-screen.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True);return q

@@ -188,12 +188,15 @@ def fault_prefixes(images):
  return count
 def main():
  target_packet.prepare()
- images=streams();seen={n:set()for n,_ in images};count=connected=0
+ return replay(streams(), target_packet.installed())
+
+def replay(images, installed):
+ seen={n:set()for n,_ in images};count=connected=0
  for c in corpus():
   models=compare(c,images)
   for(n,_),m in zip(images,models):seen[n].update(m.visits)
   count+=1;connected+=bool(c.real)
  missing={label:sorted(ENTRY+4*i for i in range(len(words))if ENTRY+4*i not in seen[label])for label,words in images}
  assert not any(missing.values()),missing
- q=dict(function=r.FN,cases=count,executions=count*len(images),coverage={k:114-len(v)for k,v in missing.items()},all_public_bytes_calls_private_matrix_packets_and_ordered_accesses_equal=True,helper_mutation_modes=8,output_table_alias_placements=3,connected_original_helper_cases=connected,connected_original_helper_executions=connected*len(images),connected_original_helpers=['spring','identity','sine_fallthrough_and_shared_return','fixed_matrix_converter'],matrix_concatenation_provider_opaque=True,original_caller_window_executions=callers(images),guest_fault_prefix_executions=fault_prefixes(images),source_installed=target_packet.installed(),matching_credit=0,scope='Finite game-state fields and finite trig returns. Connected conversion uses current-rounding nearest-even with finite in-range matrix values; no complete FCSR/hardware-emulation or surrounding-parent claim. Concatenation is an opaque read/copy/write provider.')
+ q=dict(function=r.FN,cases=count,executions=count*len(images),coverage={k:114-len(v)for k,v in missing.items()},all_public_bytes_calls_private_matrix_packets_and_ordered_accesses_equal=True,helper_mutation_modes=8,output_table_alias_placements=3,connected_original_helper_cases=connected,connected_original_helper_executions=connected*len(images),connected_original_helpers=['spring','identity','sine_fallthrough_and_shared_return','fixed_matrix_converter'],matrix_concatenation_provider_opaque=True,original_caller_window_executions=callers(images),guest_fault_prefix_executions=fault_prefixes(images),source_installed=installed,matching_credit=0,scope='Finite game-state fields and finite trig returns. Connected conversion uses current-rounding nearest-even with finite in-range matrix values; no complete FCSR/hardware-emulation or surrounding-parent claim. Concatenation is an opaque read/copy/write provider.')
  (r.O/'replay-semantic-guest-screen.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True);return q
