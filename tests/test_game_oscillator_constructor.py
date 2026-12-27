@@ -29,20 +29,27 @@ class OscillatorConstructorTests(unittest.TestCase):
             self.assertEqual(self.linked(0x800AA4E0, 132), rom.read(132))
         self.assertEqual(self.linked(0x80095B70, 4), bytes(range(2, 6)))
 
-    def test_constant_and_spill_guards(self):
+    def test_scheduling_and_payload_pointer(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as f:
             rows = [r for r in csv.reader(f) if r[1] == 'func_151B8DB0']
-        self.assertEqual(len(rows), 29)
-        guards = []
+        self.assertEqual([int(row[2], 16) // 4 for row in rows],
+                         [125, 126, 150, 151, 152, 219, 220, 221])
         for row in rows:
             off = int(row[2], 16)
+            self.assertNotIn(off, self.refs)
             self.assertEqual(struct.unpack_from('>I', self.raw, off)[0], int(row[4], 16))
-            if off in self.refs:
-                self.assertEqual(row[6], ':'.join(self.refs[off][0]))
-                self.assertTrue(row[5].endswith(':.rodata'))
-            else:
-                guards.append(off // 4)
-        self.assertEqual(guards, [125, 126, 149, 150, 151, 152, 219, 220, 221, 274, 275])
+        # The copy destination survives memcpy at sp+0x40. Its child is at +4.
+        self.assertEqual(struct.unpack_from('>I', self.raw, 0x254), (0xAFA40040,))
+        self.assertEqual(struct.unpack_from('>II', self.raw, 0x448), (0x8FAE0040, 0xADC20004))
+
+    def test_effect_pool_relocations(self):
+        pool = [(kind, struct.unpack_from('>H', self.raw, off + 2)[0])
+                for off, refs in sorted(self.refs.items())
+                for kind, symbol in refs if symbol == 'D_800AA540']
+        expected = []
+        for offset in range(0, 36, 4):
+            expected.extend([('R_MIPS_HI16', 0), ('R_MIPS_LO16', offset)])
+        self.assertEqual(pool, expected)
 
     def test_callers_and_effect_sequence(self):
         for site in (0x1500982C, 0x15009858, 0x1500A2DC):

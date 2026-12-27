@@ -28,9 +28,18 @@ class AttachmentScatterTests(unittest.TestCase):
             self.assertEqual(self.linked(0x800A0210, 20), rom.read(20))
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.reader(ledger) if len(r) > 1 and r[1] == 'func_150C1A40']
-        self.assertEqual(len(rows), 14)
-        self.assertEqual(sum(r[5].endswith(':.rodata') for r in rows), 10)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(sum(r[5].endswith(':.rodata') for r in rows), 0)
         self.assertEqual([int(r[2], 16) for r in rows if r[5] == '-'], [660, 668, 692, 696])
+
+    def test_effect_pool_relocations(self):
+        pool = [(kind, struct.unpack_from('>H', self.raw, off + 2)[0])
+                for off, refs in sorted(self.refs.items())
+                for kind, symbol in refs if symbol == 'D_800A0210']
+        expected = []
+        for offset in range(0, 20, 4):
+            expected.extend([('R_MIPS_HI16', 0), ('R_MIPS_LO16', offset)])
+        self.assertEqual(pool, expected)
 
     def test_dispatch_entry(self):
         self.assertEqual(self.linked(0x8008A0B4 + 7 * 8, 8), struct.pack('>Ii', 0x150C1A40, -1))
