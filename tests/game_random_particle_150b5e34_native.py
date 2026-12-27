@@ -4,8 +4,11 @@ import hashlib,json,subprocess,sys
 sys.path.insert(0,str(Path.cwd()))
 from tools.experiments.game_remaining_donor_candidates import function_span
 from tools.experiments import game_random_particle_150b5e34_match as p
-def main():
- r,o=p.ROOT,p.OUT;source=p.MANIFEST['selected_source'];lo,hi=function_span(source,'func_150B5E34');body=source[lo:hi]
+def main(source=None):
+ r,o=p.ROOT,p.OUT
+ installed=p.installed() if source is None else source==(r/p.MANIFEST['source']).read_text()
+ if source is None:source=p.MANIFEST['selected_source']
+ lo,hi=function_span(source,'func_150B5E34');body=source[lo:hi]
  first=source.index('typedef struct {\n    f32 x, y, z;\n} CompositeEffectPosition;');end=source.index('} CompositePositionStorage150B5A3C;',first)+len('} CompositePositionStorage150B5A3C;');types=source[first:end]
  end=source.index('} RandomParticleDefinition150B5E34;')+len('} RandomParticleDefinition150B5E34;');start=source.rfind('typedef struct {',0,end);types+='\n'+source[start:end]
  header=r'''typedef unsigned char u8;typedef signed char s8;typedef short s16;typedef unsigned short u16;
@@ -100,12 +103,13 @@ def main():
  for opt in ['-O0','-O2','-O3']:
   q=build('native'+opt,body,opt);assert q['comparison_exit']==0,q;profiles[opt]=q;print(json.dumps(dict(profile=opt,exit=q['comparison_exit'],cases=1024)),flush=True)
  controls=[]
- mutations=[('lifetime-base','%7U+4','%7U+5'),('packet-code','packet.code08=0x4403;','packet.code08=0x4402;'),('field04-zero','packet.field04=0x20000;','packet.field04=0;'),('extent-base','*500.0f+500.0f','*500.0f+501.0f'),('extent-multiply','*500.0f+500.0f','+500.0f+500.0f'),('first-flag','?0x40:0','?0x20:0'),('flags58','|0xC200;','|0xC300;'),('wrong-mode',',mode,extra);',',0,extra);'),('wrong-context',',mode,extra);',',mode,0);'),('wrong-return','return func_15130280(&packet,1,0,0,mode,extra);','func_15130280(&packet,1,0,0,mode,extra);return 0;')]
+ flags='0x200 | 0x4000 | 0x8000;' if '0x200 | 0x4000 | 0x8000;' in body else '0xC200;'
+ mutations=[('lifetime-base','%7U+4','%7U+5'),('packet-code','packet.code08=0x4403;','packet.code08=0x4402;'),('field04-zero','packet.field04=0x20000;','packet.field04=0;'),('extent-base','*500.0f+500.0f','*500.0f+501.0f'),('extent-multiply','*500.0f+500.0f','+500.0f+500.0f'),('first-flag','?0x40:0','?0x20:0'),('flags58',flags,'0xC300;'),('wrong-mode',',mode,extra);',',0,extra);'),('wrong-context',',mode,extra);',',mode,0);'),('wrong-return','return func_15130280(&packet,1,0,0,mode,extra);','func_15130280(&packet,1,0,0,mode,extra);return 0;')]
  for name,old,new in mutations:
   assert body.count(old)==1,(name,old);q=build('native-control-'+name,body.replace(old,new),'-O2');assert q['comparison_exit']==42,q;controls.append(dict(name=name,**q,completed_target_before_comparison=True));print(json.dumps(dict(control=name,exit=42)),flush=True)
  old='    packet.extentX=packet.extentY=func_150ADA68()*500.0f+500.0f;\n    packet.position=position->vector;';assert body.count(old)==1
  wrong=body.replace(old,'    packet.position=position->vector;\n    packet.extentX=packet.extentY=func_150ADA68()*500.0f+500.0f;');q=build('native-control-position-before-RNG',wrong,'-O2');assert q['comparison_exit']==42,q;controls.append(dict(name='position-before-RNG',**q,completed_target_before_comparison=True))
- q=dict(cases_per_profile=1024,profiles=profiles,effective_source_controls=controls,negative_controls=11,all_controls_comparison_exit42=True,no_signal_or_UBSan_trap_counted=True,complete_source_packet_bytes=112,defined_packet_bytes_observed=98,unspecified_bytes_excluded=14,all_256_mode_bytes=True,all_four_round_modes_and_status_flags=True,strict_aliasing_and_UBSan=True,provider_point_mutation_at_each_boundary=True,unpassed_private_storage_unobserved=True,allocation_pointer_and_null_return_contract=True,copy_extent_bytes=112,source_installed=p.installed(),matching_credit=0)
+ q=dict(cases_per_profile=1024,profiles=profiles,effective_source_controls=controls,negative_controls=11,all_controls_comparison_exit42=True,no_signal_or_UBSan_trap_counted=True,complete_source_packet_bytes=112,defined_packet_bytes_observed=98,unspecified_bytes_excluded=14,all_256_mode_bytes=True,all_four_round_modes_and_status_flags=True,strict_aliasing_and_UBSan=True,provider_point_mutation_at_each_boundary=True,unpassed_private_storage_unobserved=True,allocation_pointer_and_null_return_contract=True,copy_extent_bytes=112,source_installed=installed,matching_credit=0)
  (o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k not in('profiles','effective_source_controls')}),flush=True)
  return q
 if __name__=='__main__':main()
