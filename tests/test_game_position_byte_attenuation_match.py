@@ -151,6 +151,10 @@ class PositionByteAttenuationTests(unittest.TestCase):
   self.assertEqual(visits,set(range(ENTRY,ENTRY+192,4))-{ENTRY+120,ENTRY+156});self.assertGreater(traps,0)
   self.receipt['guest']=dict(cases=count,divide_by_zero_cases=traps,visited_words=len(visits),unreachable_overflow_break_and_redundant_load_retained=True,all256_alpha_bytes=True,signed_counter_coordinate_and_quotient_boundaries=True,raw_C_public_memory_return_and_access_trace_equal=True,all18_input_output_counter_alpha_alias_layouts=True,normalized_complete_private_state_equal=True,divide_zero_HI_LO_is_bounded_model_not_hardware_claim=True)
  def test_03_original_registry_dispatch_and_vertex_alpha_replication(self):
+  self.assertIn('s32 func_1517BBAC() {\n    return 0;\n}',self.values[source.SOURCE].decode())
+  self.replay_dispatch()
+  self.receipt['caller']['current_parent_stub_unchanged']=True
+ def replay_dispatch(self):
   entry,end=0x1517C6D8,0x1517C780;window=list(struct.unpack_from('>42I',self.rom,entry-0x14FD2B50));asm=self.values[source.ASM].decode();literal={int(a,16):int(w,16)for a,w in re.findall(r'/\*\s*[0-9A-F]+\s+([0-9A-F]+)\s+([0-9A-F]{8})\s*\*/',asm)};self.assertEqual(window,[literal[entry+i*4]for i in range(42)]);self.assertEqual(literal[0x1517C65C],0x02202825);self.assertEqual(literal[0x1517C660],0x27A600BC);self.assertEqual(literal[0x1517C670],0x2627000F);count=0
   for counter,alpha,coords in itertools.product(COUNTERS,(0,1,127,128,255),COORDS[:3]):
    initial,args=fixture(counter,coords,alpha);inp,out,_,_=args;args=(inp,out,STACK+0xBC,out+15);put(initial,STACK+0xBC,counter&0xFFFFFFFF);initial[out+15]=alpha;initial[inp+6]=0x20;put(initial,CELL,inp);put(initial,source.REGISTRY+24,struct.unpack_from('>I',self.rom,0x231994)[0]);put(initial,STACK+0xD4,0x12345678)
@@ -164,7 +168,7 @@ class PositionByteAttenuationTests(unittest.TestCase):
     with self.assertRaises(WindowEnd)as caught:m.run()
     self.assertEqual(caught.exception.args,(end,));self.assertEqual(m.memory,expected);self.assertEqual(m.calls,[(ENTRY,args)]);self.assertEqual(m.r[2],opacity);pair.append(m)
    self.assertEqual(complete(pair[0]),complete(pair[1]));self.assertEqual(pair[0].trace,pair[1].trace);count+=1
-  self.assertIn('s32 func_1517BBAC() {\n    return 0;\n}',self.values[source.SOURCE].decode());self.receipt['caller']=dict(original_dispatch_words=42,connected_cases=count,registry_slot2_and_four_pointer_arguments=True,counter_in_parent_stack_plusBC_and_alpha_in_vertex_plusF=True,zero_result_continues_RGB_and_alpha_replication_to_four_vertices=True,current_parent_stub_unchanged=True,no_full_parent_or_gameplay_acceptance=True)
+  self.receipt['caller']=dict(original_dispatch_words=42,connected_cases=count,registry_slot2_and_four_pointer_arguments=True,counter_in_parent_stack_plusBC_and_alpha_in_vertex_plusF=True,zero_result_continues_RGB_and_alpha_replication_to_four_vertices=True,no_full_parent_or_gameplay_acceptance=True)
  def test_04_native32_valid_overlaps_and_effective_controls(self):
   self.assertTrue(all(b!=source.SELECTED for b in controls().values()))
   for opt in('-O0','-O2','-O3'):
