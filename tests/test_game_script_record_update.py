@@ -222,10 +222,10 @@ class ScriptRecordUpdateTests(unittest.TestCase):
         self.assertEqual(words(self.rom, EFFECT, 3)[2], 0x00809825)
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1509E900']
-        self.assertEqual([int(r['offset'], 16)//4 for r in rows], [16, 18, 84, 88, 89])
+        self.assertEqual([int(r['offset'], 16)//4 for r in rows], [84, 88, 89])
 
     def test_native(self):
-        owner = (C/'src/game/generated_CBDB0.c').read_text()
+        owner = (C/'src/game/script_record_update.c').read_text()
         start = owner.rindex('typedef struct {', 0, owner.index('} ScriptRecordPreset;'))
         body = owner[start:owner.index('\n}', owner.index('s32 func_1509E900(', start))+2]
         rows = []
@@ -292,7 +292,7 @@ static int run(void) {
         with tempfile.TemporaryDirectory() as temp:
             src, exe = Path(temp)/'update.c', Path(temp)/'update'
             src.write_text(source+START)
-            for opt in ('-O0', '-O2'):
+            for opt in ('-O0', '-O2', '-O3'):
                 proc = subprocess.run([*native_command(opt), '-mstackrealign', '-fno-strict-aliasing', str(src), '-o', str(exe)],
                                       cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, proc.stderr[:1500])

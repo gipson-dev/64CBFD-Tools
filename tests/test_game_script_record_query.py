@@ -139,7 +139,7 @@ class ScriptRecordQueryTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, syms), self.code)
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1509ED74']
-        self.assertEqual([int(r['offset'], 16)//4 for r in rows], [0, 8, 9, 18, 20, 50, 53, 158])
+        self.assertEqual([int(r['offset'], 16)//4 for r in rows], [])
 
     def test_paths(self):
         visited = set()
@@ -159,7 +159,7 @@ class ScriptRecordQueryTests(unittest.TestCase):
                          {ENTRY+4*i for i in (120, 141)})
 
     def test_native(self):
-        owner = (C/'src/game/generated_CBDB0.c').read_text()
+        owner = (C/'src/game/script_record_query.c').read_text()
         start = owner.index('extern u8 D_800CC2D0[];')
         body = owner[start:owner.index('\n}', owner.index('s32 func_1509ED74(', start))+2]
         rows = []
@@ -229,7 +229,7 @@ static int run(void) {
         with tempfile.TemporaryDirectory() as temp:
             src, exe = Path(temp)/'query.c', Path(temp)/'query'
             src.write_text(source+START)
-            for opt in ('-O0', '-O2'):
+            for opt in ('-O0', '-O2', '-O3'):
                 proc = subprocess.run([*native_command(opt), '-mstackrealign', '-fno-strict-aliasing', str(src), '-o', str(exe)],
                                       cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, proc.stderr[:1500])
