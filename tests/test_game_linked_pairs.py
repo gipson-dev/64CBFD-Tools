@@ -181,10 +181,9 @@ class LinkedPairTests(unittest.TestCase):
         src = (self.conker/'src/game/generated_121A20.c').read_text()
         payload = src[src.rindex('typedef struct {', 0, src.index('} Func150F4D5CPayload;')):
                       src.index('} Func150F4D5CPayload;')+len('} Func150F4D5CPayload;')]
-        emit = src[src.index('void func_150F4570('):src.index(' {', src.index('void func_150F4570('))]
         body = src[src.rindex('typedef struct {', 0, src.index('} LinkedResources4DEC;')):]
         self.fixture = ('#include <ultra64.h>\n#include "functions.h"\nextern f32 D_800BE9A4;\nf32 *func_15144B34(s32);\n'
-                        + emit + ';\n' + payload + '\n' + body + DRIVER)
+                        + '#include "linked_motion.h"\n' + payload + '\n' + body + DRIVER)
         self.run_host(CASES)
 
 

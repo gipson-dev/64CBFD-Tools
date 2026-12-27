@@ -163,9 +163,7 @@ class LinkedEmissionTests(unittest.TestCase):
         self.check(2, True)
 
     def test_native_layout(self):
-        src = (self.conker/'src/game/generated_121A20.c').read_text()
-        start = src.rindex('typedef struct {', 0, src.index('} LinkedMotion4570;'))
-        body = src[start:src.index('typedef struct { f32 timer, x, y, z, phase')]
+        body = (self.conker/'src/game/linked_emission.c').read_text()
         self.fixture = '#include <ultra64.h>\n#include "functions.h"\nvoid *memcpy(void *, const void *, size_t);\n' + body + DRIVER
         self.run_host(CASES)
 

@@ -171,10 +171,8 @@ class LinkedSoundTests(unittest.TestCase):
 
     def test_native(self):
         src = (self.conker/'src/game/generated_121A20.c').read_text()
-        motion = src[src.rindex('typedef struct {', 0, src.index('} LinkedMotion4570;')):
-                     src.index('} LinkedMotion4570;')+len('} LinkedMotion4570;')]
         callback = src[src.index('extern f64 D_800A1A88'):src.index('void func_150F4CFC(')]
-        self.fixture = '#include <ultra64.h>\n#include "functions.h"\n' + motion + '\n' + callback + DRIVER
+        self.fixture = '#include <ultra64.h>\n#include "functions.h"\n#include "linked_motion.h"\n' + callback + DRIVER
         self.run_host(CASES)
 
 
