@@ -140,10 +140,10 @@ void func_15152190(BurstConfiguration15152190 *p, s32 *model, f32 *scale,
     check(p->vertical == v[0] && p->verticalRange == v[1] && p->lifetime == 25 && p->lifetimeRange == 25);
     check(p->scale == v[2] && p->scaleRange == v[3] && p->spread == v[4]);
 }
-void func_15153F18(void *a, void *b, s32 surface, s32 ch, s32 context) {
+void func_15153F18(void *a, void *b, s32 surface, u32 ch, s32 context) {
     ImpactTrail *p = b;
     s16 *angles = a;
-    check(!special && step++ == 3+p->selector && ch == channel && context == ctx);
+    check(!special && step++ == 3+p->selector && ch == (u32)channel && context == ctx);
     check(surface == (s32)ground && ground->value == 73);
     check(angles[0] == angle-60 && angles[1] == 120 && angles[2] == -30 && angles[3] == 16);
     check(p->point.unk0 == x && p->point.unk4 == y && p->point.unk8 == z);
