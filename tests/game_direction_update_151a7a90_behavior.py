@@ -33,9 +33,9 @@ class Case(child.Case):
  vertices:int=VERTICES
  coupled:bool=False
  real_cross:bool=False
-def homes(c,raw=False):
+def homes(c):
  base=STACK+c.phase-0x68
- return (base+0x38,base+0x44,base+0x50) if raw else (base+0x3c,base+0x48,base+0x54)
+ return (base+0x3c,base+0x48,base+0x54)
 def fixture(c):
  m=child.fixture(c)
  for p,shift in ((c.vertices,0),(ALTERNATE,1)):
@@ -67,8 +67,8 @@ def apply_cross(m,c,a):
  if not c.real_cross:
   effect(m,c,'cross')
   if c.mutation&1:put(m,delta,fb(floating(read(m,delta))+.25));put(m,side+8,fb(floating(read(m,side+8))-.5))
-def reference(initial,c,raw=False):
- m=dict(initial);calls=[];obs=[];p=c.record;delta,side,cross=homes(c,raw);dead=False
+def reference(initial,c):
+ m=dict(initial);calls=[];obs=[];p=c.record;delta,side,cross=homes(c);dead=False
  def call(t,a,stage,observed=None):
   calls.append((t,tuple(map(u32,a))))
   if observed is not None:obs.append((t,observed))
@@ -140,14 +140,14 @@ def cases():
  for answer,mutation in itertools.product((0,1,256,0x80000000),(0,1)):yield Case(first=0,first_answer=answer,mutation=mutation)
  yield Case(timer=-0.,timestep=0.)
 def machine_state(m):return child.state(m)
-def verify(m,initial,c,raw=False):
- expected,calls,obs=reference(initial,c,raw);assert (child.public(m.memory),m.calls,m.observed)==(child.public(expected),calls,obs),c
+def verify(m,initial,c):
+ expected,calls,obs=reference(initial,c);assert (child.public(m.memory),m.calls,m.observed)==(child.public(expected),calls,obs),c
  assert bytes(m.memory[c.record+i] for i in range(108))==bytes(expected[c.record+i] for i in range(108)),c
  if not(c.coupled or c.vertices!=VERTICES):
   for p in (VERTICES,ALTERNATE):assert bytes(m.memory[p+i] for i in range(120))==bytes(expected[p+i] for i in range(120)),c
  assert m.r[29]==m.before[29] and all(m.r[i]==m.before[i] for i in (*range(16,24),28,30,31)) and m.f[20:]==m.before_f[20:]
 def load():
- r=Path.cwd();o=r/'conker/build/game-direction-update-151a7a90-screen';sy={a[1]:a[2][1] for a in symbol_rows((r/'conker/build/conker.us.elf').read_bytes())};programs=[bound_blob(*payload(o/f,'func_151A7A90'),sy) for f in ('retail.o','selected.o','guarded.o')];assert programs[0]==programs[2] and all(len(p)==183 for p in programs)
+ r=Path.cwd();o=r/'conker/build/game-direction-update-151a7a90-screen';sy={a[1]:a[2][1] for a in symbol_rows((r/'conker/build/conker.us.elf').read_bytes())};programs=[bound_blob(*payload(o/f,'func_151A7A90'),sy) for f in ('retail.o','selected.o','padded.o')];assert programs[0]==programs[1]==programs[2] and all(len(p)==183 for p in programs)
  rom=(r/'conker/conker.us.bin').read_bytes();cross,refs=payload(r/'conker/build/src/game_16EE20.c.o','func_151450B4');assert len(cross)==116 and not refs and cross==rom[0x172564:0x1725d8];childwords=struct.unpack_from('>138I',rom,0x1d5ca8)
  childcode=dict(zip(range(child.ENTRY,child.ENTRY+552,4),childwords));crosscode=dict(zip(range(CROSS,CROSS+116,4),struct.unpack('>29I',cross)))
  return rom,programs,childcode,crosscode
@@ -155,16 +155,16 @@ def run():
  rom,programs,childcode,crosscode=load();count=0;seen=set()
  for c in cases():
   initial=fixture(c);states=[]
-  for i,p in enumerate(programs):m=Oracle(p,initial,c);m.run();verify(m,initial,c,raw=i==1);states.append(machine_state(m));seen.update(pc for pc in m.visits if ENTRY<=pc<ENTRY+732)
-  assert states[0]==states[2];count+=1
+  for p in programs:m=Oracle(p,initial,c);m.run();verify(m,initial,c);states.append(machine_state(m));seen.update(pc for pc in m.visits if ENTRY<=pc<ENTRY+732)
+  assert states[0]==states[1]==states[2];count+=1
  missing=set(range(ENTRY,ENTRY+732,4))-seen;assert not missing,[hex(a) for a in sorted(missing)]
  coupled=0
  for active,length,matrix,mutation,real_cross,phase in itertools.product((0,1),(0.,2.5),(0,1),(0,1),(0,1),(0,8)):
   c=Case(first=1,coupled=True,active=active,length=length,matrix=matrix,mutation=mutation,real_cross=bool(real_cross),phase=phase);initial=fixture(c);code=dict(childcode)
   if c.real_cross:code.update(crosscode)
   states=[]
-  for i,p in enumerate(programs):m=Oracle(p,initial,c,connected=code);m.run();verify(m,initial,c,raw=i==1);states.append(machine_state(m))
-  assert states[0]==states[2];coupled+=1
+  for p in programs:m=Oracle(p,initial,c,connected=code);m.run();verify(m,initial,c);states.append(machine_state(m))
+  assert states[0]==states[1]==states[2];coupled+=1
  aliases=0
  for kind,phase,real_cross in itertools.product(range(3),(0,8),(False,True)):
   c=Case(phase=phase,real_cross=real_cross,count=2 if kind==1 else 3)
@@ -175,11 +175,11 @@ def run():
   if kind==0:
    for i in range(3):put(initial,c.vertices+4*i,fb(0.))
   expected,_,_=reference(initial,c);states=[]
-  for p in (programs[0],programs[2]):
+  for p in programs:
    m=Oracle(p,initial,c,connected=crosscode if real_cross else None);m.run();verify(m,initial,c)
    assert bytes(m.memory[c.vertices+i] for i in range(48))==bytes(expected[c.vertices+i] for i in range(48)),(kind,c)
    states.append(machine_state(m))
-  assert states[0]==states[1];aliases+=1
+  assert states[0]==states[1]==states[2];aliases+=1
  caller_cases=0;pc,end=0x15167164,0x15167188
  window=struct.unpack_from('>9I',rom,pc-0x15000000+0x2d4b0)
  assert struct.unpack_from('>I',rom,0x23088c)[0]==ENTRY
@@ -187,8 +187,8 @@ def run():
   c=Case(flags=3,lifetime=0 if dead else 10,mutation=mutation,phase=phase,first=callback);initial=fixture(c)
   expected_initial=dict(initial);put(expected_initial,NEXTS+4,read(initial,c.record+8))
   states=[]
-  for i,p in enumerate(programs):
-   expected,calls,obs=reference(expected_initial,c,raw=i==1);code=dict(zip(range(ENTRY,ENTRY+732,4),p));code[end]=0
+  for p in programs:
+   expected,calls,obs=reference(expected_initial,c);code=dict(zip(range(ENTRY,ENTRY+732,4),p));code[end]=0
    m=Oracle(window,initial,c,entry=pc,connected=code);m.r[16]=c.record;m.r[18]=0x8008bdcc;m.r[19]=DEPTH;m.r[20]=NEXTS;m.r[17]=NEXTS+4;m.code=WindowCode(m.code,m);m.code.ends=(end,)
    try:m.run()
    except WindowBoundary:pass
@@ -196,19 +196,19 @@ def run():
    assert (child.public(m.memory),m.calls,m.observed,m.r[16])==(child.public(expected),[(ENTRY,(c.record,))]+calls,obs,read(expected,NEXTS+4*signed8(expected[DEPTH]))),c
    assert m.r[29]==STACK+c.phase
    states.append(machine_state(m))
-  assert states[0]==states[2];caller_cases+=1
+  assert states[0]==states[1]==states[2];caller_cases+=1
  prefixes=0
  for c in (Case(mutation=1),Case(flags=3,lifetime=0),Case(first=0,first_answer=0),Case(timer=-.25,mutation=1)):
   initial=fixture(c);whole=Oracle(programs[0],initial,c);whole.run()
   for cut in range(whole.all_accesses):
    states=[]
-   for p in (programs[0],programs[2]):
+   for p in programs:
     m=Oracle(p,initial,c);m.cut=cut
     try:m.run()
     except AccessBoundary:pass
     else:raise AssertionError('missing fired boundary')
     states.append(machine_state(m))
-   assert states[0]==states[1];prefixes+=1
- report=dict(cases=count,coupled_child_cases=coupled,caller_window_cases=caller_cases,guest_alias_cases=aliases,access_prefixes=prefixes,observed_words=len(seen),helpers_modeled=True,actual_child_words=138,actual_cross_words=29,raw_temporary_homes_separate=True)
+   assert states[0]==states[1]==states[2];prefixes+=1
+ report=dict(cases=count,coupled_child_cases=coupled,caller_window_cases=caller_cases,guest_alias_cases=aliases,access_prefixes=prefixes,observed_words=len(seen),helpers_modeled=True,actual_child_words=138,actual_cross_words=29,raw_temporary_homes_match=True)
  out=Path.cwd()/'conker/build/game-direction-update-151a7a90-screen';(out/'behavior.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True)
 if __name__=='__main__':run()
