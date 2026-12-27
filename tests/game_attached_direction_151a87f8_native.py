@@ -3,7 +3,12 @@ import json,subprocess
 from tools.tests import game_attached_direction_151a87f8_behavior as b
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
-r=Path.cwd();o=r/'conker/build/game-attached-direction-151a87f8-screen';s=(o/'selected.c').read_text();a=s.index('typedef struct {\n    u8 *target;');z=s.index('\nvoid func_151A8A20',a);head,body=s[a:z].split('/* Refresh an attached',1);body='/* Refresh an attached'+body
+r=Path.cwd();o=r/'conker/build/game-attached-direction-151a87f8-screen';s=(o/'selected.c').read_text()
+start = s.index('s32 func_151A87F8(u8 *record)')
+types = s.rindex('typedef struct {', 0, s.index('} AttachedDirection151A87F8;'))
+head = s[types:start]
+body = s[start:s.index('\n}', start)+2]
+
 bad={'wrong_live_gate':body.replace('*(s32 *)target == 0','*(s32 *)target <= 0'),
  'wrong_identity':body.replace('cache->identity != target[0x3B]','cache->identity == target[0x3B]'),
  'wrong_matrix_stride':body.replace('<< 6','<< 5'),

@@ -33,9 +33,9 @@ class Case:
  record:int=RECORD
  cache:int=CACHE
  target:int=TARGET
-def homes(c,raw=False):
+def homes(c):
  base=STACK+c.phase-0x90
- return (base+0x5c,base+0x78,base+0x6c) if raw else (base+0x78,base+0x7c,base+0x60)
+ return (base+0x78,base+0x7c,base+0x60)
 def fixture(c):
  m={STACK+i:(i*17+c.seed*13+0xa5)&255 for i in range(-768,768)}
  for p,n in ((c.record,256),(c.cache,64),(c.target,512),(CACHE2,64),(TARGET2,512)):
@@ -57,8 +57,8 @@ def effect(m,c,stage):
   elif stage=='length':put(m,c.record+84,fb(99.));put(m,c.record+88,fb(41.));m[c.record+28]^=0x10
   elif stage=='orient':m[c.record+28]^=8
  if c.mutation&2 and stage=='transform':m[c.cache+37]^=1
-def reference(initial,c,raw=False):
- m=dict(initial);calls=[];observed=[];hit,delta,temp=homes(c,raw);cache=read(m,c.record+96);target=read(m,cache)
+def reference(initial,c):
+ m=dict(initial);calls=[];observed=[];hit,delta,temp=homes(c);cache=read(m,c.record+96);target=read(m,cache)
  def call(t,a,obs=None):
   calls.append((t,tuple(map(u32,a))))
   if obs is not None:observed.append((t,obs))
@@ -125,24 +125,24 @@ def cases():
  for i,(valid,matrix,latched,collision,accepted,length,mutation,phase) in enumerate(itertools.product(range(4),(0,1),(0,0x81),(0,1),(0,1),(0.,-0.,2.5,-2.5),range(4),(0,8))):
   yield Case(active=0 if valid==1 else 0x80000000,mismatch=int(valid==2),kind=255 if valid==3 else 1,matrix=matrix,latched=latched,collision=collision,accepted=accepted,length=length,mutation=mutation,phase=phase,seed=i%2,index=(0,1,255)[i%3],identity=(0,128,255)[i%3])
 def state(m):return m.memory,m.r,m.f,m.trace,m.calls,m.events,m.observed,m.hi,m.lo,m.condition
-def verify(m,initial,c,raw=False):
- expected,calls,obs,answer=reference(initial,c,raw);assert (public(m.memory),m.calls,m.observed,m.r[2])==(public(expected),calls,obs,answer),c
+def verify(m,initial,c):
+ expected,calls,obs,answer=reference(initial,c);assert (public(m.memory),m.calls,m.observed,m.r[2])==(public(expected),calls,obs,answer),c
  for p,n in ((c.record+28,1),(c.record+48,44),(c.record+96,4),(c.cache,38)):
   assert bytes(m.memory[p+i] for i in range(n))==bytes(expected[p+i] for i in range(n)),(c,hex(p))
  assert m.r[29]==m.before[29] and all(m.r[i]==m.before[i] for i in (*range(16,24),28,30,31)) and m.f[20:]==m.before_f[20:]
 def run():
- r=Path.cwd();o=r/'conker/build/game-attached-direction-151a87f8-screen';sy={a[1]:a[2][1] for a in symbol_rows((r/'conker/build/conker.us.elf').read_bytes())};programs=[bound_blob(*payload(o/f,'func_151A87F8'),sy) for f in ('retail.o','selected.o','guarded.o')];assert programs[0]==programs[2]
+ r=Path.cwd();o=r/'conker/build/game-attached-direction-151a87f8-screen';sy={a[1]:a[2][1] for a in symbol_rows((r/'conker/build/conker.us.elf').read_bytes())};programs=[bound_blob(*payload(o/f,'func_151A87F8'),sy) for f in ('retail.o','selected.o','padded.o')];assert programs[0]==programs[1]==programs[2]
  count=0;seen=set()
  for c in cases():
   initial=fixture(c);states=[]
-  for i,p in enumerate(programs):m=Oracle(p,initial,c);m.run();verify(m,initial,c,raw=i==1);states.append(state(m));seen.update(m.visits)
-  assert states[0]==states[2];count+=1
+  for p in programs:m=Oracle(p,initial,c);m.run();verify(m,initial,c);states.append(state(m));seen.update(m.visits)
+  assert states[0]==states[1]==states[2];count+=1
  missing=set(range(ENTRY,ENTRY+552,4))-seen;assert missing=={0x151a8844,0x151a89fc},[hex(a) for a in sorted(missing)]
  caller_cases=0;rom=(r/'conker/conker.us.bin').read_bytes();pc,end=0x151a7af0,0x151a7b1c;window=struct.unpack_from('>11I',rom,0x1d4fa0);assert struct.unpack_from('>I',rom,0x234404)[0]==ENTRY
  for valid,mutation,phase,length in itertools.product((0,1),(0,1),(0,8),(0.,2.5)):
   c=Case(active=valid,mutation=mutation,phase=phase,length=length);initial=fixture(c);put(initial,0x8008f944,ENTRY)
-  for i,p in enumerate(programs):
-   expected,calls,obs,answer=reference(initial,c,raw=i==1);code=dict(zip(range(ENTRY,ENTRY+552,4),p));code[end]=0;m=Oracle(window,initial,c,entry=pc,connected=code);m.r[16]=c.record;m.r[12]=4;m.r[8]=0xabcdef12;m.code=WindowCode(m.code,m);m.code.ends=(end,)
+  for p in programs:
+   expected,calls,obs,answer=reference(initial,c);code=dict(zip(range(ENTRY,ENTRY+552,4),p));code[end]=0;m=Oracle(window,initial,c,entry=pc,connected=code);m.r[16]=c.record;m.r[12]=4;m.r[8]=0xabcdef12;m.code=WindowCode(m.code,m);m.code.ends=(end,)
    try:m.run()
    except WindowBoundary:pass
    else:raise AssertionError('missing caller boundary')
@@ -153,20 +153,20 @@ def run():
   c=Case(phase=phase,latched=latched,length=length,cache=STACK+phase-0x30 if kind==0 else CACHE,target=TARGET if kind==0 else RECORD)
   initial=fixture(c);initial[c.target+59]=c.identity
   states=[]
-  for p in (programs[0],programs[2]):m=Oracle(p,initial,c);m.run();verify(m,initial,c);states.append(state(m))
-  assert states[0]==states[1];aliases+=1
+  for p in programs:m=Oracle(p,initial,c);m.run();verify(m,initial,c);states.append(state(m))
+  assert states[0]==states[1]==states[2];aliases+=1
  prefixes=0
  for c in (Case(mutation=1),Case(length=0.),Case(collision=0),Case(matrix=0)):
   initial=fixture(c);whole=Oracle(programs[0],initial,c);whole.run()
   for cut in range(whole.all_accesses):
    states=[]
-   for p in (programs[0],programs[2]):
+   for p in programs:
     m=Oracle(p,initial,c);m.cut=cut
     try:m.run()
     except AccessBoundary:pass
     else:raise AssertionError('missing fired boundary')
     states.append(state(m))
-   assert states[0]==states[1];prefixes+=1
- report=dict(cases=count,executions=(count+caller_cases)*3+aliases*2,caller_window_cases=caller_cases,guest_alias_cases=aliases,observed_words=len(seen),unreachable_retail_words=['0x151A8844','0x151A89FC'],access_prefixes=prefixes,helpers_modeled=True,raw_temporary_homes_separate=True)
+   assert states[0]==states[1]==states[2];prefixes+=1
+ report=dict(cases=count,executions=(count+caller_cases)*3+aliases*3,caller_window_cases=caller_cases,guest_alias_cases=aliases,observed_words=len(seen),unreachable_retail_words=['0x151A8844','0x151A89FC'],access_prefixes=prefixes,helpers_modeled=True,raw_temporary_homes_match=True)
  (o/'behavior.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True)
 if __name__=='__main__':run()
