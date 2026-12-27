@@ -9,7 +9,7 @@ def flatten(args):
     result=[]
     for a in args:result.extend(a if isinstance(a,tuple)else(a,))
     return result
-def native_checks(p):
+def native_checks(p, fragment=None):
     encoded=[];count=0;parent_cases=0;nan_categories=0
     def append(values):encoded.extend(int(v)&0xffffffff for v in values)
     cases=list(g.cases());append([len(cases)])
@@ -27,7 +27,9 @@ def native_checks(p):
         append([final[g.RECORD+j]for j in range(144)]);append([g.read(final,a)for a in(g.TICKS,g.TIME,g.RATE,g.RANGE,g.MARK)])
         count+=1
     binary=p/'native-expected.bin';binary.write_bytes(struct.pack('>%dI'%len(encoded),*encoded))
-    fragment=source.FRAGMENT;gate=(r/'conker/src/game_16EE20.c').read_text().split('u8 func_151464B8(',1)[1].split('\nvoid func_15146508',1)[0]
+    if fragment is None:
+        fragment = source.FRAGMENT
+    gate=(r/'conker/src/game_16EE20.c').read_text().split('u8 func_151464B8(',1)[1].split('\nvoid func_15146508',1)[0]
     gate='u8 actual_gate('+gate
     parent=(r/'conker/src/game/done/game_1765E0.c').read_text().split('void func_15149264(',1)[1].split('\nvoid func_15149318',1)[0]
     parent='void func_15149264('+parent
@@ -42,6 +44,8 @@ def native_checks(p):
       'counter-decrement':('emitter->accumulator -= 1.0f','emitter->accumulator -= 0.5f',1),
       'end-height':('packet.sample.y + 180.0f','packet.sample.y - 180.0f',1),
       'channel-context-order':('((u8 *)record)[0xC], ((u8 *)record)[1]','((u8 *)record)[1], ((u8 *)record)[0xC]',1)}
+    if 'packet.points[3].y + 180.0f' in fragment:
+        controls['end-height'] = ('packet.points[3].y + 180.0f', 'packet.points[3].y - 180.0f', 1)
     results=[]
     for opt in('-O0','-O2','-O3'):
         for name,body in[('valid',fragment),*[(n,fragment.replace(a,b))for n,(a,b,_)in controls.items()]]:
