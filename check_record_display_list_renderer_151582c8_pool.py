@@ -51,7 +51,11 @@ DIRECT_EFFECT_BODY_SHA256='44343b42d705e4e240849df983b797829d436e6c9f57eaa65bcf1
 # and their relocation sites move back 40 bytes before retail padding.
 DIRECT_SELECTOR_TEXT_SHA256='cc2621f7f4f54cafa4d669967f89dc830b49682fe0f76fff71c139f7c7385a6b'
 DIRECT_SELECTOR_BODY_SHA256='b68c08768b8d28092f0281a08c7df98f2519e141603711761a39815e9d8e471e'
-EFFECT_PROFILES=(DIRECT_EFFECT_TEXT_SHA256,DIRECT_SELECTOR_TEXT_SHA256)
+# Splitting the texture mask changes only the record renderer's instructions.
+TEXTURE_TEXT_SHA256='c7a2cec3cd93447c9d6d66d740824f3f306060798a3b62e6eb76ef2887225678'
+TEXTURE_BODY_SHA256='2d61f0a173c9b8c73716d5c7db439eaa8be4633d14251afe1ae799de6df81213'
+SELECTOR_PROFILES=(DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256)
+EFFECT_PROFILES=(DIRECT_EFFECT_TEXT_SHA256,*SELECTOR_PROFILES)
 HEIGHT_PROFILES=(DIRECT_HEIGHT_TEXT_SHA256,*EFFECT_PROFILES)
 POSITION_PROFILES=(DIRECT_POSITION_TEXT_SHA256,DIRECT_FACTORY_TEXT_SHA256,*HEIGHT_PROFILES)
 NAME='func_151582C8'
@@ -105,7 +109,9 @@ def verify(path,manifest=None):
     if f['value']>=boundary:f['value']+=4
    for table in ('raw_text_relocations','raw_literal_relocations'):
     m[table]={str(int(k)+4 if int(k)>=boundary else int(k)):v for k,v in m[table].items()}
-  if digest==DIRECT_SELECTOR_TEXT_SHA256:
+  if digest==TEXTURE_TEXT_SHA256:
+   m['raw_owner_functions'][NAME]['sha256']=TEXTURE_BODY_SHA256
+  if digest in SELECTOR_PROFILES:
    selector=m['raw_owner_functions']['func_1515942C']
    boundary=selector['value']+selector['size']
    selector.update(size=360,sha256=DIRECT_SELECTOR_BODY_SHA256)
