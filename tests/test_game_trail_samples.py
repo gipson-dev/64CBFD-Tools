@@ -26,9 +26,12 @@ class TrailSamplesTests(unittest.TestCase):
             self.assertEqual(self.linked(0x150F81BC, 996), rom.read(996))
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.reader(ledger) if 'func_150F81BC' in r]
-        self.assertEqual(len(rows), 36)
+        self.assertEqual(len(rows), 16)
         self.assertEqual(sum(r[5].endswith(':.rodata') for r in rows), 12)
-        self.assertEqual(len({int(r[2], 16) for r in rows}), 36)
+        self.assertEqual([int(r[2], 16) for r in rows], [
+            0, 0xF4, 0xFC, 0x144, 0x148, 0x14C, 0x150, 0x154,
+            0x15C, 0x160, 0x1E4, 0x1E8, 0x1FC, 0x230, 0x384, 0x3E0,
+        ])
 
     def test_lifetime_callback(self):
         self.assertEqual(self.linked(0x800898B0 + 20 * 4, 4), struct.pack('>I', 0x150F81BC))
