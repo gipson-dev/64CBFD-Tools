@@ -170,13 +170,8 @@ class ModelGlyphTests(unittest.TestCase):
         self.body = tuple(bound_blob(code, refs, symbols))
         with (self.conker / 'retail_word_patches.us.csv').open(newline='') as stream:
             rows = [r for r in csv.DictReader(stream) if r['function'] == name]
-        offsets = {int(row['offset'], 0) for row in rows}
-        self.assertLessEqual(len(rows), 112)
-        self.assertEqual(len(rows), len(offsets))
-        self.assertTrue(offsets.isdisjoint(range(57 * 4, 62 * 4, 4)))
-        for i, (actual, original) in enumerate(zip(self.body, type(self).body)):
-            if i * 4 not in offsets:
-                self.assertEqual(actual, original, i)
+        self.assertEqual(rows, [])
+        self.assertEqual(self.body, type(self).body)
         self.check_allocations()
         self.check_dispatcher()
 
