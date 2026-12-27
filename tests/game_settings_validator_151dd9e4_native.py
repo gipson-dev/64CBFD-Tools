@@ -10,7 +10,7 @@ prefix='''typedef signed char s8; typedef int s32;
 s8 D_800E0BE0[28],D_8008FE54[23],D_8008FE6C[23],D_8008FE84[23];\n'''
 harness='''
 int run(void) {
-  int mode,index,value,i,ret; s8 expected[28];
+  int mode,index,value,i; s8 expected[28];
   for(mode=0;mode<2;mode++) for(index=0;index<23;index++) for(value=0;value<256;value++) {
     for(i=0;i<28;i++) D_800E0BE0[i]=(s8)(value+i*13+mode*5);
     for(i=0;i<23;i++) {
@@ -21,8 +21,7 @@ int run(void) {
     D_800E0BE0[index]=(s8)value;
     for(i=0;i<28;i++) expected[i]=D_800E0BE0[i];
     for(i=0;i<23;i++) if(expected[i]<D_8008FE6C[i] || expected[i]>D_8008FE84[i]) expected[i]=D_8008FE54[i];
-    ret=func_151DD9E4();
-    if(ret!=23) return 1;
+    func_151DD9E4();
     for(i=0;i<28;i++) if(D_800E0BE0[i]!=expected[i]) return 2;
   }
   return 0;
@@ -32,9 +31,15 @@ controls={
  'exclusive_min':fn.replace('D_800E0BE0[i] < D_8008FE6C[i]','D_800E0BE0[i] <= D_8008FE6C[i]'),
  'exclusive_max':fn.replace('D_800E0BE0[i] > D_8008FE84[i]','D_800E0BE0[i] >= D_8008FE84[i]'),
  'wrong_default':fn.replace('D_800E0BE0[i] = D_8008FE54[i]','D_800E0BE0[i] = 0'),
- 'wrong_return':fn.replace('return 23;','return 22;'),
+ 'skip_first':fn.replace('i = 0;', 'i = 1;'),
  'missing_last':fn.replace('i < 23','i < 22'),
 }
+# The earlier integer-return fixture also promised the final loop index.
+if fn.lstrip().startswith('s32 '):
+    harness = harness.replace('    func_151DD9E4();', '    if (func_151DD9E4() != 23) return 1;')
+    controls['wrong_return'] = fn.replace('return 23;', 'return 22;')
+else:
+    assert fn.lstrip().startswith('void ')
 assert all(x!=fn for x in controls.values())
 def run(name,code,opt):
     src=out/(name+'.c');exe=out/name;src.write_text(prefix+code+harness+START)
