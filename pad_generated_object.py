@@ -50,7 +50,7 @@ def read_c_string(data, offset):
     return data[offset:end].decode("ascii")
 
 
-def parse_object(path):
+def parse_object(path, *, bss_symbol=None):
     data = Path(path).read_bytes()
     header = ELF_HEADER.unpack_from(data)
     ident = header[0]
@@ -73,6 +73,7 @@ def parse_object(path):
             "index": index,
             "name_offset": values[0],
             "type": values[1],
+            "flags": values[2],
             "offset": values[4],
             "size": values[5],
             "link": values[6],
@@ -105,6 +106,20 @@ def parse_object(path):
             "section": values[5],
         })
 
+    # The fitted slice emits text only. Bind references to the original
+    # zero-fill section as a unit, leaving all instruction addends intact.
+    bss_index = None
+    if bss_symbol is not None:
+        bss = by_name.get(".bss")
+        if not bss or bss["type"] != 8 or bss["flags"] != 3 or not bss["size"]:
+            raise ValueError("expected nonempty writable SHT_NOBITS .bss")
+        matches = [i for i, sym in enumerate(symbols)
+                   if sym["section"] == bss["index"] and sym["type"] == 3
+                   and sym["value"] == 0 and sym["name"] == ".bss"]
+        if len(matches) != 1 or not re.fullmatch(r"[A-Za-z_]\w*", bss_symbol):
+            raise ValueError("invalid .bss section binding")
+        bss_index = matches[0]
+
     relocations = defaultdict(list)
     for section in sections:
         if section["type"] != SHT_REL or section["info"] != text["index"]:
@@ -121,8 +136,14 @@ def parse_object(path):
                     f"unsupported relocation type {relocation_type} at "
                     f"0x{relocation_offset:X}"
                 )
+            if symbol_index == bss_index:
+                if RELOCATION_NAMES[relocation_type] not in ("R_MIPS_HI16", "R_MIPS_LO16"):
+                    raise ValueError("unsupported .bss section reference")
+                symbol_name = bss_symbol
+            else:
+                symbol_name = symbols[symbol_index]["name"]
             relocations[relocation_offset].append(
-                (RELOCATION_NAMES[relocation_type], symbols[symbol_index]["name"])
+                (RELOCATION_NAMES[relocation_type], symbol_name)
             )
 
     functions = {
@@ -375,8 +396,9 @@ def emit_padded_assembly(
     internal_labels=None,
     preserve_relocation_order=(),
     literal_objects=(),
+    bss_symbol=None,
 ):
-    text, compiled, relocations = parse_object(object_path)
+    text, compiled, relocations = parse_object(object_path, bss_symbol=bss_symbol)
     if internal_labels and set(compiled) & set(internal_labels):
         raise ValueError(
             "internal labels must not have separate compiled function bodies: "
@@ -607,6 +629,7 @@ def main():
         "--filename",
         help="filename key used to select guarded word patches",
     )
+    parser.add_argument("--bss-symbol", help="Retail base of the primary object .bss section")
     parser.add_argument(
         "--rodata-symbol",
         help="retail symbol corresponding to offset zero of compact .rodata",
@@ -649,6 +672,7 @@ def main():
             word_patches_path=args.word_patches,
             filename=args.filename,
             rodata_symbol=args.rodata_symbol,
+            bss_symbol=args.bss_symbol,
             preserve_relocation_order=args.preserve_relocation_order,
             literal_objects=literal_objects,
             internal_labels=internal_labels,
