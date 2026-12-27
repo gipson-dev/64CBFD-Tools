@@ -14,7 +14,7 @@ import unittest
 class PathSteering(unittest.TestCase):
     def test_path_steering(self):
         root = Path(__file__).resolve().parents[2]
-        text = (root / "conker/src/game_83300.c").read_text()
+        text = (root / "conker/src/game/path_steering.c").read_text()
         start = text.index("extern f32 D_8009968C;")
         body = text[start:text.index("\n}", text.index("void func_150611E8", start)) + 2]
         # A freestanding i386 fixture preserves four-byte guest pointers without libc.
@@ -70,10 +70,11 @@ void _start(void){
 """
         with tempfile.TemporaryDirectory() as tmp:
             exe = str(Path(tmp) / "steering")
-            subprocess.run(["gcc", "-O2", "-m32", "-nostdlib", "-fno-builtin", "-fno-pie", "-no-pie",
-                            "-fno-strict-aliasing", "-fno-stack-protector", "-x", "c", "-", "-o", exe],
-                           input=(prefix + body + suffix).encode(), check=True)
-            result = subprocess.check_output([exe])
-            self.assertEqual(len(result), 14336)
-            self.assertEqual(hashlib.sha256(result).hexdigest(),
-                             "ca993fc36f7a5cf08237c9220e8569019e52d5485bbc14ceeedb5a3e566f0b28")
+            for opt in ("-O0", "-O2", "-O3"):
+                subprocess.run(["gcc", opt, "-m32", "-nostdlib", "-fno-builtin", "-fno-pie", "-no-pie",
+                                "-fno-strict-aliasing", "-fno-stack-protector", "-x", "c", "-", "-o", exe],
+                               input=(prefix + body + suffix).encode(), check=True)
+                result = subprocess.check_output([exe])
+                self.assertEqual(len(result), 14336)
+                self.assertEqual(hashlib.sha256(result).hexdigest(),
+                                 "ca993fc36f7a5cf08237c9220e8569019e52d5485bbc14ceeedb5a3e566f0b28")
