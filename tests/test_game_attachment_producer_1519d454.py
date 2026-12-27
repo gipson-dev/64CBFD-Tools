@@ -9,6 +9,10 @@ ENTRY = 0x1519D454
 
 class AttachmentProducerTest(unittest.TestCase):
     def test_emission_and_wraparound(self):
+        self.assertEqual(len(self.replay()), 16)
+
+    def replay(self, raw=None):
+        snapshots = []
         try:
             from unicorn import (
                 UC_ARCH_MIPS, UC_HOOK_CODE, UC_MODE_BIG_ENDIAN, UC_MODE_MIPS32, Uc,
@@ -33,7 +37,7 @@ class AttachmentProducerTest(unittest.TestCase):
         u = Uc(UC_ARCH_MIPS, UC_MODE_BIG_ENDIAN | UC_MODE_MIPS32)
         for address in (0, 0x15000000):
             u.mem_map(address, 0x200000)
-        u.mem_write(ENTRY, code)
+        u.mem_write(ENTRY, code if raw is None else raw)
         effect, payload, ring, owner = 0x110000, 0x111000, 0x112000, 0x113000
         attach, retire, create, random = 0x1519E304, 0x1519CFA0, 0x151491F4, 0x150ADA20
 
@@ -66,6 +70,7 @@ class AttachmentProducerTest(unittest.TestCase):
                     self.assertEqual(u.reg_read(UC_MIPS_REG_PC), ENTRY + 4096)
                     self.assertEqual(u.reg_read(UC_MIPS_REG_V0), 1)
                     self.assertEqual(u.reg_read(UC_MIPS_REG_SP), 0x180000)
+                    snapshots.append((tuple(calls), bytes(u.mem_read(effect, 0x4000))))
                     if not bound:
                         self.assertEqual(calls, [attach, retire, create] if initialized else [attach])
                         continue
@@ -79,3 +84,4 @@ class AttachmentProducerTest(unittest.TestCase):
                     for index in range(count):
                         offset = ((front + index) % 4) * 36
                         self.assertEqual(u.mem_read(ring + offset, 4), struct.pack(">f", 8))
+        return snapshots
