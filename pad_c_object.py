@@ -20,7 +20,8 @@ import csv
 import re
 from pathlib import Path
 
-from pad_generated_object import add_literal_objects, parse_literal_objects, parse_object
+from pad_generated_object import (add_literal_objects, ordered_relocation_offsets,
+                                  parse_literal_objects, parse_object)
 
 
 def load_layout(path, filename):
@@ -158,6 +159,7 @@ def emit_padded_assembly(
     literal_objects=(),
     slot_tails=(),
     final_alignment=False,
+    fixed_literal_patches=(),
 ):
     text, compiled, relocations = parse_object(object_path)
     retail = load_layout(layout_path, filename)
@@ -190,6 +192,9 @@ def emit_padded_assembly(
         owner, tail = spec.split("=")
         if any(name in (owner, tail) for name, _ in word_patches):
             raise ValueError(f"slot tail requires unpatched C: {spec}")
+    fixed = set(fixed_literal_patches)
+    if fixed - literal_bases.keys():
+        raise ValueError("fixed literal patches require a named literal object")
     ordered = set(preserve_relocation_order) | literal_bases.keys()
     missing = ordered - function_sources.keys()
     if missing:
@@ -269,7 +274,17 @@ def emit_padded_assembly(
         )
         emitted_size = symbol["size"] + inserted_size - omitted_size
         if name in ordered:
-            if emitted_size > retail_size or any(fn == name for fn, _ in word_patches):
+            if name in fixed:
+                # Check the original sites before moving directives to the start.
+                # Ordinary emission below still checks every expected opcode.
+                edits = [p for (fn, _), p in word_patches.items() if fn == name]
+                if (not edits or emitted_size > retail_size or
+                        any(p["omit"] or p["insert_after"] is not None or
+                            p["expected_relocations"] != [] or
+                            p["replacement_relocations"] != [] for p in edits)):
+                    raise ValueError(f"{name} requires fixed, relocation-free in-slot edits")
+                ordered_relocation_offsets(name, start, emitted_size, source_relocations, word_patches)
+            elif emitted_size > retail_size or any(fn == name for fn, _ in word_patches):
                 raise ValueError(f"{name} requires an unpatched, in-slot body")
             # MIPS HI16 uses the next matching LO16 in relocation table order.
             # Sorting by instruction address can pair it with a different addend.
@@ -444,6 +459,10 @@ def main():
         help="take one function from an alternate compact object",
     )
     parser.add_argument(
+        "--fixed-literal-patches", action="append", default=[], metavar="FUNCTION",
+        help="allow fixed-width edits away from relocation sites in a literal object",
+    )
+    parser.add_argument(
         "--literal-object", action="append", default=[], metavar="SYMBOL=OBJECT",
         help="add a separately compiled function with its own read-only section base",
     )
@@ -475,6 +494,7 @@ def main():
             slot_tails=args.slot_tail,
             final_alignment=args.retain_final_alignment,
             literal_objects=parse_literal_objects(parser, args),
+            fixed_literal_patches=args.fixed_literal_patches,
             preserve_relocation_order=args.preserve_relocation_order,
         ),
         newline="\n",
