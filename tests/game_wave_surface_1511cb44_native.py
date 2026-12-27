@@ -77,7 +77,7 @@ f32 func_150489B0(u8);
                 str(p/'probe.c'),'-nostdlib','-static','-ffreestanding','-fno-pie','-o',str(p/'probe')],cwd=conker,check=True)
             subprocess.run([str(p/'probe')],check=True)
 
-def compile_raw(source, conker, dest):
+def compile_raw(source, conker, dest, manifest=None):
     """Resolve the raw IDO owner without applying retail word guards."""
     import sys
     import struct
@@ -119,14 +119,23 @@ def compile_raw(source, conker, dest):
             struct.pack_into('>I', body, off-pos, value+delta)
         orig = (conker/'conker.us.bin').read_bytes()[0x149ff4:0x14a844]
         import csv
-        with (source.parents[2]/'retail_word_patches.us.csv').open() as f:
-            guards = {int(r[2],16):(int(r[3],16),int(r[4],16)) for r in csv.reader(f)
-                      if len(r)>6 and r[1]=='func_1511CB44' and r[5:7]==['-','-']}
-        actual = {i:(x,y) for i in range(0,2128,4)
-                  for x,y in [(int.from_bytes(b[i:i+4],'big') for b in (body,orig))] if x!=y}
-        assert bindings=={964:'R_MIPS_HI16',968:'R_MIPS_LO16',972:'R_MIPS_HI16',976:'R_MIPS_LO16'}
-        assert len(guards)==8 and guards==actual
-        assert all(pos+i not in relocs for i in guards)
+        # Only the two literal addresses need retail storage bindings.
+        # The texture rotation arguments must already use the correct stack slots.
+        assert bindings == {964: 'R_MIPS_HI16', 968: 'R_MIPS_LO16',
+                            972: 'R_MIPS_HI16', 976: 'R_MIPS_LO16'}
+        with (manifest or conker/'retail_word_patches.us.csv').open() as stream:
+            rows = [row for row in csv.DictReader(stream) if row['function'] == 'func_1511CB44']
+        assert len(rows) == len(bindings)
+        for row, (offset, kind) in zip(sorted(rows, key=lambda r: int(r['offset'], 0)),
+                                       sorted(bindings.items())):
+            symbol = 'D_800A3200' if offset < 972 else 'D_800A3204'
+            assert int(row['offset'], 0) == offset
+            assert row['expected_relocations'] == kind + ':.rodata'
+            assert row['replacement_relocations'] == kind + ':' + symbol
+            word, = struct.unpack_from('>I', text, pos + offset)
+            assert int(row['expected'], 0) == word
+            assert int(row['replacement'], 0) == word & 0xFFFF0000
+        assert body == orig
         dest.write_bytes(body)
 
 if __name__ == '__main__':
