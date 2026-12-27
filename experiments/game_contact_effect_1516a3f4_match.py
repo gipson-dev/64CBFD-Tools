@@ -20,9 +20,62 @@ def assemble(text,label):
  p=subprocess.run(['mips-linux-gnu-as','-EB','-mtune=vr4300','-march=vr4300','-mabi=32','-I','include','-o',str(obj),str(src)],cwd=ROOT/'conker',capture_output=True,text=True)
  if p.returncode:raise ValueError(p.stderr)
  return obj
+def direct_installed():
+    source = (ROOT / MANIFEST['source']).read_text()
+    start = source.find('void func_1516A3F4(u8 *record) {')
+    if start < 0:
+        return False
+    end = source.index('\n}', start) + 2
+    return sha(source[start:end].encode()) == 'f632222f7facbf091093cfb1253318010b2f9689c3197fbcc320c033404e307d'
+
+
+def prepare_direct(source, guards):
+    """Compile the complete current owner and check both padding paths."""
+    import shlex
+    import shutil
+    import tempfile
+
+    game = ROOT / 'conker'
+    spec = MANIFEST
+    name = spec['name']
+    with guards.open() as stream:
+        if any(row['function'] == name for row in csv.DictReader(stream)):
+            raise ValueError('Unexpected contact guards')
+    unit = Path(spec['source']).relative_to('conker')
+    target = 'build/' + unit.as_posix() + '.o'
+    plan = subprocess.check_output(['make', '-Bn', target], cwd=game, text=True)
+    command = next(shlex.split(line) for line in plan.splitlines()
+                   if '/cc -c ' in line and ' -o ' + target + '.compact ' in line)
+    OUT.mkdir(parents=True, exist_ok=True)
+    after = OUT / 'after.o'
+    # IDO splits absolute paths containing spaces. Keep both arguments relative.
+    with tempfile.TemporaryDirectory(dir=game / 'build') as folder:
+        obj = Path(folder) / 'raw.o'
+        subprocess.run(command[:-2] + [obj.relative_to(game), source.relative_to(game)],
+                       cwd=game, check=True)
+        shutil.copyfile(obj, after)
+    assembly = (ROOT / spec['assembly']).read_text()
+    fragment = assembly.split('glabel ' + name + '\n', 1)[1].split('endlabel ' + name, 1)[0]
+    retail = assemble('.include "macro.inc"\n.set noat\n.set noreorder\n.set gp=64\n.text\n'
+                      + 'glabel ' + name + '\n' + fragment + 'endlabel ' + name
+                      + '\n.size ' + name + ',.-' + name + '\n', 'retail')
+    truth = payload(retail, name)
+    if sha(truth[0]) != spec['retail_sha256'] or payload(after, name) != truth:
+        raise ValueError('Compiler output or bindings differ from retail')
+    result = dict(after=after, retail=retail, installed=source == ROOT / spec['source'])
+    for kind, module, layout in [('generated', pg, ROOT / spec['assembly']),
+                                 ('generic', pc, game / 'retail_layout.us.txt')]:
+        text = module.emit_padded_assembly(after, layout, filename=spec['owner'], word_patches_path=guards)
+        result[kind] = assemble(text, kind)
+        if payload(result[kind], name) != truth:
+            raise ValueError('Padded contact code changed in ' + kind)
+    return result
+
+
 def prepare():
  OUT.mkdir(parents=True,exist_ok=True);spec=MANIFEST;name=spec['name']
  if sha((ROOT/'conker/conker.us.bin').read_bytes())!=spec['rom_sha256']:raise ValueError('Retail input changed')
+ if direct_installed():return prepare_direct(ROOT/spec['source'],ROOT/'conker/retail_word_patches.us.csv')
  live=(ROOT/'conker/retail_word_patches.us.csv').read_bytes();assert live.endswith(b'\n')
  existing=list(csv.DictReader(io.StringIO(live.decode())));fields=next(csv.reader(io.StringIO(live.decode())));stream=io.StringIO(newline='');writer=csv.DictWriter(stream,fieldnames=fields,lineterminator='\n');writer.writerows(spec['guard_rows']);suffix=stream.getvalue().encode()
  actual=[r for r in existing if r['function']==name];installed=actual==spec['guard_rows']

@@ -20,4 +20,4 @@ def run():
    assert len(actual)>=len(expected) and tuple(actual[:len(expected)])==tuple(expected),(key,k)
    if key!='after':assert tuple(expected)==tuple(truth),(key,k)
    count+=1
- print('GNU links',count,'across three layouts; both guarded outputs match rebased retail',flush=True)
+ print('GNU links',count,'across three layouts; both padded outputs match rebased retail',flush=True)

@@ -1,4 +1,4 @@
-def run():
+def run(source=None):
  from pathlib import Path
  import subprocess,sys
  from tools.experiments import game_contact_effect_1516a3f4_match as packet
@@ -6,8 +6,12 @@ def run():
  from tools.experiments.game_remaining_donor_candidates import body
  from tools.tests.test_game_projected_packet_draw import native_command
  from tools.tests.test_game_row_destination_fill import START
- out=packet.OUT;source=packet.MANIFEST['selected_source'];function=body(source,'func_1516A3F4')
+ out=packet.OUT
+ if source is None:source=(root/packet.MANIFEST['source']).read_text() if packet.direct_installed() else packet.MANIFEST['selected_source']
+ function=body(source,'func_1516A3F4')
  controls={'limit':('height >= threshold','height > threshold'),'mode':('func_1510F800(0)','func_1510F800(1)'),'offset':('+ 10u','+ 11u'),'scale':('/ 5100 + 204','/ 5100 + 205'),'type':('effect.type = 3','effect.type = 4'),'zero':('*(s16 *)(record + 0x38) = 0','*(s16 *)(record + 0x38) = 1'),'damp':('record + 0x28) = threshold','record + 0x28) = height')}
+ if 'f32 scale = D_800A6CC8;' in function:
+  controls['damp']=('*(s16 *)(record + 0x28) * scale','*(s16 *)(record + 0x26) * scale')
  code='''#include <ultra64.h>
  typedef struct {u32 tag;s16 zero,extent,x,y,z,size1,size2;u8 flag,padding,type,alpha;} ContactEffect1516A3F4;
  extern u32 D_8008CADC;extern f32 D_800A6CC8;
