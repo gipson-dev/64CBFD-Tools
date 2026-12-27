@@ -5749,7 +5749,7 @@
     "tests/test_game_accumulator_burst_1515b21c_installed.py": "90fe892d677dc3916f80ef9b7d6cf5ad6b3a03f2f5f4eb2412ffd8c9408af919"
   },
   "matching_credit": 0,
-  "raw_text_sha256": "0421c1af17d045797e2a5afc29c9d311696dccc92ac8375e84f278cadf51c3c8",
+  "raw_text_sha256": "100fb68fba9dfdb9a4ae681b22dc133b89463fcd8466f4a76b3ea97fe44e455d",
   "raw_owner_functions": {
     "func_1515AF90": {
       "value": 0,
@@ -5779,7 +5779,7 @@
     "func_1515B994": {
       "value": 2536,
       "size": 124,
-      "sha256": "b7d071cc496c70ffdac7911e8d6008562ddbef87b5a58bb74a45054620e1874d"
+      "sha256": "77e04f20876a8bb1945ff81ad71ce9168b72c5eac592fda8fbe0491b8378cec2"
     },
     "func_1515BA10": {
       "value": 2660,
