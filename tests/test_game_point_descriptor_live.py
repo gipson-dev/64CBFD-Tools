@@ -3,14 +3,12 @@ import csv
 import math
 from pathlib import Path
 import shlex
-import struct
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from tools.experiments import game_point_effect_descriptor_15156d24_compile as owner
-from tools.experiments.game_point_effect_descriptor_15156d24_block import sequence
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 from tools.tests import game_point_effect_descriptor_15156d24_guest as guest
 from tools.tests import game_point_effect_descriptor_15156d24_native as native
@@ -31,18 +29,8 @@ class PointEffectTests(unittest.TestCase):
             self.assertEqual((len(raw), len(refs)), (624, 17))
             self.assertEqual(refs, bindings)
             with (game / 'retail_word_patches.us.csv').open(newline='') as stream:
-                rows = [(int(r[2], 16), int(r[3], 16), int(r[4], 16))
-                        for r in csv.reader(stream) if r[1] == owner.FN]
-            self.assertEqual([r[0] for r in rows], [0x84, 0x88, 0xA0, 0xA8, 0xAC, 0xB0])
-            adjusted = bytearray(raw)
-            for offset, before, after in rows:
-                self.assertNotIn(offset, refs)
-                self.assertEqual(struct.unpack_from('>I', raw, offset)[0], before)
-                struct.pack_into('>I', adjusted, offset, after)
-            self.assertEqual(adjusted, fitted)
-            # Prove the block ends in the same state for arbitrary incoming registers.
-            self.assertEqual(sequence(struct.unpack('>156I', raw)[14:45]),
-                             sequence(struct.unpack('>156I', fitted)[14:45]))
+                self.assertFalse(any(r[1] == owner.FN for r in csv.reader(stream) if r))
+            self.assertEqual(raw, fitted)
             elf = (game / 'build/conker.us.elf').read_bytes()
             symbols = {n: row[1] for _, n, row, _ in owner.symbol_rows(elf) if n}
             rom = (game / 'conker.us.bin').read_bytes()
@@ -72,7 +60,7 @@ class PointEffectTests(unittest.TestCase):
         padding = 'static const u32 padding[]={' + ','.join(map(str, guest.PADDING)) + '};'
         variants = [(opt, body, opt, True) for opt in ('-O0', '-O2', '-O3')]
         for field in ['copiedBytes[0]', 'copiedBytes[1]', 'colorBytes[4]', 'colorBytes[5]',
-                      'field8A', 'field8B', 'firstAngleRange']:
+                      'field8A', 'field8B', 'firstAngleRange', 'field8C', 'copiedBytes[2]', 'colorBytes[6]']:
             assignment = 'descriptor.' + field + ' = 255;'
             self.assertIn(assignment, body)
             variants.append((field, body.replace(assignment, assignment.replace('255', '254')), '-O2', False))
