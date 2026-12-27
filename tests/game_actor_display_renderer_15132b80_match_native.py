@@ -87,11 +87,18 @@ def portable_cases():
     values +=[Case(seed=0 if alpha&1 else 255,flags=0x251000,alpha=alpha,selector=alpha%3,view=(-32768,-1,0,32767)[alpha%4],page=alpha&1,mode=15)for alpha in range(256)]
     return list(dict.fromkeys(values))
 def main():
-    dest=O/'native-v21.json';assert not dest.exists()and json.loads((O/'interfaces-v20.json').read_bytes())['passed'];text=(O/'selected-v17.c').read_text();a,b=function_span(text,FN);root='#include "native-v21.h"\n'+text[a:b]+'\n'
+    assert json.loads((O/'interfaces-v20.json').read_bytes())['passed']
+    replay(programs()[1])
+
+
+def replay(words, direct=False):
+    dest=O/'native-v21.json'
+    assert not dest.exists()
+    text=(O/'selected-v17.c').read_text();a,b=function_span(text,FN);root='#include "native-v21.h"\n'+text[a:b]+'\n'
     for n,s in(('native-v21.h',HEADER),('native-v21-root.c',root),('native-v21-providers.c',P),('native-v21-driver.c',D)):(O/n).write_text(s)
     rows=[]
     for c in portable_cases():
-        m=check(programs()[1],c);expected,calls,snaps,result=reference(m.initial,c);assert c.alias==0 and c.selector in(-1,0,1,2)and c.view==H(c.view)and expected[PAGE]in(0,1)
+        m=check(words,c);expected,calls,snaps,result=reference(m.initial,c);assert c.alias==0 and c.selector in(-1,0,1,2)and c.view==H(c.view)and expected[PAGE]in(0,1)
         initial_actor=actor_representation(bytes(m.initial[ACTOR+i]for i in range(384)));final_actor=actor_representation(bytes(expected[ACTOR+i]for i in range(384)))
         initial_output=commands_representation(bytes(m.initial[OUTPUT+i]for i in range(1024)));final_output=commands_representation(bytes(expected[OUTPUT+i]for i in range(1024)))
         fields=[2880+1472*len(calls),c.seed,c.mode,U(c.view),m.initial[PAGE],expected[PAGE],read(m.initial,MARK),read(expected,MARK),len(calls),U(result-OUTPUT),read(m.initial,LINK1),read(expected,LINK1),384,1024,0,0];assert len(fields)==16
@@ -113,6 +120,10 @@ def main():
       'missing_resource_indirection':('actor->resourceNode->resource->data','actor->resourceNode->resource'),
       'wrong_matrix_page':('actor->matrices[D_800BE9C0]','actor->matrices[D_800BE9C0 ^ 1u]'),
       'wrong_geometry_flags':(' | 5 | 0x200000',' | 4 | 0x200000')}
+    if direct:
+        controls['wrong_visibility'] = ('if (!(actor->flags & 0x200000))', 'if (!(actor->flags & 0x100000))')
+        controls['wrong_geometry_flags'] = (' | 1 | 4 | 0x200000', ' | 4 | 0x200000')
+        controls['omit_late_lighting_flags'] = ('    commands = func_15142B7C(', '    flags = actor->flags;\n    commands = func_15142B7C(')
     results=[]
     for opt in('-O0','-O2','-O3'):
         flags=native_command(opt)+['-fstrict-aliasing','-Werror=lto-type-mismatch']+(['-flto']if opt!='-O0'else[])
@@ -120,12 +131,15 @@ def main():
             selected=O/'native-v21-root.c'
             if change:
                 before,after=change;assert before in root,label;body=root.replace(before,after)
+                if direct and label == 'omit_late_lighting_flags':
+                    assert body.count('    flags = actor->flags;') == 2
+                    body = body.replace('    flags = actor->flags;\n    if (flags & 0x800)', '    if (flags & 0x800)')
                 if label=='early_alpha_read':
                     needle='commands, 0, 0, 0, actor->alpha, &sync';assert body.count(needle)==1;body=body.replace(needle,'commands, 0, 0, 0, rememberedAlpha, &sync')
                 selected=O/('native-v21-'+label+'.c');selected.write_text(body)
             exe=O/('native-v21-'+opt[1:]+'-'+label+'.exe');cmd=flags+[str(selected),str(O/'native-v21-providers.c'),str(O/'native-v21-driver.c'),str(asm),'-o',str(exe)]
             q=subprocess.run(cmd,cwd=R,capture_output=True,text=True);(O/(exe.stem+'-compile.log')).write_text(q.stdout+q.stderr);assert q.returncode==0 and not(q.stdout or q.stderr),(opt,label,q.stderr)
             p=subprocess.run([str(exe)],capture_output=True,timeout=30);assert(p.returncode==0)==(label=='positive'),(opt,label,p.returncode,p.stderr);results.append(dict(profile=opt,label=label,exit=p.returncode))
-    report=dict(passed=True,vectors=len(rows),native_positive_entries=len(rows)*6,profiles=['O0','O2-LTO','O3-LTO'],translation_units=4,SDK32_strict_aliasing_UBSan_and_fatal_LTO_types=True,complete_actor_and1024_output_bytes_initial_final_and_helper_snapshots=True,pointer_representations_explicitly_rebased_not_excluded=True,independently_original_guest_checked_portable_vectors=True,valid_callback_indices_and_matrix_slots_only=True,no_guest_global_alias_or_incoming_home_write_claim=True,provider_contracts_bounded_no_GPU_claim=True,source_controls=len(controls),effective_control_runs=len(controls)*3,vector_bytes=vectors.stat().st_size,vector_SHA256=sha(vectors),results=results,source_installed=False,new_matching_credit=0)
+    report=dict(passed=True,vectors=len(rows),native_positive_entries=len(rows)*6,profiles=['O0','O2-LTO','O3-LTO'],translation_units=4,SDK32_strict_aliasing_UBSan_and_fatal_LTO_types=True,complete_actor_and1024_output_bytes_initial_final_and_helper_snapshots=True,pointer_representations_explicitly_rebased_not_excluded=True,independently_original_guest_checked_portable_vectors=True,valid_callback_indices_and_matrix_slots_only=True,no_guest_global_alias_or_incoming_home_write_claim=True,provider_contracts_bounded_no_GPU_claim=True,source_controls=len(controls),effective_control_runs=len(controls)*3,vector_bytes=vectors.stat().st_size,vector_SHA256=sha(vectors),results=results,source_installed=direct and (C/SOURCE).read_text()==text,new_matching_credit=0)
     dest.write_text(json.dumps(report,indent=2)+'\n');print(json.dumps({k:v for k,v in report.items()if k!='results'}),flush=True)
 if __name__=='__main__':main()
