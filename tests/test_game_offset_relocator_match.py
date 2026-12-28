@@ -1,4 +1,4 @@
-"""Resource relocation register guards: bounded full-word traces, not hardware."""
+"""Check direct resource relocation and retain the historical guarded loop as a control."""
 
 import csv
 import hashlib
@@ -71,6 +71,9 @@ class GameOffsetRelocatorMatchTests(unittest.TestCase):
             raise unittest.SkipTest('IDO/MIPS tools unavailable')
         output = cls.root / 'conker/build/game-offset-relocator-test'
         output.mkdir(exist_ok=True)
+        source = (cls.root / 'conker/src/game_57FA0.c').read_text()
+        body = re.search(r's32 func_1502B4A8\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
+        cls.current_record, cls.current = screen.compile_candidate(cls.root, output, 'production', body)
         cls.record, cls.raw = screen.compile_candidate(cls.root, output, 'typed-scan', source_body())
         cls.retail = list(struct.unpack_from('>72I', (cls.root / 'conker/conker.us.bin').read_bytes(), 0x58958))
         cls.guarded = cls.raw[:]
@@ -107,7 +110,7 @@ class GameOffsetRelocatorMatchTests(unittest.TestCase):
     def paired(self, base, count, pairs):
         memory = memory_case(base, pairs)
         models = [RelocationOracle(words, ENTRY, memory, (base, count)).run()
-                  for words in (self.retail, self.raw, self.guarded)]
+                  for words in (self.retail, self.raw, self.current)]
         expected = count if count else next(i + 1 for i, pair in enumerate(pairs) if pair[1] & 0x80000000)
         for model in models:
             self.assertEqual(model.r[2], expected & 0xFFFFFFFF)
@@ -195,19 +198,14 @@ class GameOffsetRelocatorMatchTests(unittest.TestCase):
         self.assertEqual(cases,448)
         print('offset relocation mixed records:',cases,'three-way cases')
 
-    def test_production_source_and_guard_rows_match_the_independent_fixture(self):
-        source = (self.root / 'conker/src/game_57FA0.c').read_text()
-        body = re.search(r's32 func_1502B4A8\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
-        self.assertEqual(body, source_body())
+    def test_production_compiles_directly_without_guards(self):
+        self.assertEqual((self.current_record['body_words'], self.current_record['frame'], self.current_record['real_differences']),
+                         (72, 0, 0))
+        self.assertEqual(self.current_record['diagnostics'], '')
+        self.assertEqual(self.current, self.retail)
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as stream:
             rows = [row for row in csv.DictReader(stream) if row['function'] == 'func_1502B4A8']
-        self.assertEqual({int(row['offset'], 0): (int(row['expected'], 0), int(row['replacement'], 0))
-                         for row in rows}, GUARDS)
-        self.assertEqual(len(rows), 17)
-        for row in rows:
-            self.assertEqual(row['filename'], 'game_57FA0')
-            self.assertEqual((row['expected_relocations'], row['replacement_relocations']), ('-', '-'))
-            self.assertEqual((row['insert_after'], row['omit']), ('', 'false'))
+        self.assertEqual(rows, [])
         functions, _, addresses = load_elf_functions(str(self.root / 'conker/build/conker.us.elf'),
                                                     'mips-linux-gnu-objdump')
         self.assertEqual(addresses['func_1502B4A8'], ENTRY)
