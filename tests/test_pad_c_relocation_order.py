@@ -74,6 +74,64 @@ load:
             self.assertEqual(bound_blob(data[:24], refs, {'table': 0x7FFC}, elf_order=True),
                              [0x3C020001, 0x3C030000, 0x24637FFC, 0, 0, 0x24428008])
 
+    def test_plain_bss_binding_preserves_instructions_and_addends(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def assemble(name, source):
+                obj = root / (name + '.o')
+                subprocess.run(['mips-linux-gnu-as', '-EB', '-march=vr4300',
+                                '-o', obj, '-'], input=source, check=True, text=True)
+                return obj
+
+            source = """
+.text
+.set noreorder
+.globl read_timer
+.type read_timer, @function
+read_timer:
+    lui $2,%hi(timer+4)
+    lw $2,%lo(timer+4)($2)
+    jr $ra
+    nop
+.size read_timer, .-read_timer
+.bss
+.align 3
+timer: .space 8
+.globl fixture.bss
+fixture.bss:
+"""
+            raw = assemble('raw', source)
+            # GNU as leaves section symbols unnamed. IDO names the .bss
+            # section symbol explicitly, so point it at the fixture name suffix.
+            data = bytearray(raw.read_bytes())
+            headers = struct.unpack_from('>I', data, 32)[0]
+            sections = [struct.unpack_from('>10I', data, headers + 40*i)
+                        for i in range(struct.unpack_from('>H', data, 48)[0])]
+            symtab, = [h for h in sections if h[1] == 2]
+            strings = sections[symtab[6]][4]
+            bss, = [i for i, h in enumerate(sections) if h[1] == 8 and h[5]]
+            entry, = [i for i in range(symtab[4], symtab[4]+symtab[5], symtab[9])
+                      if data[i+12] == 3 and struct.unpack_from('>H', data, i+14)[0] == bss]
+            struct.pack_into('>I', data, entry, data.index(b'.bss\0', strings) - strings)
+            raw.write_bytes(data)
+            layout = root / 'layout.csv'
+            layout.write_text('section,filename,function,address,end\n'
+                              'init,unit,read_timer,0x10001000,0x10001010\n')
+            text, _, refs = parse_object(raw)
+            self.assertEqual(refs[4], [('R_MIPS_LO16', '.bss')])
+            result = emit_padded_assembly(raw, layout, 'unit', bss_symbol='clock_base')
+            data, _, bound = parse_object(assemble('bound', result))
+            self.assertEqual(data, text)
+            self.assertEqual(bound, {0: [('R_MIPS_HI16', 'clock_base')],
+                                     4: [('R_MIPS_LO16', 'clock_base')]})
+            self.assertEqual(struct.unpack_from('>H', data, 6)[0], 4)
+            with self.assertRaisesRegex(ValueError, 'section binding'):
+                emit_padded_assembly(raw, layout, 'unit', bss_symbol='clock_base+4')
+            empty = assemble('empty', source.split('.bss')[0])
+            with self.assertRaisesRegex(ValueError, 'SHT_NOBITS'):
+                emit_padded_assembly(empty, layout, 'unit', bss_symbol='clock_base')
+
     def test_final_alignment_uses_compiler_bytes(self):
         row = dict(name='last', address=0x15000004, end=0x15000010)
         symbol = dict(value=12, size=8)

@@ -161,8 +161,12 @@ def emit_padded_assembly(
     final_alignment=False,
     fixed_literal_patches=(),
     function_rodata=None,
+    bss_symbol=None,
 ):
-    text, compiled, relocations = parse_object(object_path)
+    if bss_symbol is None:
+        text, compiled, relocations = parse_object(object_path)
+    else:
+        text, compiled, relocations = parse_object(object_path, bss_symbol=bss_symbol)
     retail = load_layout(layout_path, filename)
     for spec in slot_tails:
         owner, _, tail = spec.partition("=")
@@ -458,6 +462,10 @@ def main():
     parser.add_argument("filename", help="progress filename key")
     parser.add_argument("output", help="padded assembly output")
     parser.add_argument(
+        "--bss-symbol",
+        help="retail symbol corresponding to offset zero of the primary compact .bss",
+    )
+    parser.add_argument(
         "--rodata-symbol",
         help="retail symbol corresponding to offset zero of compact .rodata",
     )
@@ -519,6 +527,7 @@ def main():
             args.object,
             args.layout,
             args.filename,
+            bss_symbol=args.bss_symbol,
             rodata_symbol=args.rodata_symbol,
             word_patches_path=args.word_patches,
             function_objects=function_objects,
