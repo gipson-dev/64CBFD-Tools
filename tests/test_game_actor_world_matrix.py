@@ -206,7 +206,7 @@ class ActorWorldMatrixTests(unittest.TestCase):
         obj, diagnostics = build.compile_owner(self.root, self.out, (self.out / 'before-scale_owner').read_text(), 'scale-owner')
         self.assertEqual(diagnostics, '')
         assembly = pad_c_object.emit_padded_assembly(obj, self.root / source.PATHS['layout'], 'game_D5160',
-            word_patches_path=self.root / source.PATHS['guards'])
+            word_patches_path=self.out / 'before-guards')
         path = self.out / 'scale-padded.s'
         path.write_text('.include "' + str(self.root / 'conker/include/asm_processor_prelude.inc') + '"\n' + assembly)
         padded = path.with_suffix('.o')
