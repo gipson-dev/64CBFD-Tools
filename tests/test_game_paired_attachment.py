@@ -1,13 +1,14 @@
 """Compare paired child creation, trace updates and caller ABI with retail."""
 import csv
 import itertools
+import shlex
 import struct
 import subprocess
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.tests import test_game_random_curve_record as host
@@ -158,14 +159,32 @@ class PairedAttachmentTests(unittest.TestCase):
         data, refs = payload(obj, FN)
         self.assertEqual(len(refs), 8)
         self.assertEqual(tuple(bound_blob(data, refs, self.syms)), self.gold)
-        self.assertEqual(Counter(self.raw), Counter(self.gold))
+        self.assertEqual(self.raw, self.gold)
         with (C/'retail_word_patches.us.csv').open(newline='') as f:
-            rows = [r for r in csv.DictReader(f) if r['function'] == FN]
-        diff = [i for i,(x,y) in enumerate(zip(self.raw,self.gold)) if x != y]
-        self.assertEqual(len(diff), 89)
-        self.assertEqual([int(r['offset'],0)//4 for r in rows], diff)
-        self.assertTrue(all(39 <= i < 132 for i in diff))
-        self.assertTrue(all(not r['insert_after'] and r['omit']=='false' for r in rows))
+            self.assertFalse(any(r['function'] == FN for r in csv.DictReader(f)))
+
+        target = str(obj.relative_to(C))
+        plan = subprocess.check_output(['make', '-Bn', target], cwd=C, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if f' -o {target}.compact ' in line]
+        raw = self.path/'owner.o'
+        subprocess.run([*cmd[:-2], raw, cmd[-1]], cwd=C, check=True)
+        code, bindings = payload(raw, FN)
+        self.assertEqual(code, data)
+        literal = self.path/'literal.bin'
+        subprocess.run(['mips-linux-gnu-objcopy', '-O', 'binary', '-j', '.rodata',
+                        raw, literal], check=True)
+        self.assertEqual(literal.read_bytes()[:4], struct.pack('>f', 1511.0))
+        normalized = {i: [(kind, 'D_800A1BB0' if label == '.rodata' else label)
+                          for kind, label in rows] for i, rows in bindings.items()}
+        self.assertEqual(normalized, refs)
+
+        elf = (C/'build/conker.us.elf').read_bytes()
+        offset = elf_slot_offset(elf, ENTRY, 648)
+        self.assertEqual(struct.unpack_from('>162I', elf, offset), self.gold)
+        caller = elf_slot_offset(elf, 0x1509D2D8, 24)
+        rom = (C/'conker.us.bin').read_bytes()
+        self.assertEqual(elf[caller:caller+24], rom[0xCA788:0xCA788+24])
 
     def test_pair_and_parent_failures(self):
         seen = set()
@@ -427,7 +446,7 @@ s32 func_1506196C(u8 *p, s32 view) {
     ((AttachmentTrace *)(parent+14))->target=target+4;
     return alpha;
 }
-void func_1502EA98(u8 *p, u8 r, u8 g, u8 b, u8 a, s32 x, u8 y) {
+void func_1502EA98(u8 *p, u32 r, u32 g, u32 b, u32 a, s32 x, s32 y) {
     if (stage++!=3 || p!=target+4 || r!=255 || g || b || a!=127 || x || y!=16) error=4;
 }
 """
