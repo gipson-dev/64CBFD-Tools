@@ -175,9 +175,9 @@ class MotionTargetClampGuardMatchTests(unittest.TestCase):
         return current, bytes(expected), offset
 
     def test_01_complete_checked_floating_register_closure(self):
-        self.assertEqual(len(self.rows), 24)
+        self.assertEqual(len(self.rows), 2)
         self.assertEqual(tuple(int(row["offset"], 0) for row in self.rows), match.OFFSETS)
-        self.assertEqual(sum(row["expected_relocations"] != "-" for row in self.rows), 3)
+        self.assertEqual(sum(row["expected_relocations"] != "-" for row in self.rows), 1)
         raw, bindings = self.normalized_candidate()
         guarded_raw, guarded_bindings = payload(self.guarded_obj, match.FUNCTION)
         self.assertEqual((guarded_raw, guarded_bindings), (raw, bindings))
@@ -239,7 +239,7 @@ class MotionTargetClampGuardMatchTests(unittest.TestCase):
                                          word_patches_path=path,
                                          filename=match.FILENAME)
                 failures += 1
-        self.assertEqual(failures, 48)
+        self.assertEqual(failures, 2 * len(match.OFFSETS))
 
     def test_04_guest_semantics_callback_abi_and_native_controls(self):
         retail = struct.unpack_from(">%dI" % match.WORDS,

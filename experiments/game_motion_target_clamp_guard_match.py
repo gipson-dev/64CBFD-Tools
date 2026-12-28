@@ -16,11 +16,7 @@ ASM = "conker/asm/10CD70.s"
 ENTRY = 0x150DFCA8
 ROM = 0x10D158
 WORDS = 63
-OFFSETS = (
-    0x00C, 0x010, 0x018, 0x01C, 0x024, 0x028, 0x02C, 0x030,
-    0x034, 0x040, 0x058, 0x060, 0x070, 0x078, 0x098, 0x09C,
-    0x0A0, 0x0A4, 0x0A8, 0x0D0, 0x0D4, 0x0D8, 0x0DC, 0x0E0,
-)
+OFFSETS = (0x070, 0x078)
 SYMBOLS = {
     "D_800A0FA0": 0x800A0FA0,
     "D_800A0FA4": 0x800A0FA4,
@@ -44,9 +40,11 @@ TYPE = """typedef struct MotionTargetState150DFCA8 {
 """
 BODY = """/* Integrate vertical motion and approach the region-selected velocity. */
 void func_150DFCA8(MotionTargetState150DFCA8 *state) {
+    f32 displacement;
     f32 target;
 
-    state->position += state->velocity * (f32)D_800BE9E4;
+    displacement = state->velocity * (f32)D_800BE9E4;
+    state->position += displacement;
     if (state->position < 11.0f) {
         target = D_800A0FA0;
         state->targetVelocity = target;
