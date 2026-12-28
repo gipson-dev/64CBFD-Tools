@@ -1,5 +1,6 @@
 """Exercise the timed attachment burst against its linked slot and a native SDK32 build."""
 import csv
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -199,7 +200,25 @@ class TimedAttachmentTrailTests(unittest.TestCase):
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
         self.assertEqual(sorted(int(r['offset'], 16)//4 for r in guards),
-                         [59, 70, 71, 72, 73, 74, 150, 152, 154, 155, 159, 174, 202])
+                         [70, 71, 72, 73, 74])
+        # Compare the fresh IDO stream with the fitted object before replay.
+        obj = 'build/' + SOURCE + '.o'
+        plan = subprocess.check_output(['make', '-Bn', obj], cwd=C, text=True)
+        command, = [shlex.split(line) for line in plan.splitlines()
+                    if '/cc -c ' in line and f' -o {obj}.compact ' in line]
+        with tempfile.TemporaryDirectory(dir='/tmp') as directory:
+            path = Path(directory) / 'trails.o'
+            subprocess.run([*command[:-2], path, command[-1]], cwd=C, check=True)
+            raw, bindings = payload(path, NAME)
+        self.assertEqual(len(raw), len(data))
+        # Only the owner reload and point address move across the signed count.
+        for i in range(221):
+            j = {70: 73, 71: 70, 72: 71, 73: 74, 74: 72}.get(i, i)
+            self.assertEqual(raw[4*i:4*i+4], data[4*j:4*j+4], i)
+            self.assertEqual(bindings.get(4*i), refs.get(4*j), i)
+        raw_words = bound_blob(raw, bindings, symbols)
+        for case in g.cases():
+            g.check(raw_words, case)
 
     def test_paths(self):
         visited = set()
@@ -214,3 +233,9 @@ class TimedAttachmentTrailTests(unittest.TestCase):
             self.assertEqual(vectors(path), 174)
             for opt in ('-O0', '-O2', '-O3'):
                 self.assertEqual(execute((C/SOURCE).read_text(), path, opt), 0, opt)
+            source = (C/SOURCE).read_text()
+            reversed_draws = source.replace(
+                'duration = func_150ADA20();\n            spread = func_150ADA68();',
+                'spread = func_150ADA68();\n            duration = func_150ADA20();')
+            self.assertNotEqual(reversed_draws, source)
+            self.assertEqual(execute(reversed_draws, path, '-O2'), 1)
