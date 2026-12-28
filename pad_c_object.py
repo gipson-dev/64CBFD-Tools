@@ -160,6 +160,7 @@ def emit_padded_assembly(
     slot_tails=(),
     final_alignment=False,
     fixed_literal_patches=(),
+    function_rodata=None,
 ):
     text, compiled, relocations = parse_object(object_path)
     retail = load_layout(layout_path, filename)
@@ -173,6 +174,9 @@ def emit_padded_assembly(
         for name, symbol in compiled.items()
     }
     declared_names = {row["name"] for row in retail}
+    function_rodata = function_rodata or {}
+    if function_rodata.keys() - (function_objects or {}).keys():
+        raise ValueError("function rodata requires a matching function override")
     for name, override_path in (function_objects or {}).items():
         override_text, override_functions, override_relocations = parse_object(
             override_path
@@ -181,6 +185,23 @@ def emit_padded_assembly(
             raise ValueError(f"{name} not found in override object {override_path}")
         if name not in compiled and name not in declared_names:
             raise ValueError(f"{name} absent from primary object and retail layout")
+        if name in function_rodata:
+            # A separately compiled function can have its own constant pool
+            # even when the main object binds .rodata to a jump table.
+            base = function_rodata[name]
+            symbol = override_functions[name]
+            start = symbol["value"]
+            if not re.fullmatch(r"[A-Za-z_]\w*", base) or not any(
+                start <= offset < start + symbol["size"] and
+                any(target == ".rodata" for _, target in entries)
+                for offset, entries in override_relocations.items()
+            ):
+                raise ValueError(f"invalid or unused .rodata binding for {name}")
+            override_relocations = {
+                offset: [(kind, base if target == ".rodata" else target)
+                         for kind, target in entries]
+                for offset, entries in override_relocations.items()
+            }
         function_sources[name] = (
             override_text,
             override_functions[name],
@@ -452,6 +473,10 @@ def main():
         help="retain compiler relocation order for an unpatched in-slot function",
     )
     parser.add_argument(
+        "--function-rodata", action="append", default=[], metavar="NAME=SYMBOL",
+        help="bind .rodata for one --function-object override",
+    )
+    parser.add_argument(
         "--function-object",
         action="append",
         default=[],
@@ -475,6 +500,12 @@ def main():
         help="keep existing IDO text alignment inside the last retail symbol",
     )
     args = parser.parse_args()
+    function_rodata = {}
+    for value in args.function_rodata:
+        name, _, base = value.partition("=")
+        if not name or not base or name in function_rodata:
+            parser.error("--function-rodata requires a unique NAME=SYMBOL")
+        function_rodata[name] = base
     function_objects = {}
     for value in args.function_object:
         name, separator, path = value.partition("=")
@@ -491,6 +522,7 @@ def main():
             rodata_symbol=args.rodata_symbol,
             word_patches_path=args.word_patches,
             function_objects=function_objects,
+            function_rodata=function_rodata,
             slot_tails=args.slot_tail,
             final_alignment=args.retain_final_alignment,
             literal_objects=parse_literal_objects(parser, args),

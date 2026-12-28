@@ -1,5 +1,6 @@
 """Check Both HUD sprite passes, helper arguments, timer stores and display-list output."""
 import csv
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -124,14 +125,44 @@ class HudSpriteTests(unittest.TestCase):
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_15090630']
         self.assertEqual([int(r['offset'], 16)//4 for r in rows],
-                         [39, 40, 41, 42, 48, 49, 89, 98, 139, 142, 144, 165, 167, 169, 174, 175, 177])
+                         [48, 49, 89, 98])
+
+    def test_compiler_paths(self):
+        plan = subprocess.run(["make", "-Bn", "build/src/game_BC510.c.o"], cwd=C,
+                              capture_output=True, text=True, check=True).stdout
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if line.endswith(" src/game/translation_units/hud_sprites.c") and "/cc -c " in line]
+        with tempfile.TemporaryDirectory() as temp:
+            obj = Path(temp)/"game_BC510.c.o.sprites.compact"
+            subprocess.run(cmd[:-2]+[obj, cmd[-1]], cwd=C, check=True)
+            subprocess.run(["python3", "../scripts/verify-game-effect-pools.py",
+                            "D_8009DD20", obj], cwd=C, check=True)
+            data, refs = payload(obj, "func_15090630")
+        elf = (C/"build/conker.us.elf").read_bytes()
+        syms = {n: r[1] for _, n, r, _ in symbol_rows(elf) if n}
+        self.assertEqual(syms["D_8009DD20"], 0x8009dd20)
+        syms[".rodata"] = syms["D_8009DD20"]
+        self.assertEqual(len(refs), 26)
+        code = bound_blob(data, refs, syms, elf_order=True)
+        expected = self.code.copy()
+        expected[48], expected[49] = expected[49], expected[48]
+        for i in (89, 98):
+            # Interchange only the fs and ft fields of mul.s.
+            word = expected[i]
+            self.assertEqual(word & 0xffe0003f, 0x46000002)
+            expected[i] ^= ((word >> 11 ^ word >> 16) & 31) * 0x10800
+        self.assertEqual(code, expected)
+        self.check_paths(code)
 
     def test_paths(self):
+        self.check_paths(self.code)
+
+    def check_paths(self, code):
         visited = set()
         flips = set()
         for case in CASES:
             kinds, delta, seed = case
-            guest = SpriteGuest(self.code, case)
+            guest = SpriteGuest(code, case)
             expected = [guest.get(STATE+i, 1) for i in range(100)]
             guest.run()
             visited.update(guest.visits)
@@ -171,7 +202,7 @@ class HudSpriteTests(unittest.TestCase):
 
 
     def test_native(self):
-        owner = (C/'src/game_BC510.c').read_text()
+        owner = (C/'src/game/translation_units/hud_sprites.c').read_text()
         start = owner.index('Gfx *func_15090630(Gfx *cursor)')
         fragment = owner[owner.index('typedef struct {\n    u32 unk0;'):owner.index('\n}', start)+2]
         rows = []
@@ -187,7 +218,7 @@ class HudSpriteTests(unittest.TestCase):
 #include <ultra64.h>
 f32 func_15048A40(u8);
 s32 func_150ADA20(void);
-""" + fragment[:fragment.index('/* Draw pulsing')] + """
+""" + (C/"include/game/hud_sprite.h").read_text() + fragment[:fragment.index('/* Draw pulsing')] + """
 typedef char SpriteSize[sizeof(HudSprite)==16?1:-1];
 typedef char PacketSize[sizeof(ProjectedPacket95B08)==20?1:-1];
 static HudSprite D_800D2460[6];
@@ -196,7 +227,6 @@ static HudSprite D_800D2460[6];
 """ + fragment[fragment.index('/* Draw pulsing'):] + """
 structC1D70Source D_800903D4, D_80091840;
 s32 D_800BE9E4;
-f32 D_8009DD20=-0.2f, D_8009DD24=0.2f;
 static Gfx out[16];
 static const struct Case {
     int kinds[6], delta, seed, n, count;
@@ -273,7 +303,7 @@ static int run(void) {
         with tempfile.TemporaryDirectory() as temp:
             src, exe = Path(temp)/'sprites.c', Path(temp)/'sprites'
             src.write_text(source+START)
-            for opt in ('-O0', '-O2'):
+            for opt in ('-O0', '-O2', '-O3'):
                 proc = subprocess.run([*native_command(opt), '-mstackrealign', str(src), '-o', str(exe)],
                                       cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, proc.stderr[:1500])

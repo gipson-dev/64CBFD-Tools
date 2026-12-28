@@ -177,7 +177,7 @@ static void check(u32 value) {
 static Gfx *advance(u32 fn, Gfx *p) {
     check(fn); check(0x120000+(u32)p-(u32)(out+8)); return p+1;
 }
-s32 func_150918EC(Gfx *p) {return (s32)advance(0x150918ec,p);}
+Gfx *func_150918EC(Gfx *p) {return advance(0x150918ec,p);}
 Gfx *func_150938BC(Gfx *p) {return advance(0x150938bc,p);}
 s32 func_15093B58(Gfx *p,s32 step,s16 *coords,s32 width,s32 flag) {
     p=advance(0x15093b58,p); check(step); check(width); check(flag);
