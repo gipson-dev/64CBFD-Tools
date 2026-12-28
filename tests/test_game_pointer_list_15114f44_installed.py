@@ -36,18 +36,12 @@ class InstalledPointerListValidation(unittest.TestCase):
         retail = list(struct.unpack_from('>89I', (ROOT / 'conker/conker.us.bin').read_bytes(), 0x1423f4))
         self.assertEqual(actual, retail)
         raw, relocs = payload(self.raw, NAME)
-        words = struct.unpack('>89I', raw)
         bound = bound_blob(raw, relocs, symbols)
         with (ROOT / 'conker/retail_word_patches.us.csv').open(newline='') as stream:
             rows = [row for row in csv.DictReader(stream) if row['function'] == NAME]
-        self.assertEqual(len(rows), 7)
-        offsets = {int(row['offset'], 0) for row in rows}
-        self.assertEqual({i * 4 for i, (a, b) in enumerate(zip(bound, retail)) if a != b}, offsets)
-        for row in rows:
-            offset = int(row['offset'], 0)
-            self.assertEqual(words[offset // 4], int(row['expected'], 0))
-            self.assertEqual(';'.join('%s:%s' % pair for pair in relocs.get(offset, [])) or '-',
-                             row['expected_relocations'])
+        self.assertEqual(rows, [])
+        self.assertEqual(bound, retail)
+        self.assertEqual((raw, relocs), payload(self.guarded, NAME))
 
     def test_installed_guest_and_native_behavior(self):
         for module in ('behavior', 'alias_fault', 'gate', 'caller', 'native', 'controls'):
