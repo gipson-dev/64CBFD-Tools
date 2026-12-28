@@ -1,5 +1,6 @@
 """Exercise the three-list ring callback through the original tick dispatcher."""
 
+import csv
 import struct, subprocess, tempfile, unittest
 from itertools import product
 from pathlib import Path
@@ -257,7 +258,7 @@ void *memcpy(void *d,const void *s,u32 n){
         from tools import check_actor_ring_proximity_151987cc_pool as binder
 
         root = Path(__file__).resolve().parents[2]
-        profile = root / "tools/experiments/game_particle_ring_state_15199a10_owner.json"
+        profile = root / "conker/game_flamethrower_15198570_owner.json"
         obj = self.path / "owner.o"
         args = (
             "-c -32 -G 0 -Xfullwarn -Xcpluscomm -signed -nostdinc -non_shared "
@@ -275,6 +276,27 @@ void *memcpy(void *d,const void *s,u32 n){
         self.assertEqual(result["literal_bytes"], 24)
         self.assertEqual(result["discarded_zero_alignment_bytes"], 8)
         self.assertEqual(result["retail_symbols"][-3:], ["D_800A8AB0", "D_800A8AB4", "D_800A8AD8"])
+        # Compare IDO after literal binding, before the word patch stage.
+        from tools.experiments.game_paired_ground_constructor_match import payload
+        from tools.experiments.game_path_heading_turn_roles import bound_blob
+        from tools.experiments.game_actor_state_tick_integration import symbol_rows
+
+        assembly = self.path / "bound.s"
+        bound = self.path / "bound.o"
+        assembly.write_text(binder.bind_assembly(obj, profile))
+        subprocess.run(["mips-linux-gnu-as", "-EB", "-march=vr4300", "-mabi=32",
+                        "-o", bound, assembly], check=True)
+        name = "func_15198110"
+        game = root / "conker"
+        code, refs = payload(bound, name)
+        self.assertEqual((len(code), len(refs)), (1120, 35))
+        self.assertEqual((code, refs), payload(game / "build/src/game/generated_1C2C60.c.o", name))
+        elf = (game / "build/conker.us.elf").read_bytes()
+        symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
+        self.assertEqual(tuple(bound_blob(code, refs, symbols)), tuple(self.body))
+        with (game / "retail_word_patches.us.csv").open(newline="") as stream:
+            self.assertFalse(any(row["function"] == name for row in csv.DictReader(stream)))
+
         data = obj.read_bytes()
         start = data.index(bytes.fromhex("451c40003dcccccd3d4ccccd46c4620045d268003f4ccccd"))
         for offset in range(32):
