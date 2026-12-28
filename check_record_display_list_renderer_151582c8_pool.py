@@ -63,7 +63,11 @@ OSCILLATION_BODY_SHA256='04e654d9fb7bacafbeffa9bef2533093237b42bea90a61caf3086e2
 # The final function has its own 12-byte retail pool at D_800A6414.
 SPLIT_TEXT_SHA256='58f028f22ff75ac912baa1a855dcf3ae28a448c48173c8f665604f607852d07e'
 EMITTER_TEXT_SHA256='d61e6b2c4555a961f5c948fbb1b104cdcc757d365c34f32ad6370109a1f585e3'
-SELECTOR_PROFILES=(SPLIT_TEXT_SHA256,DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256,PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256)
+# Selection swap uses one branch-operand guard. All extents and pool sites stay fixed.
+PAIR_EVENT_TEXT_SHA256='08ee3ba232553e0bd2288f4dea1d28c071ea61368ebff5a0b32b1404a264faef'
+PAIR_EVENT_BODY_SHA256='df4dae85ff10625c28eb7c8aff330dcecd89ccb7accc443698aa191257ddd13b'
+SPLIT_PROFILES=(SPLIT_TEXT_SHA256,PAIR_EVENT_TEXT_SHA256)
+SELECTOR_PROFILES=(*SPLIT_PROFILES,DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256,PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256)
 EFFECT_PROFILES=(DIRECT_EFFECT_TEXT_SHA256,*SELECTOR_PROFILES)
 HEIGHT_PROFILES=(DIRECT_HEIGHT_TEXT_SHA256,*EFFECT_PROFILES)
 POSITION_PROFILES=(DIRECT_POSITION_TEXT_SHA256,DIRECT_FACTORY_TEXT_SHA256,*HEIGHT_PROFILES)
@@ -83,7 +87,7 @@ def verify(path,manifest=None,*,emitter=None):
  text,functions,refs=parse_object(path)
  digest=hashlib.sha256(text).hexdigest()
  split=manifest is None and len(functions)==36 and 'func_1515AB88' not in functions
- if split and digest!=SPLIT_TEXT_SHA256:raise ValueError('Complete owner text changed')
+ if split and digest not in SPLIT_PROFILES:raise ValueError('Complete owner text changed')
  check_pool(path,LITERALS[:32] if split else LITERALS)
  if not split and emitter is not None:raise ValueError('Unexpected emitter object')
  m=json.loads(Path(manifest or Path(__file__).parent/'experiments'/MANIFEST).read_bytes())
@@ -127,8 +131,10 @@ def verify(path,manifest=None,*,emitter=None):
    m['raw_owner_functions'][NAME]['sha256']=TEXTURE_BODY_SHA256
   if digest==OSCILLATION_TEXT_SHA256:
    m['raw_owner_functions']['func_1515AB88']['sha256']=OSCILLATION_BODY_SHA256
-  if digest in (PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256,SPLIT_TEXT_SHA256):
+  if digest in (PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256,*SPLIT_PROFILES):
    m['raw_owner_functions'][NAME]['sha256']=PAIRED_TEXTURE_BODY_SHA256
+  if digest==PAIR_EVENT_TEXT_SHA256:
+   m['raw_owner_functions']['func_15158FA4']['sha256']=PAIR_EVENT_BODY_SHA256
   if digest in SELECTOR_PROFILES:
    selector=m['raw_owner_functions']['func_1515942C']
    boundary=selector['value']+selector['size']
