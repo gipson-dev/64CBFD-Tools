@@ -38,13 +38,17 @@ class JointSurfaceEffectTest(unittest.TestCase):
         if raw:
             from tools.tests.game_surface_effect_compiler import raw_surface_effect
             code = raw_surface_effect(self, root, elf, "F9430", "func_150CBF80",
-                                      code, 25, [0x528, 0x52C])
+                                      code, 25, [], pool=("D_800A06C4", [0x524, 0x528]))
+            self.assertEqual(code, elf[pos:pos + 1720])
         u = Uc(UC_ARCH_MIPS, UC_MODE_BIG_ENDIAN | UC_MODE_MIPS32)
         for base in (0, 0x10000000, 0x15000000):
             u.mem_map(base, 0x200000)
         u.mem_write(ENTRY, code)
 
         constants = elf_slot_offset(elf, 0x800A0640, 140)
+        span_bytes = elf[constants+132:constants+136]
+        self.assertEqual(span_bytes, bytes.fromhex("415e6667"))
+        self.assertEqual(span_bytes, rom.read_bytes()[0x245184:0x245188])
         u.mem_write(0xA0640, elf[constants:constants + 140])
         stack = 0x180000
 
@@ -86,8 +90,12 @@ class JointSurfaceEffectTest(unittest.TestCase):
             elif addr == 0x150C88D0:
                 self.assertEqual(cpu.mem_read(a0, 12), struct.pack(">fff", 10, 32, 30))
                 self.assertEqual(cpu.mem_read(a0 + 20, 8), struct.pack(">Ihh", 12, 40, 30))
+                self.assertEqual(cpu.mem_read(a0 + 28, 4), struct.pack(">f", span / 10))
+                self.assertEqual(cpu.mem_read(a0 + 36, 4), struct.pack(">f", span / 25))
             elif addr == 0x1514C678:
                 duration, kind = struct.unpack(">II", cpu.mem_read(sp + 24, 8))
+                if kind == 17 and mutate:
+                    cpu.mem_write(0xA06C4, struct.pack(">f", span))
                 tint = int.from_bytes(cpu.mem_read(sp + 40, 4), "big")
                 particles.append((duration, kind, bytes(cpu.mem_read(tint, 3)) if tint else None))
             cpu.reg_write(UC_MIPS_REG_V0, result)
@@ -101,7 +109,9 @@ class JointSurfaceEffectTest(unittest.TestCase):
         for index, caller in enumerate((0x1506FF78, 0x1506FFAC, 0x1506FFE0)):
             start = elf_slot_offset(elf, caller, 52)
             u.mem_write(caller, elf[start:start + 52])
-            for stage in range(5):
+            for stage, mutate in [(n, False) for n in range(5)] + [(3, True), (4, True)]:
+                u.mem_write(0xA06C4, span_bytes)
+                span = (index + stage) * 50.0 if mutate else struct.unpack(">f", span_bytes)[0]
                 hit, allocated = stage >= 3, stage == 4
                 calls, particles = [], []
                 u.mem_write(0xD154C, word(0x80110000 if stage else 0))

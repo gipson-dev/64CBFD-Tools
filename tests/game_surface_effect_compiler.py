@@ -1,6 +1,7 @@
 """Check the live surface-effect compiler output before guest replay."""
 import csv
 from pathlib import Path
+import runpy
 import shlex
 import struct
 import subprocess
@@ -11,15 +12,23 @@ from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
 
 
-def raw_surface_effect(test, game, elf, unit, name, retail, count, offsets):
+def raw_surface_effect(test, game, elf, unit, name, retail, count, offsets, *, pool=None):
     obj = f"build/src/game/generated_{unit}.c.o"
     plan = subprocess.check_output(["make", "-Bn", obj], cwd=game, text=True)
     command, = [shlex.split(line) for line in plan.splitlines()
                 if "/cc -c " in line and f" -o {obj}.compact " in line]
     with tempfile.TemporaryDirectory(dir="/tmp") as folder:
-        raw = Path(folder) / "surface.o"
+        raw = Path(folder) / f"generated_{unit}.o"
         subprocess.run([*command[:-2], raw, command[-1]], cwd=game, check=True)
         code, refs = payload(raw, name)
+        if pool:
+            symbol, sites = pool
+            checker = game.parent / "scripts/verify-game-effect-pools.py"
+            runpy.run_path(str(checker))["check_pool"](raw, symbol)
+            test.assertEqual(sorted(i for i, rows in refs.items()
+                                    if any(n == ".rodata" for _, n in rows)), sites)
+            refs = {i: [(kind, symbol if n == ".rodata" else n) for kind, n in rows]
+                    for i, rows in refs.items()}
     fitted, bindings = payload(game / obj, name)
     test.assertEqual((len(code), len(fitted), len(refs)), (len(retail), len(retail), count))
     with (game / "retail_word_patches.us.csv").open(newline="") as stream:
