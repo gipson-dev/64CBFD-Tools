@@ -282,7 +282,7 @@ if(func_1502B350(expectedAddress,descriptor,outputPointer)!=expanded || error
         relocator=re.search(r's32 func_1502B4A8\([^;{}]+\) \{\n.*?\n\}',self.source,re.S).group(0)
         original=self.fixture
         try:
-            self.fixture='#include <stdarg.h>\n'+self.fixture+'u8 D_AB1950[16];\n'+relocator+r'''
+            self.fixture='#include <stdarg.h>\n'+self.fixture+'u8 D_AB1950[16] __attribute__((aligned(16)));\n'+relocator+r'''
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 '''+loader+'\n#pragma GCC diagnostic pop\n'
@@ -339,7 +339,7 @@ for(phase=0;phase<2;phase++) {
         call_offsets=[int(offset,16) for offset in re.findall(r'(?m)^([0-9a-f]+)\s+R_MIPS_26\s+func_1502AB04\s*$',relocations)]
         self.assertEqual(len(call_offsets),1)
         measured={'func_1502AB04':(97,97,0x28,41,'a6bca817be8a9ee74df0bc7e91206bd401525478a5f4c39ffb832a9eed82a9bf'),
-                  'func_1502AC88':(159,159,0xA0,12,'741808c2f0dd29cfa36ed21f352da41403212510d5803172ed14cdbbba767a35'),
+                  'func_1502AC88':(159,159,0xA0,0,'78b570cec704115f1ab2f832a78373a1e6e0038b65735e868197083d96e37b05'),
                   'func_1502B350':(86,86,0x30,0,'f176b2891cb5a8aa6f60461047ea78f4b4e7958fcaef18fb41b9d0c1ccdc31ae')}
         rom=(self.root/'conker/conker.us.bin').read_bytes()
         for name,(body,size,frame,diffs,digest) in measured.items():
@@ -356,9 +356,6 @@ for(phase=0;phase<2;phase++) {
             slot=words[:count]+[0]*(size-count)
             if name=='func_1502AB04':
                 from tools.tests.test_game_cache_installer_match import apply_linked_guards
-                self.assertEqual(production[name],apply_linked_guards(slot))
-            elif name=='func_1502AC88':
-                from tools.tests.test_game_cached_lookup_match import apply_linked_guards
                 self.assertEqual(production[name],apply_linked_guards(slot))
             else:
                 self.assertEqual(production[name],slot)

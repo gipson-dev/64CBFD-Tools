@@ -1,4 +1,4 @@
-"""Cached lookup guards with connected installer code and bounded DMA/copy hooks."""
+"""Direct cached lookup with historical guard controls and bounded DMA and copy hooks."""
 
 import csv
 import hashlib
@@ -124,6 +124,9 @@ class GameCachedLookupMatchTests(unittest.TestCase):
             raise unittest.SkipTest('IDO/MIPS tools unavailable')
         cls.output = cls.root / 'conker/build/game-cached-lookup-match-test'
         cls.output.mkdir(exist_ok=True)
+        source = (cls.root / 'conker/src/game_57FA0.c').read_text()
+        body = re.search(r's32 func_1502AC88\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
+        cls.current_record, cls.current = screen.compile_candidate(cls.root, cls.output, 'production', body)
         cls.record, cls.raw = screen.compile_candidate(cls.root, cls.output, 'selected', source_body())
         rom = (cls.root / 'conker/conker.us.bin').read_bytes()
         cls.retail = list(struct.unpack_from('>159I', rom, 0x58138))
@@ -134,7 +137,7 @@ class GameCachedLookupMatchTests(unittest.TestCase):
 
     def models(self, memory, args, phase=0, mutation=0):
         return [LookupOracle(words, self.cache, memory, args, phase, mutation).run()
-                for words in (self.retail, self.raw, self.guarded)]
+                for words in (self.retail, self.raw, self.current)]
 
     def test_complete_raw_slot_and_checked_guard_result(self):
         self.assertEqual((self.record['body_words'], self.record['frame'], self.record['real_differences']),
@@ -180,7 +183,7 @@ class GameCachedLookupMatchTests(unittest.TestCase):
         expected.update(range(INSTALL + 0x16C, INSTALL + 97 * 4, 4))
         self.assertEqual(coverage, [expected] * 3)
         self.assertEqual(cases, 11088)
-        print('cached lookup guards:', cases, 'three-way connected cases; 158/159 lookup and 53/97 installer words')
+        print('cached lookup:', cases, 'three-way connected cases; 158/159 lookup and 53/97 installer words')
 
     def test_every_omitted_guard_is_rejected(self):
         for offset in GUARDS:
@@ -242,8 +245,7 @@ class GameCachedLookupMatchTests(unittest.TestCase):
         self.addCleanup(asset.GameAssetTableLookupAndBlockLoadTests.directory.cleanup)
         self.path = asset.GameAssetTableLookupAndBlockLoadTests.path
         fixture = asset.GameAssetTableLookupAndBlockLoadTests.fixture
-        old = asset.GameAssetTableLookupAndBlockLoadTests.bodies[1]
-        self.fixture = fixture.replace(old, source_body())
+        self.fixture = fixture
         asset.GameAssetTableLookupAndBlockLoadTests.run_host(self, r'''
 int hit,k,i,cases=0; u32 *out,expectedReturn,expectedClock; AssetTableCache57FA0 before[16],expect[16];
 for(hit=0;hit<16;hit++) for(k=0;k<66;k++) {
@@ -265,16 +267,14 @@ if(cases!=1056) return 3;
 ''')
 
     def test_production_source_rows_and_complete_identity(self):
-        source = (self.root / 'conker/src/game_57FA0.c').read_text()
-        body = re.search(r's32 func_1502AC88\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
-        self.assertEqual(body, source_body())
+        self.assertEqual(self.current_record['body_words'], 159)
+        self.assertEqual(self.current_record['frame'], 0xA0)
+        self.assertEqual(self.current_record['real_differences'], 0)
+        self.assertEqual(self.current_record['diagnostics'], '')
+        self.assertEqual(self.current, self.retail)
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as file:
             rows = [row for row in csv.DictReader(file) if row['function'] == 'func_1502AC88']
-        self.assertEqual(len(rows), 12)
-        self.assertEqual({int(r['offset'], 0): (int(r['expected'], 0), int(r['replacement'], 0)) for r in rows}, GUARDS)
-        for row in rows:
-            self.assertEqual((row['filename'], row['expected_relocations'], row['replacement_relocations'],
-                              row['insert_after'], row['omit']), ('game_57FA0', '-', '-', '', 'false'))
+        self.assertEqual(rows, [])
         functions, _, addresses = load_elf_functions(str(self.root / 'conker/build/conker.us.elf'),
                                                     'mips-linux-gnu-objdump')
         self.assertEqual(addresses['func_1502AC88'], ENTRY)
