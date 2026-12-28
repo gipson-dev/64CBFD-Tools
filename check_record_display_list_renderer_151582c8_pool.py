@@ -60,25 +60,33 @@ PAIRED_TEXTURE_BODY_SHA256='5b992fb73e0890a3532a21326221ec10f5a920c378fc00145e07
 # The paired oscillator changes only seven register allocation words.
 OSCILLATION_TEXT_SHA256='21b00131bcdab6ad1dc79060235a46a16c28a0cfc1ec90f3132f4ab620802340'
 OSCILLATION_BODY_SHA256='04e654d9fb7bacafbeffa9bef2533093237b42bea90a61caf3086e277eb65661'
-SELECTOR_PROFILES=(DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256,PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256)
+# The final function has its own 12-byte retail pool at D_800A6414.
+SPLIT_TEXT_SHA256='58f028f22ff75ac912baa1a855dcf3ae28a448c48173c8f665604f607852d07e'
+EMITTER_TEXT_SHA256='d61e6b2c4555a961f5c948fbb1b104cdcc757d365c34f32ad6370109a1f585e3'
+SELECTOR_PROFILES=(SPLIT_TEXT_SHA256,DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256,PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256)
 EFFECT_PROFILES=(DIRECT_EFFECT_TEXT_SHA256,*SELECTOR_PROFILES)
 HEIGHT_PROFILES=(DIRECT_HEIGHT_TEXT_SHA256,*EFFECT_PROFILES)
 POSITION_PROFILES=(DIRECT_POSITION_TEXT_SHA256,DIRECT_FACTORY_TEXT_SHA256,*HEIGHT_PROFILES)
 NAME='func_151582C8'
 MANIFEST='game_record_display_list_renderer_151582c8_manifest.json'
 LITERALS=bytes.fromhex('40C90FDB3A83126F3C23D70A45CE2000451620003DCCCCCD3E19999A3E19999A3DA3D70A3DCCCCCD3E19999A00000000')
-def verify(path,manifest=None):
+def check_pool(path,expected):
  path=Path(path);data=path.read_bytes();ss,chunk=_sections(data)
  pools=[(i,s)for i,n,s in ss if n=='.rodata']
  if len(pools)!=1:raise ValueError('Expected exactly one literal pool')
  index,pool=pools[0]
- if pool[1:3]!=(1,2)or pool[5]!=48 or chunk(pool[4],pool[5])!=LITERALS:raise ValueError('Literal bits, order, flags or extent changed')
+ if pool[1:3]!=(1,2)or pool[5]!=len(expected) or chunk(pool[4],pool[5])!=expected:raise ValueError('Literal bits, order, flags or extent changed')
  if any(s[1]in(4,9)and s[7]==index and s[5]for _,_,s in ss):raise ValueError('Literal pool owns relocations')
  if any(s[2]&2 and s[5]and n not in('.text','.rodata','.reginfo')for _,n,s in ss):raise ValueError('Unexpected allocated owner data')
- m=json.loads(Path(manifest or Path(__file__).parent/'experiments'/MANIFEST).read_bytes())
+def verify(path,manifest=None,*,emitter=None):
+ path=Path(path)
  text,functions,refs=parse_object(path)
- if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
  digest=hashlib.sha256(text).hexdigest()
+ split=manifest is None and len(functions)==36 and 'func_1515AB88' not in functions
+ if split and digest!=SPLIT_TEXT_SHA256:raise ValueError('Complete owner text changed')
+ check_pool(path,LITERALS[:32] if split else LITERALS)
+ if not split and emitter is not None:raise ValueError('Unexpected emitter object')
+ m=json.loads(Path(manifest or Path(__file__).parent/'experiments'/MANIFEST).read_bytes())
  if manifest is None and digest in (DIRECT_MATRIX_TEXT_SHA256,DIRECT_TIMER_TEXT_SHA256,DIRECT_SELECTION_TEXT_SHA256,DIRECT_FORWARD_TEXT_SHA256,DIRECT_CLASSES_TEXT_SHA256,DIRECT_ACTOR_TEXT_SHA256,DIRECT_PHASE_TEXT_SHA256,*POSITION_PROFILES):
   m['raw_text_sha256']=digest
   if digest in (DIRECT_ACTOR_TEXT_SHA256,DIRECT_PHASE_TEXT_SHA256,*POSITION_PROFILES):
@@ -119,7 +127,7 @@ def verify(path,manifest=None):
    m['raw_owner_functions'][NAME]['sha256']=TEXTURE_BODY_SHA256
   if digest==OSCILLATION_TEXT_SHA256:
    m['raw_owner_functions']['func_1515AB88']['sha256']=OSCILLATION_BODY_SHA256
-  if digest in (PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256):
+  if digest in (PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256,SPLIT_TEXT_SHA256):
    m['raw_owner_functions'][NAME]['sha256']=PAIRED_TEXTURE_BODY_SHA256
   if digest in SELECTOR_PROFILES:
    selector=m['raw_owner_functions']['func_1515942C']
@@ -129,6 +137,24 @@ def verify(path,manifest=None):
     if f['value']>=boundary:f['value']-=40
    for table in ('raw_text_relocations','raw_literal_relocations'):
     m[table]={str(int(k)-40 if int(k)>=boundary else int(k)):v for k,v in m[table].items()}
+ if split:
+  # Split the historical relocation inventory at the original emitter boundary.
+  tail=m['raw_owner_functions'].pop('func_1515AB88')
+  start=tail['value']
+  if (start,tail['size'])!=(10948,1028):raise ValueError('Unexpected emitter extent')
+  expected={int(k)-start:v for k,v in m['raw_text_relocations'].items() if int(k)>=start}
+  for table in ('raw_text_relocations','raw_literal_relocations'):
+   m[table]={k:v for k,v in m[table].items() if int(k)<start}
+  if emitter is not None:
+   check_pool(emitter,LITERALS[32:])
+   code,entries,sites=parse_object(emitter)
+   if set(entries)!={'func_1515AB88'}:raise ValueError('Unexpected emitter functions')
+   entry=entries['func_1515AB88']
+   if (entry['value'],entry['size'])!=(0,1028) or hashlib.sha256(code).hexdigest()!=EMITTER_TEXT_SHA256:
+    raise ValueError('Paired emitter code or extent changed')
+   if {at:[list(v) for v in rows] for at,rows in sites.items()}!=expected or len(expected)!=24:
+    raise ValueError('Paired emitter relocations changed')
+ if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
  if digest!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
  for name,want in m['raw_owner_functions'].items():
   f=functions[name];start,size=f['value'],f['size']
@@ -136,11 +162,25 @@ def verify(path,manifest=None):
  actual={str(at):[list(v)for v in rows]for at,rows in refs.items()}
  if actual!=m['raw_text_relocations']:raise ValueError('Owner relocations or addends changed')
  pool_refs={str(at):[list(v)for v in rows]for at,rows in refs.items()if any(n=='.rodata'for _,n in rows)}
- if pool_refs!=m['raw_literal_relocations']or len(pool_refs)!=22:raise ValueError('Literal reference ownership changed')
- return dict(function=NAME,verified=True,complete_owner_functions=len(functions),body_words=177,literal_bytes=44,discarded_alignment_bytes=4,literal_relocation_sites=22,retail_symbols=['D_800A63C4','D_800A63C8','D_800A63CC','D_800A63D0','D_800A63D4','D_800A63D8','D_800A63DC','D_800A63E0','D_800A6414','D_800A6418','D_800A641C'])
+ if pool_refs!=m['raw_literal_relocations']or len(pool_refs)!=(16 if split else 22):raise ValueError('Literal reference ownership changed')
+ result=dict(function=NAME,verified=True,complete_owner_functions=len(functions),body_words=177,literal_bytes=44,discarded_alignment_bytes=4,literal_relocation_sites=22,retail_symbols=['D_800A63C4','D_800A63C8','D_800A63CC','D_800A63D0','D_800A63D4','D_800A63D8','D_800A63DC','D_800A63E0','D_800A6414','D_800A6418','D_800A641C'])
+ if split:
+  result.update(split_emitter=True,emitter_verified=emitter is not None)
+  if emitter is None:
+   result.update(literal_bytes=32,discarded_alignment_bytes=0,literal_relocation_sites=16)
+   result['retail_symbols']=result['retail_symbols'][:8]
+  else:result['complete_owner_functions']+=1
+ return result
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('object',type=Path);p.add_argument('--manifest',type=Path);a=p.parse_args()
- try:q=verify(a.object,a.manifest)
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('object',type=Path);p.add_argument('--manifest',type=Path);p.add_argument('--literal-object');a=p.parse_args()
+ try:
+  emitter=None
+  if a.literal_object is not None:
+   base,sep,path=a.literal_object.partition('=')
+   if base!='D_800A6414' or not sep or not path:raise ValueError('Wrong paired emitter literal base')
+   emitter=Path(path)
+  q=verify(a.object,a.manifest,emitter=emitter)
+  if q.get('split_emitter') and not q['emitter_verified']:raise ValueError('Missing paired emitter object')
  except(ValueError,OSError)as e:p.exit(1,'Record renderer literal gate rejected: '+str(e)+'\n')
  print(json.dumps(q));return q
 if __name__=='__main__':main()
