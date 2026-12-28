@@ -1,5 +1,6 @@
 """Exercise the preset particle emitter against its linked slot and a native SDK32 build."""
 import csv
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -208,8 +209,25 @@ class PresetParticleEmitterTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, symbols), self.words)
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
-        self.assertEqual(len(guards), 35)
-        self.assertFalse(any(r['insert_after'] for r in guards))
+        self.assertEqual(guards, [])
+        # Check the compiler output before the padder binds the literal pool.
+        target = 'build/' + SOURCE + '.o'
+        plan = subprocess.check_output(['make', '-Bn', target], cwd=C, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if f' -o {target}.compact ' in line]
+        with tempfile.TemporaryDirectory() as temp:
+            raw = Path(temp) / 'owner.o'
+            pool = Path(temp) / 'pool.bin'
+            self.assertFalse(any(ch.isspace() for ch in str(raw)))
+            subprocess.run([*cmd[:-2], raw, cmd[-1]], cwd=C, check=True)
+            subprocess.run(['mips-linux-gnu-objcopy', '-O', 'binary', '-j', '.rodata',
+                            raw, pool], check=True)
+            self.assertEqual(pool.read_bytes()[:20], linked(g.POOL, 20))
+            code, bindings = payload(raw, NAME)
+        self.assertEqual(code, data)
+        normalized = {i: [(kind, 'D_800A1014' if name == '.rodata' else name)
+                          for kind, name in rows] for i, rows in bindings.items()}
+        self.assertEqual(normalized, refs)
         self.assertEqual(linked(0x150E1060, 236), self.rom[0x10E510:0x10E5FC])
         self.assertEqual(linked(0x800A0FE0, 52), self.rom[0x245AA0:0x245AD4])
         self.assertEqual(linked(g.ENTRY+1052, 8), bytes(8))
