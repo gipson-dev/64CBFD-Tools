@@ -164,7 +164,7 @@ extern f32 D_800BE9A4;
         c = Path(tmp) / "slot.c"
         c.write_text(prefix + body + fixture.read_text())
         exe = c.with_suffix("")
-        for opt in ("-O0", "-O2"):
+        for opt in ("-O0", "-O2", "-O3"):
             subprocess.run(
                 [*native_command(opt), "-fno-strict-aliasing", c, "-o", exe], cwd=ROM.parents[1], check=True
             )
@@ -174,7 +174,7 @@ extern f32 D_800BE9A4;
                     (i for i, (a, b) in enumerate(zip(result, data)) if a != b), min(len(result), len(data))
                 )
                 raise AssertionError((opt, first, result[first : first + 12], data[first : first + 12]))
-    print(f"Native -O0 and -O2 matched {len(data)} trace bytes")
+    print(f"Native -O0, -O2 and -O3 matched {len(data)} trace bytes")
 
 
 def schedule(raw):
@@ -185,9 +185,6 @@ def schedule(raw):
     order[217:227] = [219, 221, 222, 223, 224, 226, 217, 218, 225, 220]
     order[247:269] = [*range(249, 266), 247, 266, 267, 268, 248]
     order[282:298] = [282, 283, 284, 291, 286, 285, 294, 289, 290, 287, 288, 293, 292, 297, 296, 295]
-    # Move the inverse-length result to sp+332, below the angle offsets.
-    words[295] -= 12
-
     def fp(i, *regs):
         fields = (16,) if len(regs) == 1 else (6, 11, 16)
         for shift, reg in zip(fields, regs, strict=True):
@@ -211,22 +208,7 @@ def schedule(raw):
     # Annul the first load on loop exit.
     words[479] += 0x20001
     order[480] = 219
-    # Hoist the read-only scale pair into saved FPRs.
-    order[498:519] = [517, *range(498, 508), 518, 515, 516, *range(508, 515)]
-    words[506] -= 1
-    words[548] += 4
-    fp(518, 22)
-    fp(516, 20)
-    fp(519, 4, 0, 20)
-    fp(526, 10, 4, 22)
-    words[533] += 2 << 11
-    for i, shift in ((511, 11), (513, 11), (514, 21), (523, 21)):
-        words[i] ^= 2 << shift
-    fp(542, 6)
-    fp(543, 8, 6, 24)
-    fp(544, 8)
-    fp(545, 4)
-    fp(546, 0, 24, 4)
+    # The secondary loop is direct, including both read-only scale loads.
     return [words[i] for i in order], order
 
 
@@ -269,7 +251,7 @@ def make_candidate(source, *, check_raw=True):
             "retail_word_patches.us.csv",
         ):
             (stage / item).symlink_to(project / item)
-        for item in ("ido", "tools"):
+        for item in ("ido", "tools", "scripts"):
             (stage.parent / item).symlink_to(project.parent / item)
         (stage / "src/game/generated_1104D0.c").write_text(source)
         result = subprocess.run(
@@ -300,15 +282,26 @@ def make_candidate(source, *, check_raw=True):
             body, bindings = payload(stage / (target + ".compact"), name)
             with (stage / "retail_word_patches.us.csv").open(newline="") as ledger:
                 rows = [row[2:7] for row in csv.reader(ledger) if row[1:2] == [name]]
-            if len(rows) != 89 or rows != list(guards(body, bindings)):
+            if len(rows) != 58 or rows != list(guards(body, bindings)):
                 raise AssertionError("Unexpected slot effect guard fields")
+            sites = [i for i, rows in bindings.items() if any(n == ".rodata" for _, n in rows)]
+            if sorted(sites) != [1992, 2036, 2040, 2044]:
+                raise AssertionError("Unexpected scale relocations")
+            symbols[".rodata"] = symbols["D_800A1048"]
+            if symbols[".rodata"] != 0x800A1048 or symbols["D_800A104C"] != 0x800A104C:
+                raise AssertionError("Unexpected scale locations")
             before = struct.pack(">566I", *bound_blob(body, bindings, symbols, elf_order=True))
             if (
                 hashlib.sha256(before).hexdigest()
-                != "3e151519eb9f5342cef36c520bd9619d2d9cb64417b2de1c4314e9d44f2edf6e"
+                != "b19e0cc56f14e1e7a5c5fd5b6944c8a5639aaad4db036ff0afe4cb6e210714bf"
             ):
                 raise AssertionError("Unexpected unpatched slot effect code")
-            compare(ROM.read_bytes(), before)
+            rom = ROM.read_bytes()
+            if rom[0x245B08:0x245B10] != struct.pack(">ff", 1093, 1548):
+                raise AssertionError("Unexpected US scale constants")
+            if before[481*4:] != rom[0x110BE8 + 481*4:0x1114C0]:
+                raise AssertionError("Secondary emission loop differs before guards")
+            compare(rom, before)
         words = bound_blob(raw, refs, symbols, elf_order=True)
         retail = struct.unpack_from(">566I", ROM.read_bytes(), 0x110BE8)
         same = sum(a == b for a, b in zip(words, retail, strict=True))
