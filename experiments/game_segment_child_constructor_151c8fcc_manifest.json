@@ -5370,7 +5370,7 @@
     "tests/game_segment_child_constructor_151c8fcc_boundary.py": "a5d378e4808e0d962a9756fb66a24a78b113989b8ddad5ed96b383b7c4362570",
     "tests/game_segment_child_constructor_151c8fcc_guest.py": "09513f19fdea185661566782edfa31a1fc115a98df7d6acb899faaade07fdc36",
     "tests/game_segment_child_constructor_151c8fcc_symbolic.py": "01d576e945ab8c2eac932cc3499e04c32a2c5f20ea196c595aec0179a0095a09",
-    "tests/game_segment_child_constructor_151c8fcc_native.py": "0964d65ac842b518897836d9f6b81cf4a1d7e738f0e7a9dcd71e34caf38271eb",
+    "tests/game_segment_child_constructor_151c8fcc_native.py": "1e4741451d14b6cef9b5021cbbd8f9f692da8a1049eef7ba6138e5f8097b2e90",
     "tests/game_segment_child_constructor_151c8fcc_caller.py": "41593df2969a036f314d662f8285b73a2bb8467fb03dce045175d458b22654c5",
     "experiments/game_segment_child_constructor_151c8fcc_normalization.py": "e07a53002a850aa95027f51b00d7c8c4509dba3ffbf4b8f883e744cce1416ad9",
     "experiments/game_segment_child_constructor_151c8fcc_owner.py": "090af35ad3854233795a82fb3cf9aba02268a8e7bd26ab2b7934146d4860fef7",

@@ -7,7 +7,6 @@ separately by the guest proof and are not asserted by this native fixture.
 """
 import hashlib, json, subprocess
 from tools.tests import game_segment_child_constructor_151c8fcc_boundary as g
-from tools.experiments import game_segment_child_constructor_151c8fcc_compile as r
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_random_curve_record import START
 
@@ -16,7 +15,11 @@ def body():
     a=text.index("/* Construct a segment child");b=text.index("\n}",a)+2
     return text[a:b]
 
-def fixture():
+def fixture(declarations=None):
+    """Use the archived declarations only when replaying the original packet."""
+    if declarations is None:
+        from tools.experiments import game_segment_child_constructor_151c8fcc_compile as r
+        declarations = r.DECLARATIONS
     rows=[]
     for c in g.cases():
         a=g.args(c);m=g.fixture(c)
@@ -24,7 +27,7 @@ def fixture():
         rows.append("{ {%s}, {%s}, %d,%d,%d }"%(
             ",".join("0x%Xu"%v for v in c.values),
             ",".join("0x%Xu"%v for v in coords),c.success,c.alias,c.mutation))
-    return '#include <ultra64.h>\n#include "structs.h"\n'+r.DECLARATIONS+r'''
+    return '#include <ultra64.h>\n#include "structs.h"\n'+declarations+r'''
 typedef char ABI[(sizeof(void*)==4&&sizeof(f32)==4&&sizeof(s32)==4&&sizeof(struct17)==12&&
  sizeof(SegmentDescriptor151C8FCC)==88&&sizeof(SegmentSource151C8FCC)==92)?1:-1];
 typedef struct {u8 prefix[32];struct17 first;u8 gap[8];struct17 second;u8 tail[480];} NativeObject;
