@@ -7,10 +7,16 @@ from tools.tests import test_game_actor_dimension_helper as dimensions
 
 
 class GameActorStepDispatcherTests(unittest.TestCase):
+    optimization = dimensions.GameActorDimensionHelperTests.optimization
+
+    @classmethod
+    def owner_source(cls):
+        return (cls.project / "src/game/generated_A9260.c").read_text()
+
     @classmethod
     def setUpClass(cls):
         dimensions.GameActorDimensionHelperTests.setUpClass.__func__(cls)
-        source = (cls.project / "src/game/generated_A9260.c").read_text()
+        source = cls.owner_source()
         body = re.search(r"void func_1507C22C\([^;{]*\{\n.*?\n\}", source, re.S)
         if body is None:
             raise AssertionError("production actor-step dispatcher not found")
@@ -195,6 +201,15 @@ for (i = 0; i < sizeof(before); i++) CHECK(before[i] == ((u8 *)D_800CC2D0)[i]);
 CHECK(error == 0); return 0;
 ''')
 
+    def test_caller_and_dispatcher_use_the_same_mode_and_return_type(self):
+        game = self.project / "src/game"
+        caller = (game / "generated_58F80.c").read_text()
+        dispatcher = (game / "generated_A9260.c").read_text()
+        signature = "void func_1507C22C(s32 mode)"
+        self.assertIn(signature + ";", caller)
+        self.assertIn(signature + " {", dispatcher)
+        self.assertIn("func_1507C22C(0);", caller)
+
     def test_complete_guard_proof_is_address_setup_permutation_only(self):
         reference = (self.project / "asm/A9260.s").read_text().split(
             "glabel func_1507C22C\n", 1)[1].split("endlabel func_1507C22C", 1)[0]
@@ -204,7 +219,7 @@ CHECK(error == 0); return 0;
             guards = [row for row in csv.DictReader(file)
                       if row["function"] == "func_1507C22C"]
         self.assertEqual(len(retail), 62)
-        self.assertEqual([int(row["offset"], 0) for row in guards], list(range(0x28, 0x44, 4)))
+        self.assertEqual([int(row["offset"], 0) for row in guards], [0x28, 0x2C, 0x30, 0x34, 0x40])
         addresses = {"D_800CC2D0": 0x800CC2D0, "D_800D121C": 0x800D121C,
                      "D_800C3638": 0x800C3638, "D_800C3654": 0x800C3654}
 

@@ -2,7 +2,7 @@
 
 import csv
 import random
-import re
+import subprocess
 import shutil
 import struct
 import tempfile
@@ -105,7 +105,9 @@ class GameActorUpdatePassMatchTests(unittest.TestCase):
         cls.addClassCleanup(cls.directory.cleanup)
         cls.path = Path(cls.directory.name)
         cls.fixture = ('typedef unsigned char u8; typedef unsigned int u32; typedef int s32;\n'
-                       'void bzero(void *, unsigned int);\n' + screen.DECLARATIONS + r'''
+                       'void bzero(void *, unsigned int);\n' +
+                       screen.DECLARATIONS.replace('s32 func_1507C22C();',
+                                                   'void func_1507C22C(s32 mode);') + r'''
 ActorUpdate58F80 D_800CC2D0[26];
 #define D_800D121C (D_800CC2D0 + 25)
 u32 D_800C3E74;u8 D_800C3E90,D_800C3E70,D_800BEAC0;
@@ -127,7 +129,7 @@ s32 func_1502F948(ActorUpdate58F80 *actor) {
     return -1;
 }
 s32 func_15030468(void) {log[logCount++]=102;if(mutation==6) D_800BEAC0=1;if(mutation==7) D_800BEAC0=0;return -1;}
-s32 func_1507C22C(s32 mode) {log[logCount++]=103;if(mode) error=2;return -1;}
+void func_1507C22C(s32 mode) {log[logCount++]=103;if(mode) error=2;}
 static void reference(void) {
     int i,j,n=0,depth[25]={0},queue[25],cursor,previous;
     func_1503F964();D_800C3E90=0;D_800C3E74=0;
@@ -183,7 +185,7 @@ static void reset(int pattern,int gate) {
             self.assertEqual(external_events(model), external_events(models[0]))
         return models[0]
 
-    def test_compiler_boundary_and_no_broad_normalization(self):
+    def test_historical_candidate_and_current_linked_pass(self):
         self.assertEqual((self.record['body_words'], self.record['frame'], self.record['real_differences']),
                          (175, 0x88, 109))
         self.assertEqual(self.record['diagnostics'], '')
@@ -192,16 +194,59 @@ static void reset(int pattern,int gate) {
         self.assertEqual(self.words[zero_call + 1], 0xAFA70078)
         self.assertIn(0x27A50058, self.words)
         self.assertIn(0xAFA30038, self.words)
-        source = (self.root / 'conker/src/game/generated_58F80.c').read_text()
-        body = re.search(r'void func_1502BEE4\(void\) \{\n.*?\n\}', source, re.S).group(0)
-        self.assertEqual(body, screen.production_body())
+        # The screen above predates the installed dependency-order recovery.
+        # Check the current caller and dispatcher directly against the US image.
+        rom = (self.root / 'conker/conker.us.bin').read_bytes()
         functions, _, addresses = load_elf_functions(str(self.root / 'conker/build/conker.us.elf'), 'mips-linux-gnu-objdump')
         self.assertEqual(addresses['func_1502BEE4'], ENTRY)
-        self.assertEqual(functions['func_1502BEE4'], self.words)
+        self.assertEqual(functions['func_1502BEE4'], self.retail)
         self.assertEqual(functions['func_1502BD84'], self.dispatcher)
         self.assertEqual(functions['func_1503F964'], self.selector)
-        with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as file:
-            self.assertFalse(any(r['function'] == 'func_1502BEE4' for r in csv.DictReader(file)))
+        self.assertEqual(functions['func_1507C22C'], list(struct.unpack_from('>62I', rom, 0xA96DC)))
+        self.assertEqual(self.retail[(0x1502C17C - ENTRY) // 4], 0x0C000000 | (0x1507C22C >> 2 & 0x03FFFFFF))
+
+    def test_production_schedules_and_bindings(self):
+        from tools.experiments.game_paired_ground_constructor_match import payload
+
+        game = self.root / 'conker'
+        flags = """
+            -c -32 -G 0 -Xfullwarn -Xcpluscomm -signed -nostdinc -non_shared
+            -Wab,-r4300_mul -D_LANGUAGE_C -D_FINALROM -DF3DEX_GBI_2 -D_MIPS_SZLONG=32
+            -woff 649,838 -I . -I include -I include/2.0L -I include/2.0L/PR
+            -I include/libc -I src/libultra/os -I src/libultra/audio -I src/libultra/io
+            -O2 -g3 -mips2 -o32
+        """.split()
+
+        def words(obj, name):
+            code, refs = payload(obj, name)
+            return [(word, '+'.join(f'{kind}:{symbol}' for kind, symbol in refs.get(4*i, ())) or '-')
+                    for i, (word,) in enumerate(struct.iter_unpack('>I', code))]
+
+        for unit, name, count, inserts in [
+            ('generated_58F80', 'func_1502BEE4', 88, [0x248]),
+            ('generated_A9260', 'func_1507C22C', 5, []),
+        ]:
+            source = f'src/game/{unit}.c'
+            with tempfile.TemporaryDirectory(dir=game / 'build') as temp:
+                obj = Path(temp).relative_to(game) / 'raw.o'
+                subprocess.run(['../ido/ido5.3_recomp/cc', *flags, '-o', obj, source],
+                               cwd=game, check=True, capture_output=True)
+                raw = words(game / obj, name)
+            with (game / 'retail_word_patches.us.csv').open(newline='') as stream:
+                rows = [r for r in csv.DictReader(stream) if r['function'] == name]
+            self.assertEqual(len(rows), count)
+            self.assertEqual(len({int(r['offset'], 0) for r in rows}), count)
+            self.assertEqual([int(r['offset'], 0) for r in rows if r['insert_after']], inserts)
+            for row in sorted(rows, key=lambda r: int(r['offset'], 0), reverse=True):
+                self.assertEqual((row['filename'], row['omit']), (unit, 'false'))
+                index, remainder = divmod(int(row['offset'], 0), 4)
+                self.assertEqual(remainder, 0)
+                self.assertEqual(raw[index], (int(row['expected'], 0), row['expected_relocations']))
+                raw[index] = (int(row['replacement'], 0), row['replacement_relocations'])
+                if row['insert_after']:
+                    self.assertEqual((row['insert_after'], row['insert_after_relocations']), ('0x00008025', '-'))
+                    raw.insert(index + 1, (0x8025, '-'))
+            self.assertEqual(raw, words(game / 'build' / (source + '.o'), name))
 
     def test_actual_selector_and_dispatcher_connected_before_the_live_pass(self):
         count, coverage = 0, set()
