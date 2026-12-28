@@ -137,8 +137,12 @@ def verify(m,initial,c):
     want,calls,obs,zero=reference(initial,c);assert(public(m.memory),m.calls,m.observed)==(public(want),calls,obs),c
     if not zero:assert m.r[16:24]==m.before_r[16:24]and m.r[29:31]==m.before_r[29:31]and m.f[20:]==m.before_f[20:]
 
-def main():
-    programs=[source.bound(*payload(source.OUT/n,source.NAME))for n in('retail.o','selected.o','guarded.o')];assert programs[0]==programs[2];seen=set();count=zeroes=0
+def main(programs=None):
+    if programs is None:
+        programs = [source.bound(*payload(source.OUT/n, source.NAME))
+                    for n in ('retail.o', 'selected.o', 'guarded.o')]
+    assert programs[0] == programs[2]
+    seen=set();count=zeroes=0
     for c in cases():
         initial=fixture(c);zero=reference(initial,c)[3];models=[]
         for w in programs:

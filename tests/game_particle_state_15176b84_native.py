@@ -3,7 +3,7 @@ import json,subprocess
 from tools.tests import game_particle_state_15176b84_oracle as g
 from tools.tests.test_game_projected_packet_draw import native_command
 
-def main():
+def main(body=None, implicit=None):
     rows=[];cases=[];arr=lambda xs:'{'+','.join('0x%Xu'%g.u32(x)for x in xs)+'}'
     for c in g.cases():
         if c.alias or c.variant>10 or c.slot>11:continue
@@ -71,10 +71,12 @@ if(!t&&failed)return 10+error;if(t&&failed)killed|=1u<<(t-1);
 }}return killed==31?0:30;}
 __attribute__((force_align_arg_pointer)) void _start(void){u32 status=run();__asm__ volatile("int $0x80"::"a"(1),"b"(status):"memory");__builtin_unreachable();}
 '''
-    body=g.source.SELECTED;block='remainder = (u32)func_150ADA20() % (u32)record->verticalRange;\n                height = (s32)remainder;\n                if ((s32)remainder < 0) { height += 4294967296.0f; }\n                record->targetHeight = height + record->sourceY;'
-    implicit=body.replace('    u32 remainder;\n','').replace('    f32 height;\n','').replace(block,'record->targetHeight = (f32)((u32)func_150ADA20() % (u32)record->verticalRange) + record->sourceY;')
+    if body is None:
+        body=g.source.SELECTED;block='remainder = (u32)func_150ADA20() % (u32)record->verticalRange;\n                height = (s32)remainder;\n                if ((s32)remainder < 0) { height += 4294967296.0f; }\n                record->targetHeight = height + record->sourceY;'
+        implicit=body.replace('    u32 remainder;\n','').replace('    f32 height;\n','').replace(block,'record->targetHeight = (f32)((u32)func_150ADA20() % (u32)record->verticalRange) + record->sourceY;')
+        assert block in body
     controls=(implicit,body.replace('position[2]) < 200','position[2]) <= 200'),body.replace('D_800DDF68[record->variant] = 1','D_800DDF68[record->variant] = 2'),body.replace('opacity = (u32)opacity -','opacity = (u32)opacity +'),body.replace('D_800DDE84[record->variant].model','D_800DDE88[record->variant].model'))
-    assert block in body and all(x!=body for x in controls)
+    assert all(x!=body for x in controls)
     code=code.replace('ROWS',',\n'.join(rows)).replace('CANDIDATES','\n'.join(s.replace(g.source.NAME,'candidate_'+str(i))for i,s in enumerate((body,*controls)))).replace('TESTS',','.join('candidate_'+str(i)for i in range(6)))
     src=g.source.OUT/'native.c';src.write_text(code);reports=[]
     for opt in('-O0','-O2','-O3'):
