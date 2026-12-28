@@ -24,20 +24,11 @@ WORDS = 153
 RAW_FRAME = 0xF8
 RETAIL_FRAME = 0xF0
 OFFSETS = (
-    0x000, 0x004, 0x008, 0x01C, 0x050, 0x054, 0x058, 0x05C, 0x060,
-    0x064, 0x068, 0x06C, 0x070, 0x074, 0x078, 0x07C, 0x080, 0x084,
-    0x088, 0x08C, 0x090, 0x094, 0x09C, 0x0A8, 0x0AC, 0x0C0, 0x0C8,
-    0x0D0, 0x0D8, 0x0DC, 0x0F0, 0x130, 0x134, 0x138, 0x13C, 0x144,
-    0x148, 0x168, 0x174, 0x178, 0x17C, 0x180, 0x184, 0x188, 0x18C,
-    0x190, 0x198, 0x1B4, 0x1C4, 0x1F8, 0x204, 0x20C, 0x210, 0x260,
+    0x000, 0x08C, 0x094, 0x0C0, 0x0C8, 0x0D0, 0x0D8, 0x0DC,
+    0x168, 0x178, 0x17C, 0x180, 0x184, 0x260,
 )
 
 REPLACEMENT_RELOCATIONS = {
-    0x06C: (("R_MIPS_HI16", "D_800BE9A4"),),
-    0x070: (("R_MIPS_LO16", "D_800BE9A4"),),
-    0x074: (("R_MIPS_HI16", "D_800DCD90"),),
-    0x078: (("R_MIPS_LO16", "D_800DCD90"),),
-    0x088: (("R_MIPS_HI16", "D_800DCDC4"),),
     0x08C: (("R_MIPS_LO16", "D_800DCDC4"),),
     0x094: (("R_MIPS_HI16", "D_800A13B8"),),
     0x0C0: (("R_MIPS_LO16", "D_800A13B8"),),
@@ -84,6 +75,7 @@ void *memcpy(void *, const void *, u32);
 
 def candidate_source(root):
     source = (root / SOURCE).read_text()
+    source += (root / "conker/include/game/event_payload.h").read_text()
     layouts = "\n".join(
         re.search(r"typedef struct " + name + r" \{.*?\} " + name + ";", source, re.S).group(0)
         for name in (
@@ -184,7 +176,7 @@ def guard_rows(root, obj, linked_words):
                 "replacement": "0x%08X" % replacement,
                 "expected_relocations": relocation_text(expected_relocations),
                 "replacement_relocations": relocation_text(replacement_relocations),
-                "note": "Normalize extended weighted emitter frame, saved registers, locals and schedule",
+                "note": "Normalize extended weighted emitter frame, float registers and address schedule",
                 "insert_after": "",
                 "insert_after_relocations": "",
                 "omit": "false",

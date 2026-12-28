@@ -400,7 +400,7 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
             rows = [row for row in csv.DictReader(source)
                     if row['function'] == 'func_150E9178']
         if rows:
-            self.assertEqual(len(rows), 54)
+            self.assertEqual(len(rows), 14)
             self.assertEqual(tuple(int(row['offset'], 0) for row in rows), guard_match.OFFSETS)
             self.assertTrue(all(row['filename'] == guard_match.FILENAME and
                                 row['omit'] == 'false' and not row['insert_after']
@@ -439,9 +439,9 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
         self.assertEqual(data[count*4:], bytes(len(data)-count*4))
         body = words[:count]
         retail = struct.unpack('>153I', self.rom[0x116628:0x11688C])
-        self.assertEqual(sum(a != b for a, b in zip(body, retail)), 54)
+        self.assertEqual(sum(a != b for a, b in zip(body, retail)), 14)
         self.assertEqual(hashlib.sha256(data[:count*4]).hexdigest(),
-                         'ef319998a5e6c55e5fa3e2808e82e710c7c49d01dfaef2bb0fd50ff886ec8b24')
+                         '78efa039548c859032709512d0a92c9d780152de13a49fe58c7f2b28e2d820d4')
         production = self.root / 'conker/build/conker.us.elf'
         self.assertTrue(production.is_file(), 'production relink is required')
         linked, _, addresses = match_progress.load_elf_functions(str(production), 'mips-linux-gnu-objdump')
@@ -458,7 +458,7 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
                 self.assertEqual(struct.pack('>' + 'I' * count, *linked[name]), self.rom[first:first+count*4])
         print('extended weighted emitter slot:', {'body_words': 153, 'slot_words': 153,
               'raw_frame_bytes': 0xF8, 'retail_frame_bytes': 0xF0,
-              'different_words': 54, 'guards_installed': installed})
+              'different_words': 14, 'guards_installed': installed})
 
 
 if __name__ == '__main__':

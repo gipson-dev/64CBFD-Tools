@@ -3,6 +3,7 @@
 import csv
 import io
 from pathlib import Path
+import shlex
 import struct
 import subprocess
 import unittest
@@ -11,7 +12,6 @@ from tools.check_game_data_layout import audit_layout
 from tools.experiments import game_extended_weighted_emitter_guard_match as match
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 from tools.experiments.game_four_head_lookup_match import payload
-from tools.experiments.game_remaining_donor_candidates import compile_owner
 from tools.pad_generated_object import emit_padded_assembly, parse_object, parse_relocation_spec
 
 
@@ -59,22 +59,21 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
         cls.combined_guards = cls.output / "qualified-guards.csv"
         cls.combined_guards.write_bytes(combined)
 
-        owner_source = (cls.root / match.SOURCE).read_text()
-        cls.compact_owner, diagnostics = compile_owner(
-            cls.root, cls.output, owner_source, "qualified-owner-compact")
-        if diagnostics:
-            raise ValueError("Extended-emitter owner compiler diagnostics changed: " + diagnostics)
-        cls.owner_asm = cls.output / "qualified-owner.s"
-        cls.owner_asm.write_text(emit_padded_assembly(
-            cls.compact_owner, cls.root / "conker/asm/113D60.s",
-            word_patches_path=cls.combined_guards, filename=match.FILENAME,
-            rodata_symbol="D_800A1350"))
+        # Replay the production owner recipe, including the split child literal pool.
+        game = cls.root / "conker"
+        obj = "build/src/game/generated_113D60.c.o"
         cls.qualified_owner = cls.output / "qualified-owner.o"
-        subprocess.run(
-            ["mips-linux-gnu-as", "-EB", "-mtune=vr4300", "-march=vr4300",
-             "-mabi=32", "-I", str(cls.root / "conker/include"),
-             "-o", str(cls.qualified_owner), str(cls.owner_asm)],
-            check=True, capture_output=True)
+        target = str(cls.qualified_owner.relative_to(game))
+        plan = subprocess.check_output(["make", "-Bn", obj], cwd=game, text=True)
+        commands = [cmd for line in plan.splitlines() if obj in line and not line.startswith("rm ")
+                    for cmd in line.split(" && ") if cmd.strip() != ":"]
+        if len(commands) != 4 or "child_emission.c" not in commands[1]:
+            raise ValueError("Unexpected emitter build recipe")
+        for cmd in commands:
+            args = shlex.split(cmd.replace(obj, target))
+            if "--word-patches" in args:
+                args[args.index("--word-patches") + 1] = str(cls.combined_guards.relative_to(game))
+            subprocess.run(args, cwd=game, check=True, capture_output=True)
 
     @staticmethod
     def function_blob(path, name):
@@ -134,8 +133,8 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
         self.assertFalse(any(data[match.WORDS * 4:]))
         return tuple(struct.unpack_from(">%dI" % match.WORDS, data))
 
-    def test_01_all_54_checked_words_close_the_complete_retail_slot(self):
-        self.assertEqual(len(self.rows), 54)
+    def test_01_all_14_checked_words_close_the_complete_retail_slot(self):
+        self.assertEqual(len(self.rows), 14)
         self.assertEqual(tuple(int(row["offset"], 0) for row in self.rows), match.OFFSETS)
         self.assertTrue(all(row["filename"] == match.FILENAME and
                             row["function"] == match.FUNCTION and
@@ -187,7 +186,7 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
                                          word_patches_path=path,
                                          filename=match.FILENAME)
                 failures += 1
-        self.assertEqual(failures, 108)
+        self.assertEqual(failures, 2 * len(match.OFFSETS))
 
     def test_04_actual_owner_preserves_all_28_neighbors_and_relocations(self):
         production = self.root / "conker/build/src/game/generated_113D60.c.o"
@@ -238,7 +237,7 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
                 match.ROM:match.ROM + match.WORDS * 4]
             self.assertEqual(sum(a != b for a, b in zip(
                 self.linked_words,
-                struct.unpack(">%dI" % match.WORDS, retail))), 54)
+                struct.unpack(">%dI" % match.WORDS, retail))), 14)
 
 
 if __name__ == "__main__":
