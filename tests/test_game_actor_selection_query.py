@@ -28,14 +28,14 @@ ROOT, FLAGS = 0x800CC2D0, 0x800C35EA
 OUT, DIST = 0x50000, 0x50100
 STRIDE = 0x32C
 SENTINEL = bits(-99999.)
-SPILLS = {177: 0xAFA80040, 178: 0xAFA9004C, 188: 0x8FA80040, 189: 0x8FA9004C}
+SPILLS = {178: 0xAFA90048, 189: 0x8FA90048}
 
 
 def compile_owner():
     plan = subprocess.check_output(
         ['make', '--no-print-directory', '-n', '-B', '-o', 'Makefile', 'build/' + OWNER + '.o'],
         cwd=PROJECT, text=True, stderr=subprocess.PIPE)
-    cmd, = [shlex.split(line) for line in plan.splitlines() if line.startswith('../ido/')]
+    cmd, = [shlex.split(line) for line in plan.splitlines() if ' -o build/' + OWNER + '.o.compact ' in line]
     with tempfile.TemporaryDirectory(dir=PROJECT / 'build') as work:
         obj = Path(work).relative_to(PROJECT) / 'query.o'
         cmd = cmd[:cmd.index('-o')] + ['-o', str(obj), OWNER]
@@ -196,16 +196,17 @@ class ActorSelectionTests(unittest.TestCase):
         with (PROJECT / 'retail_word_patches.us.csv').open(newline='') as f:
             guards = [row for row in csv.DictReader(f) if row['function'] == NAME]
         self.assertEqual([(int(r['offset'], 16), int(r['expected'], 16), int(r['replacement'], 16))
-                          for r in guards], [(4 * i, w, w + 4) for i, w in SPILLS.items()])
+                          for r in guards], [(4 * i, w, w + 8) for i, w in SPILLS.items()])
         self.assertEqual(len(self.words), 234)
         self.assertEqual([i for i, word in enumerate(self.words) if word != self.retail[i]], list(SPILLS))
         for i, value in SPILLS.items():
-            self.assertEqual((self.words[i], self.retail[i]), (value, value + 4))
+            self.assertEqual((self.words[i], self.retail[i]), (value, value + 8))
             self.assertNotIn(i * 4, self.raw[1])
         for words in (self.words, self.retail):
             accesses = [i for i, op in enumerate(words) if op >> 26 >= 32 and
-                        op >> 21 & 31 == 29 and op & 65535 in (64, 68, 76, 80)]
-            self.assertEqual(accesses, list(SPILLS))
+                        op >> 21 & 31 == 29 and op & 65535 in (64, 68, 72, 76, 80)]
+            self.assertEqual(accesses, [177, 178, 188, 189])
+            self.assertEqual((words[177], words[188]), (0xAFA80044, 0x8FA80044))
 
     def test_guest_selection(self):
         seen = set()
@@ -265,7 +266,7 @@ class ActorSelectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             source = Path(work) / 'selection.c'
             source.write_text(text)
-            for option in ('-O0', '-O2'):
+            for option in ('-O0', '-O2', '-O3'):
                 exe = source.with_suffix('')
                 cmd = native_command(option) + ['-fno-strict-aliasing', str(source), '-o', str(exe)]
                 result = subprocess.run(cmd, cwd=PROJECT.parent, text=True, capture_output=True)
