@@ -14,6 +14,7 @@ from pathlib import Path
 
 from tools.experiments import game_piecewise_envelope_candidates as screen
 from tools.match_progress import load_elf_functions
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 from tools.tests.test_game_timed_interpolation_match import (
     ACTOR, TIME, InterpolationOracle, external, external_trace, memory_case as base_memory,
     number, put, read, rounded, rounded_bits,
@@ -186,8 +187,10 @@ class GamePiecewiseEnvelopeMatchTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
-        cls.output = cls.root/'conker/build/game-piecewise-envelope-test'
-        cls.output.mkdir(exist_ok=True)
+        workspace = tempfile.TemporaryDirectory(dir=cls.root/'conker/build')
+        cls.addClassCleanup(workspace.cleanup)
+        cls.output = Path(workspace.name)
+        # Keep the original guarded candidate as a regression control.
         cls.record, cls.raw = screen.compile_candidate(cls.root, cls.output, 'selected')
         cls.normalized = normalize(cls.raw)
         cls.retail = list(struct.unpack_from('>69I', (cls.root/'conker/conker.us.bin').read_bytes(), screen.ROM))
@@ -196,7 +199,11 @@ class GamePiecewiseEnvelopeMatchTests(unittest.TestCase):
         cls.path = Path(cls.directory.name)
         owner = (cls.root/'conker/src/game_16DC80.c').read_text()
         body = re.search(r's32 func_151415D4\(u8 \*actor\) \{\n.*?\n\}', owner, re.S)
-        cls.fixture = native_fixture(body.group(0) if body else screen.SELECTED)
+        if not body:
+            raise AssertionError('Missing production envelope')
+        cls.source = body.group(0)
+        cls.fixture = native_fixture(cls.source)
+        cls.direct_record, cls.direct = screen.compile_candidate(cls.root, cls.output, 'direct', cls.source)
 
     def test_scoped_factor_shape_and_closed_fpr_lifetimes(self):
         self.assertEqual((self.record['body_words'], self.record['frame'], self.record['differences'],
@@ -251,7 +258,7 @@ class GamePiecewiseEnvelopeMatchTests(unittest.TestCase):
             memory, actor = memory_case(elapsed, step, period, alias, amp, baseline)
             wanted = reference(memory, actor); self.assertIsNotNone(wanted)
             traces = []
-            for index, body in enumerate((self.raw, self.normalized, self.retail)):
+            for index, body in enumerate((self.raw, self.direct, self.retail)):
                 model = EnvelopeOracle(body, memory, actor, phase).run()
                 self.assertEqual(external(model.memory), wanted, (count, index))
                 self.assertEqual(model.r[2], 1); self.assertFalse(model.calls)
@@ -269,7 +276,7 @@ class GamePiecewiseEnvelopeMatchTests(unittest.TestCase):
                                (number_value(1), 4), (number_value(0x00800000), 4)):
             memory, actor = memory_case(elapsed, 0.25, period)
             self.assertIsNone(reference(memory, actor))
-            for body in (self.raw, self.normalized, self.retail):
+            for body in (self.raw, self.direct, self.retail):
                 model = EnvelopeOracle(body, memory, actor)
                 with self.assertRaisesRegex(AssertionError, '^triangle instruction budget exhausted$'):
                     model.run()
@@ -300,7 +307,7 @@ if(count!=3240) return 2;
             if wanted is None:
                 deferred += 1; continue
             traces = []; outputs = []
-            for body in (self.raw, self.normalized, self.retail):
+            for body in (self.raw, self.direct, self.retail):
                 model = EnvelopeOracle(body, memory, actor).run()
                 actual = external(model.memory)
                 for offset in (0x17C, *((0x158,) if arithmetic_output(memory, actor) else ())):
@@ -339,17 +346,17 @@ if(count!=EXPECTED) return 2;
 
     def test_compiled_negative_semantics(self):
         controls = {
-            'start-gate': screen.SELECTED.replace('< *(f32 *)(actor + 0x180)', '<= *(f32 *)(actor + 0x180)'),
-            'end-gate': screen.SELECTED.replace('< *(f32 *)(runtime + 0x14)', '<= *(f32 *)(runtime + 0x14)'),
-            'fall-gate': screen.SELECTED.replace('< *(f32 *)(runtime + 0x18)', '<= *(f32 *)(runtime + 0x18)'),
-            'rise-scale': screen.SELECTED.replace('runtime + 0x20', 'runtime + 0x1C', 1),
-            'fall-scale': screen.SELECTED.replace('1.0f -', '2.0f -'),
-            'plateau': screen.SELECTED.replace('= *(f32 *)(runtime + 0);', '= *(f32 *)(runtime + 4);'),
-            'wrap-gate': screen.SELECTED.replace('while (period <', 'while (period <='),
-            'single-wrap': screen.SELECTED.replace('while (period <', 'if (period <'),
-            'captured-step': screen.SELECTED.replace('    f32 period;', '    f32 period;\n    f32 step;').replace(
+            'start-gate': self.source.replace('< *(f32 *)(actor + 0x180)', '<= *(f32 *)(actor + 0x180)'),
+            'end-gate': self.source.replace('< *(f32 *)(runtime + 0x14)', '<= *(f32 *)(runtime + 0x14)'),
+            'fall-gate': self.source.replace('< *(f32 *)(runtime + 0x18)', '<= *(f32 *)(runtime + 0x18)'),
+            'rise-scale': self.source.replace('runtime + 0x20', 'runtime + 0x1C', 1),
+            'fall-scale': self.source.replace('1.0f -', '2.0f -'),
+            'plateau': self.source.replace('= *(f32 *)(runtime + 0);', '= *(f32 *)(runtime + 4);'),
+            'wrap-gate': self.source.replace('while (period <', 'while (period <='),
+            'single-wrap': self.source.replace('while (period <', 'if (period <'),
+            'captured-step': self.source.replace('    f32 period;', '    f32 period;\n    f32 step;').replace(
                 '    runtime =', '    step = D_800BE9A4;\n    runtime =', 1).replace('+= D_800BE9A4;', '+= step;'),
-            'wrong-return': screen.SELECTED.replace('return 1;', 'return 0;'),
+            'wrong-return': self.source.replace('return 1;', 'return 0;'),
             'stub': 's32 func_151415D4(u8 *actor) { return 0; }',
         }
         witnesses = []
@@ -371,21 +378,25 @@ if(count!=EXPECTED) return 2;
 
     def test_production_source_complete_slot_and_guard_metadata(self):
         owner = (self.root/'conker/src/game_16DC80.c').read_text()
-        self.assertIn(screen.SELECTED, owner)
+        self.assertTrue(self.direct_record['exact'])
+        self.assertEqual(self.direct_record['diagnostics'], '')
+        self.assertEqual(self.direct_record['frame'], 0)
+        self.assertEqual(self.direct_record['body_words'], 69)
+        self.assertEqual(self.direct, self.retail)
         self.assertIn('s32 func_151415D4(u8 *actor);', owner)
         production = load_elf_functions(str(self.root/'conker/build/conker.us.elf'), 'mips-linux-gnu-objdump')[0]
         self.assertEqual(production['func_151415D4'], self.retail)
+        # The record dispatcher calls D_80089D60[0x21] and removes on zero.
+        elf = (self.root/'conker/build/conker.us.elf').read_bytes()
+        slot = elf_slot_offset(elf, 0x80089D60 + 4 * 0x21, 4)
+        with (self.root/'conker/conker.us.bin').open('rb') as image:
+            image.seek(0x22E8A4)
+            self.assertEqual(image.read(4), elf[slot:slot+4])
+        self.assertEqual(struct.unpack_from('>I', elf, slot)[0], screen.ENTRY)
         with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as stream:
             rows = list(csv.DictReader(stream))
         guards = [row for row in rows if row['function'] == 'func_151415D4']
-        self.assertEqual((len(rows), len(guards)), (10809, 13))
-        for row, offset in zip(guards, OFFSETS):
-            self.assertEqual(int(row['offset'], 0), offset)
-            self.assertEqual((int(row['expected'], 0), int(row['replacement'], 0)),
-                             (self.raw[offset//4], self.normalized[offset//4]))
-            self.assertEqual((row['filename'], row['expected_relocations'], row['replacement_relocations'],
-                              row['insert_after'], row['insert_after_relocations'], row['omit']),
-                             ('game_16DC80', '-', '-', '', '', 'false'))
+        self.assertEqual(guards, [])
 
 
 def number_value(word):
