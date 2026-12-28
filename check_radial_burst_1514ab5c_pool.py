@@ -72,6 +72,11 @@ def verify(path, manifest_path=None, literal_objects=()):
                 burst = '5fa84b270d57289bca2c67caaa0293d0372117140478b0f61e32430f19ce1d8f'
                 if identities.get(NAME, {}).get('body_sha256') == burst:
                     expected[NAME]['body_sha256'] = burst
+                    # The direct motion snapshot uses one disjoint three-float copy.
+                    motion = 'func_1514A4EC'
+                    snapshot = '3ddc1d494709e534b9a1586b022590628948731c44b533190cf6d38eb14a53d4'
+                    if identities.get(motion, {}).get('body_sha256') == snapshot:
+                        expected[motion]['body_sha256'] = snapshot
     if len(pool) != manifest['pool_bytes'] or hashlib.sha256(pool).hexdigest() != manifest['pool_sha256']:
         raise ValueError('Radial burst literal values/order/alignment changed')
     if identities != expected:

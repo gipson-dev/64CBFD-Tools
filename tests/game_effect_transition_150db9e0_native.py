@@ -2,9 +2,13 @@
 from pathlib import Path
 import hashlib,json,struct,subprocess
 from tools.experiments import game_effect_transition_150db9e0_match as target_packet
-o=target_packet.OUT
 def main():
- source=(o/'selected-owner.c').read_text();body=target_packet.MANIFEST['native_body'];types=target_packet.MANIFEST['native_types'];assert source.count(body.rstrip())==1 and types in source
+ o=target_packet.OUT
+ return verify(o,(o/'selected-owner.c').read_text(),target_packet.MANIFEST['native_body'])
+
+
+def verify(o,source,body):
+ types=target_packet.MANIFEST['native_types'];assert source.count(body.rstrip())==1 and types in source
  header='typedef unsigned char u8;typedef signed char s8;typedef unsigned short u16;typedef short s16;typedef unsigned int u32;typedef int s32;typedef float f32;typedef struct{u8 opaque[32];}struct127;\n#define NULL ((void*)0)\n'+types
  header+='u8 *func_151491F4(s16,s8,s8,u8,u8,s32,u8,s32);void func_150DB9E0(struct127*,s32,u8);\ntypedef char Layout[sizeof(void*)==4&&sizeof(OrientedEffectInput)==88&&sizeof(ShortEffectInput150DB9E0)==64&&__builtin_offsetof(OrientedEffectInput,argument3C)==60&&__builtin_offsetof(ShortEffectInput150DB9E0,owner)==56?1:-1];\n'
  header+='typedef struct{u32 before[4];struct127 actor;u8 output[128];u32 mark,after[4];}Data;typedef struct{u32 count,meta[4][9];u8 bytes[4][88];}Observation;extern Data data;extern Observation observation;extern u32 mode,currentChannel;extern f32*coefficients[9];extern u8 D_80090514[];\n';(o/'native-shared.h').write_text(header)
@@ -37,7 +41,9 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){s32 result=ma
   path=o/(name+'.c');path.write_text('#include "native-shared.h"\n'+text+'\n');exe=o/(name+'.exe');q=subprocess.run([*flags,opt,str(path),str(o/'native-provider.c'),str(o/'native-harness.c'),'-o',str(exe)],capture_output=True,text=True);(o/(name+'-compile.txt')).write_text(q.stdout+q.stderr);assert q.returncode==0,(name,q.stdout,q.stderr);q=subprocess.run([str(exe)],capture_output=True,timeout=30);diagnostic=list(struct.unpack('<4I',q.stdout))if len(q.stdout)==16 else q.stdout.hex();report=dict(profile=opt,comparison_exit=q.returncode,diagnostic=diagnostic,source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),binary_sha256=hashlib.sha256(exe.read_bytes()).hexdigest());assert q.returncode==expected,(name,report);return report
  profiles=[run('native-'+opt,body,'-'+opt,0)for opt in('O0','O2','O3')];controls=[]
  for name,old,new in [('null-gate','if (actor != NULL)','if (actor == NULL)'),('channel','actor, 1, channel, 0','actor, 1, (u8)(channel + 1), 0'),('preset','actor, 2, channel, 0','actor, 3, channel, 0'),('count','oriented.countBase = 8;','oriented.countBase = 7;'),('spawn','func_151491F4(30,','func_151491F4(31,'),('resource','(s32)D_80090514','(s32)(D_80090514 + 4)'),('short-owner','&shortInput, channel, 1','&shortInput, channel, 2')]:
+  if name in ('channel','preset') and 'channel & 0xFF' in body:
+   old=old.replace('channel,','channel & 0xFF,')
   assert old in body,name;controls.append(dict(name=name,**run('control-'+name,body.replace(old,new),'-O2',42)))
  old='            func_151491F4(30, -1, 0, 1, 0, 0, channel, 0);\n            shortInput.x = D_800A0C10;';new='            shortInput.x = D_800A0C10;\n            func_151491F4(30, -1, 0, 1, 0, 0, channel, 0);';assert old in body;controls.append(dict(name='live-scalar-read',**run('control-live-scalar-read',body.replace(old,new),'-O2',42)))
- q=dict(cases_per_profile=4096,profiles=profiles,translation_units=3,actual_recovered_C_with_typed_descriptor88_and64=True,only_initialized_record_bytes_observed=True,live_global_mutation_between_all_calls=True,all9_scalars_signed_zero_infinity_quiet_and_signaling_NaN_bits_transferred=True,four_rounding_modes_and_preexisting_MXCSR_flags=True,full_public_arenas_canaries_call_metadata_initialized_bytes_globals_and_MXCSR_equal=True,strict_aliasing_UBSan_traps_LTO_types=True,opaque_providers_not_original_helper_implementation=True,no_trap_or_signal_counted_as_control=True,effective_controls=controls,void_return_ignored=True,source_installed=target_packet.installed(),matching_credit=0);(o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True);return q
+ q=dict(cases_per_profile=4096,profiles=profiles,translation_units=3,actual_recovered_C_with_typed_descriptor88_and64=True,only_initialized_record_bytes_observed=True,live_global_mutation_between_all_calls=True,all9_scalars_signed_zero_infinity_quiet_and_signaling_NaN_bits_transferred=True,four_rounding_modes_and_preexisting_MXCSR_flags=True,full_public_arenas_canaries_call_metadata_initialized_bytes_globals_and_MXCSR_equal=True,strict_aliasing_UBSan_traps_LTO_types=True,opaque_providers_not_original_helper_implementation=True,no_trap_or_signal_counted_as_control=True,effective_controls=controls,void_return_ignored=True,source_installed=source==(target_packet.ROOT/target_packet.MANIFEST['source']).read_text(),matching_credit=0);(o/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True);return q
 if __name__=='__main__':main()
