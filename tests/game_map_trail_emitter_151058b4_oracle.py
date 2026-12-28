@@ -140,7 +140,7 @@ class Oracle(FactoryOracle):
 
 def preserved(m,c):assert m.r[29]==STACK+c.phase and all(m.r[i]==m.before[i]for i in(*range(16,24),28,30,31))and m.f[20:]==m.saved_f
 def public_trace(m):return[v for v in m.trace if not STACK-768<=v[1]<STACK+256]
-def guest_checks(truth,raw):
+def guest_checks(truth,raw,*,direct=False):
     visits=[set(),set()];padding=[set(),set()];count=read_order_cases=0
     for c in cases():
         initial=fixture(c);want=reference(initial,c);machines=[]
@@ -150,11 +150,15 @@ def guest_checks(truth,raw):
             for i,(a,b)in enumerate(zip(left,right)):padding[i].update(j for j,(x,y)in enumerate(zip(a,b))if x!=y)
         read_order_cases+=public_trace(machines[0])!=public_trace(machines[1]);count+=1
     assert padding[0]<=set(range(24))-set(HEADER_DEFINED)and padding[1]<=set(range(60))-set(PACKET_DEFINED)
-    assert padding[1]and read_order_cases
+    if direct:
+        assert tuple(truth)==tuple(raw)
+        assert not any(padding) and read_order_cases==0
+    else:
+        assert padding[1]and read_order_cases
     assert all(len(v)==196 for v in visits),[len(v)for v in visits]
     return dict(cases=count,streams=2,visited_words=[len(v)for v in visits],retained_unreachable_break_offset=0x1C4,
         defined_header_bytes=22,defined_packet_bytes=55,raw_padding_differences=[sorted(v)for v in padding],public_read_order_difference_cases=read_order_cases,
-        raw_frame_delta=8,source_ABI_registers_preserved=True,matching_credit=0,raw_private_prefix_and_padding_NOT_qualified=True)
+        raw_frame_delta=0 if direct else 8,source_ABI_registers_preserved=True,matching_credit=0,raw_private_prefix_and_padding_NOT_qualified=True)
 
 def caller_checks(truth,raw,root):
     rom=(root/'conker/conker.us.bin').read_bytes();wrapper=list(struct.unpack_from('>27I',rom,0x132CF8));count=0

@@ -6,7 +6,7 @@ from tools.tests import game_map_trail_emitter_151058b4_oracle as g
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
 
-def native_checks(out):
+def native_checks(out, *, literal_range=None):
     corpus=[c for c in g.cases()if c.phase==0 and c.count not in(0x7FC12345,0xFF800000)and not c.nan];values=[len(corpus)];parent_count=0
     globals=(g.RATE,g.BASE,g.RANGE_BASE,g.RANGE_SCALE,g.LIVE_SCALE,g.LIVE_BASE,g.MARK)
     for index,c in enumerate(corpus):
@@ -37,6 +37,11 @@ def native_checks(out):
         'loop-decrement':fragment.replace('remaining -= 1.0f','remaining -= 2.0f'),
         'channels':fragment.replace('((u8 *)record)[0xC], ((u8 *)record)[1]','((u8 *)record)[1], ((u8 *)record)[0xC]'),
         'range-reload':fragment.replace('    f32 rangeScale, rangeBase;\n','').replace('            rangeBase = D_800A23F4;\n','').replace('            rangeScale = D_800A23F8;\n','').replace('rangeScale','D_800A23F8').replace('rangeBase','D_800A23F4')}
+    if literal_range is not None:
+        # Keep the live-reload control for an emitter with a compiler literal pool.
+        assert fragment.count(literal_range)==1
+        controls['range-reload']=fragment.replace(literal_range, 'D_800A23F8 + D_800A23F4')
+        controls['rounded-base']=fragment.replace('7.3999996f', '7.4f')
     assert all(v!=fragment for v in controls.values());results=[]
     for label,body,opt in[('valid',fragment,opt)for opt in('-O0','-O2','-O3')]+[(name,body,'-O2')for name,body in controls.items()]:
         body=body.replace('void func_151058B4(','void func_151058B4_impl(',1)
