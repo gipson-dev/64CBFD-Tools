@@ -194,8 +194,11 @@ class GameRecordNeighborVisitMatchTests(unittest.TestCase):
 
     def test_control_inventory_and_fail_closed_source_anchors(self):
         forms = screen.candidates()
-        self.assertEqual((len(forms), len(dict(forms))), (24, 24))
-        self.assertEqual(dict(forms)['typed-query-late-index'], screen.SELECTED)
+        self.assertEqual((len(forms), len(dict(forms))), (25, 25))
+        self.assertEqual(dict(forms)['typed-query-byte-mask'], screen.SELECTED)
+        self.assertNotIn('/ 1', screen.SELECTED)
+        _, previous = screen.compile_candidate(self.root, self.output, 'previous', dict(forms)['typed-query-late-index'])
+        self.assertEqual(previous, self.raw)
         with self.assertRaises(ValueError):
             screen.replace(screen.BASELINE, 'missing source anchor', 'replacement')
         for name, expected in (('raw-byte-walk', (82, 57)), ('walker', (83, 29)),
