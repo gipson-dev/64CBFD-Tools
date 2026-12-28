@@ -12,6 +12,8 @@ import unittest
 from itertools import product
 from pathlib import Path
 
+from tools.pad_generated_object import parse_object
+from tools.experiments.game_actor_classifier_candidates import sections
 from tools.experiments.game_actor_state_tick_integration import (
     elf_slot_offset,
     symbol_rows,
@@ -269,10 +271,26 @@ class EffectDescriptorTests(unittest.TestCase):
                 check=True,
                 capture_output=True,
             )
-            raw = list(
-                bound_blob(*payload(obj, NAME), dict(syms, **{".rodata": TABLE}))
-            )
+            # Two preset functions contribute 145 table entries each before
+            # this switch. Bind its section-relative load to the retail table.
+            body, refs = payload(obj, NAME)
+            offset = 2 * 145 * 4
+            assert struct.unpack_from(">H", body, 0x10E)[0] == offset
+            raw = list(bound_blob(body, refs, {**syms, ".rodata": TABLE - offset}))
             assert len(raw) == 328
+            assert [i for i in range(328) if raw[i] != target[i]] == list(range(50, 57))
+
+            # Verify every destination before running the guest with retail data.
+            start = parse_object(obj)[1][NAME]["value"]
+            pool = sections(obj)
+            entries = struct.unpack_from(">18I", pool[".rodata"][1], offset)
+            relocs = dict(struct.iter_unpack(">II", pool[".rel.rodata"][1]))
+            for i, dest in enumerate(entries):
+                assert relocs[offset + 4 * i] == 0x102  # R_MIPS_32 against .text
+                assert start <= dest < start + len(body) and dest % 4 == 0
+                assert ENTRY + dest - start == struct.unpack_from(
+                    ">I", rom, 0x24C5D4 + 4 * i
+                )[0]
 
     def test_dispatch(self):
         seen = [set(), set()]
@@ -372,8 +390,10 @@ class EffectDescriptorTests(unittest.TestCase):
         body = s[
             s.index(
                 "typedef struct {\n    u8 *owner;\n    u8 ownerId;\n    s16 value;"
-            ) : s.index("s32 func_1518D6E0(")
+            ) : s.index("s32 func_1518FDC4(")
         ]
+        start = s.index("s32 func_1518D1C0(")
+        body += s[start : s.index("\n}", start) + 2]
         rows = []
         for k, v, on in product(
             (0, 19, -1, *range(1, 19)), (999, -32768, 32767), (0, 0xFE)
