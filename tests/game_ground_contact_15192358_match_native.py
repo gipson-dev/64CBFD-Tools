@@ -38,9 +38,13 @@ def native_public(m,c):
     e=effect_address(c);return b''.join(bytes(m[SYMBOLS[n]+i] for i in range(4)) for n in CONSTANT_NAMES)+bytes(m[e+i] for i in range(-16,0xe0))
 def prepare():
     cases=[c for c in corpus() if not c.alias and not c.mutation&4]
-    source=(O/'candidate-v10.c').read_text();start=source.index('typedef struct {\n    f32 scale;');end=source.index('/* End the effect')
-    header='#include <ultra64.h>\n#include "structs.h"\n'+source[start:end]+'\ns32 func_15192358(GroundContactEffect1BF090 *,s32);\ns32 invokeContact(GroundContactEffect1BF090 *,s32);\n'
-    root='#include "native-types-v17.h"\n'+source[end:source.index('\ns32 func_1519257C')]
+    if os.environ.get('CBFD_GROUND_CONTACT_LIVE') == '1':
+        header='#include "game/ground_contact_effect.h"\ns32 invokeContact(GroundContactEffect1BF090 *,s32);\n'
+        root=(R/'conker/src/game/ground_contact_effect.c').read_text()
+    else:
+        source=(O/'candidate-v10.c').read_text();start=source.index('typedef struct {\n    f32 scale;');end=source.index('/* End the effect')
+        header='#include <ultra64.h>\n#include "structs.h"\n'+source[start:end]+'\ns32 func_15192358(GroundContactEffect1BF090 *,s32);\ns32 invokeContact(GroundContactEffect1BF090 *,s32);\n'
+        root='#include "native-types-v17.h"\n'+source[end:source.index('\ns32 func_1519257C')]
     harness=HARNESS.replace('CONSTANT_STORAGE','\n'.join(f'f32 {n} __attribute__((section(".public_{n}"),aligned(4),used));' for n in CONSTANT_NAMES)).replace('CONSTANT_POINTERS',','.join('&'+n for n in CONSTANT_NAMES)).replace('FLOATS_TABLE',','.join(hex(v)+'U' for v in FLOATS)).replace('INTEGER_TABLE',','.join(hex(v)+'U' for v in INTEGERS)).replace('CASE_COUNT',str(len(cases)))
     files={'native-types-v17.h':header,'native-root-v17.c':root,'native-harness-v17.c':harness,'native-caller-v17.c':'#include "native-types-v17.h"\n__attribute__((noinline))s32 invokeContact(GroundContactEffect1BF090*p,s32 n){return func_15192358(p,n);}\n'}
     for n,s in files.items():p=O/n;assert not p.exists();p.write_text(s)
@@ -78,6 +82,6 @@ def main():
     report=dict(passed=True,cases_per_profile=len(cases),native_executions=len(cases)*3,profiles=['O0','O2','O3'],effective_compiled_controls=controls,
         SDK32_separate_typed_caller_LTO_strict_aliasing_trapping_UBSan=True,actual_sdk_record_offsets_widths_and_pointers_checked=True,
         public_guard_bytes_provider_words_and_record_snapshots_equal=True,caller_home_alias_and_mutation_guest_only=True,
-        comparison_streamed_in_64KiB_blocks=True,source_installed=False,matching_credit=0,commands=commands)
+        comparison_streamed_in_64KiB_blocks=True,source_installed=os.environ.get("CBFD_GROUND_CONTACT_LIVE") == "1",matching_credit=0,commands=commands)
     dest.write_text(json.dumps(report,indent=2)+'\n');print(json.dumps({k:v for k,v in report.items() if k!='commands'}),flush=True)
 if __name__=='__main__':main()

@@ -1,5 +1,16 @@
 """Ground-contact reference, original/raw/normalized streams and provider ABI."""
-from tools.experiments.game_ground_contact_15192358_match import *
+import os
+if os.environ.get('CBFD_GROUND_CONTACT_LIVE') == '1':
+    # Live consumer checks only need the linked symbols, not the frozen IDO recipe.
+    import ast, json, struct, subprocess
+    from pathlib import Path
+    from tools.experiments.game_actor_state_tick_integration import symbol_rows
+    TOOLROOT = Path(__file__).resolve().parents[1]
+    R = Path(os.environ.get('CBFD_CONSUMER_ROOT', str(TOOLROOT.parent))).resolve()
+    O = Path(os.environ['CBFD_GROUND_CONTACT_15192358_OUT'])
+    SYMBOLS = {n: row[1] for _, n, row, _ in symbol_rows((R/'conker/build/conker.us.elf').read_bytes()) if n}
+else:
+    from tools.experiments.game_ground_contact_15192358_match import *
 from dataclasses import dataclass,replace,asdict
 from tools.tests.game_owner_float_payload_oracle import FactoryOracle
 from tools.tests.game_view_render_pass_oracle import STACK
