@@ -33,7 +33,10 @@ class OscillatorConstructorTests(unittest.TestCase):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as f:
             rows = [r for r in csv.reader(f) if r[1] == 'func_151B8DB0']
         self.assertEqual([int(row[2], 16) // 4 for row in rows],
-                         [125, 126, 150, 151, 152, 219, 220, 221])
+                         [125, 126, 150, 151, 152, 219, 221])
+        # Word 220 stores scale[1] without a patch between the two guarded words.
+        self.assertNotIn(0x370, self.refs)
+        self.assertEqual(struct.unpack_from('>I', self.raw, 0x370), (0xE7AE0064,))
         for row in rows:
             off = int(row[2], 16)
             self.assertNotIn(off, self.refs)
