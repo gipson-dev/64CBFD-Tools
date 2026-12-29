@@ -30,6 +30,8 @@ def program():
  text='''#include <ultra64.h>
 typedef struct {f32 unk0,unk4,unk8;} struct17;
 typedef struct {f32 center;u8 firstPhase,secondPhase;s8 firstVelocity,secondVelocity;f32 firstRadius,secondRadius;f32 scale[3];f32 phase,rate;} MotionPayload1515A11C;
+/* Keep a float array for the position alias. Both callbacks read center and rate. */
+typedef MotionPayload1515A11C PhaseMotion1515A60C;
 typedef struct HeightResult71820 {f32 height;s16 vertices[9];s16 pad16;u32 metadata;u8 flags,state;u16 pad1E;s32 value;} HeightResult71820;
 typedef struct {u8 header[0x40];f32 values[8];u8 pad60[0x20];HeightResult71820 query;u8 padA4[4];MotionPayload1515A11C motion;} ContactRecord;
 typedef struct {u8 before[16];ContactRecord value;u8 after[16];} RecordBox;
@@ -81,6 +83,8 @@ def main():
  for opt in('-O0','-O2','-O3'):
   q=run('native'+opt,source,opt);assert q.returncode==0,(opt,q.returncode,q.stderr);profiles[opt]=dict(cases=count,SDK32=True,UBSan=True,strict_aliasing=True,typed_records_and_initialized_vectors=True,public_position_record_aliases=True,retained_private_point_effects=True,all_public_and_guard_bytes_compared=True,pointer_and_endian_normalized=True)
  body=p.MANIFEST['body'].replace('func_1515A78C(','subject(');controls={'nonnegative-early-gate':('< 0.0f','<= 0.0f'),'wrong-x-field':('(record + 0x40)','(record + 0x44)'),'wrong-position-axis':('position[1]','position[2]'),'wrong-rate':('rate = motion->rate','rate = motion->phase'),'reverse-inside-gate':('if (!func_1514672C','if (func_1514672C'),'reverse-query-hit':('if (func_15046C00','if (!func_15046C00'),'wrong-query-output':('(HeightResult71820 *)(record + 0x80)','(HeightResult71820 *)(record + 0x84)'),'inclusive-random':('func_150ADA68() <','func_150ADA68() <='),'wrong-state':('record[0x9D] == 3','record[0x9D] == 2'),'narrow-selector':('func_151DBCBC(selector,','func_151DBCBC(selector & 0x7F,'),'wrong-scale':('motion->center * D_800A6410','motion->center + D_800A6410'),'wrong-kind':('record[0x2B]','record[0x2C]'),'wrong-owner':('point, record[0xC], record[1]','point, record[0xC], record[2]'),'wrong-return':('return result;','return result ^ 1;')};outcomes=[]
+ if 'D_800A6408 == motion->rate' in body:
+  controls['wrong-rate']=('motion->rate','motion->phase')
  for label,(old,new)in controls.items():
   assert old in body,label;q=run('control-'+label,source.replace(body,body.replace(old,new)),'-O2');assert q.returncode in(10,11,12,13,14),(label,q.returncode,'Control must reach a known result comparison');f=o/('control-'+label);outcomes.append(dict(control=label,comparison_exit=q.returncode,binary_sha256=hashlib.sha256(f.read_bytes()).hexdigest(),source_sha256=hashlib.sha256(f.with_suffix('.c').read_bytes()).hexdigest()))
  q=dict(profiles=profiles,effective_source_controls=outcomes,source_installed=p.installed(),matching_credit=0,whole_caller_or_transitive_provider_execution_claim=False);(o/'native.json').write_bytes((json.dumps(q,indent=2)+'\n').encode());print(json.dumps(q),flush=True);return q

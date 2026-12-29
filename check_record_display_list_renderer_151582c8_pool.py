@@ -68,7 +68,10 @@ PAIR_EVENT_TEXT_SHA256='08ee3ba232553e0bd2288f4dea1d28c071ea61368ebff5a0b32b1404
 PAIR_EVENT_BODY_SHA256='df4dae85ff10625c28eb7c8aff330dcecd89ccb7accc443698aa191257ddd13b'
 DIRECT_PAYLOAD_TEXT_SHA256='af3dad35d1d12aee27c414eebc6624ab752eaee68b0df3849b7a1173ec200e08'
 DIRECT_PAYLOAD_BODY_SHA256='25bf4d8bc9b5845409f9e3caa5cd91b4fc04556db260e99f593deb54b6050c5c'
-SPLIT_PROFILES=(SPLIT_TEXT_SHA256,PAIR_EVENT_TEXT_SHA256,DIRECT_PAYLOAD_TEXT_SHA256)
+DIRECT_CONTACT_TEXT_SHA256='4708662bb397e4f4d7e7b610e97365342e5bae6fc6b628bd846311b07d04a51e'
+DIRECT_CONTACT_BODY_SHA256='4e566220a02c306975d09dd34e26580dd4bf6c66cbf148e0667e2b89b23c4835'
+PAYLOAD_PROFILES=(DIRECT_PAYLOAD_TEXT_SHA256,DIRECT_CONTACT_TEXT_SHA256)
+SPLIT_PROFILES=(SPLIT_TEXT_SHA256,PAIR_EVENT_TEXT_SHA256,*PAYLOAD_PROFILES)
 SELECTOR_PROFILES=(*SPLIT_PROFILES,DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256,PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256)
 EFFECT_PROFILES=(DIRECT_EFFECT_TEXT_SHA256,*SELECTOR_PROFILES)
 HEIGHT_PROFILES=(DIRECT_HEIGHT_TEXT_SHA256,*EFFECT_PROFILES)
@@ -135,9 +138,9 @@ def verify(path,manifest=None,*,emitter=None):
    m['raw_owner_functions']['func_1515AB88']['sha256']=OSCILLATION_BODY_SHA256
   if digest in (PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256,*SPLIT_PROFILES):
    m['raw_owner_functions'][NAME]['sha256']=PAIRED_TEXTURE_BODY_SHA256
-  if digest==DIRECT_PAYLOAD_TEXT_SHA256:
+  if digest in PAYLOAD_PROFILES:
    m['raw_owner_functions']['func_1515AA84']['sha256']=DIRECT_PAYLOAD_BODY_SHA256
-  if digest in (PAIR_EVENT_TEXT_SHA256,DIRECT_PAYLOAD_TEXT_SHA256):
+  if digest in (PAIR_EVENT_TEXT_SHA256,*PAYLOAD_PROFILES):
    m['raw_owner_functions']['func_15158FA4']['sha256']=PAIR_EVENT_BODY_SHA256
   if digest in SELECTOR_PROFILES:
    selector=m['raw_owner_functions']['func_1515942C']
@@ -164,6 +167,22 @@ def verify(path,manifest=None,*,emitter=None):
     raise ValueError('Paired emitter code or extent changed')
    if {at:[list(v) for v in rows] for at,rows in sites.items()}!=expected or len(expected)!=24:
     raise ValueError('Paired emitter relocations changed')
+ if manifest is None and digest==DIRECT_CONTACT_TEXT_SHA256:
+  # The 101-word contact callback consumes 12 bytes of final alignment.
+  contact=m['raw_owner_functions']['func_1515A78C']
+  base=contact['value']
+  if (base,contact['size'])!=(9940,392):raise ValueError('Unexpected contact extent')
+  contact.update(size=404,sha256=DIRECT_CONTACT_BODY_SHA256)
+  for f in m['raw_owner_functions'].values():
+   if f['value']>=base+392:f['value']+=12
+  moved=dict(zip((32,88,96,148,180,252,260,264,300,308,312,360),
+                 (32,96,100,156,188,260,268,272,308,320,324,372)))
+  def adjust(offset):
+   if offset<base:return offset
+   if offset>=base+392:return offset+12
+   return base+moved[offset-base]
+  for table in ('raw_text_relocations','raw_literal_relocations'):
+   m[table]={str(adjust(int(k))):v for k,v in m[table].items()}
  if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
  if digest!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
  for name,want in m['raw_owner_functions'].items():
