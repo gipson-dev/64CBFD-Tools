@@ -5,7 +5,7 @@ from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
 from tools.tests import game_attached_emission_151a4a38_oracle as g
 O=g.O;R=g.R
-def make_source(label):
+def make_source(label, *, pointer_abi=False):
  dest=O/'native-qualification';dest.mkdir(exist_ok=True);blob=bytearray();count=0
  for c in g.cases():
   # Guest checks cover overlapping BE byte/word actor views. Native fixtures
@@ -23,7 +23,16 @@ def make_source(label):
  types=g.source.PIN['declarations'];body=g.source.PIN['body']
  prefix='''#include <ultra64.h>
 typedef struct {f32 x,y,z;} RingPosition151A361C;
-s32 func_150ADA20(void);void func_15143134(void *,void *,s32);
+s32 func_150ADA20(void);
+#ifdef POINTER_ABI
+static u8 matrices[256 * 64] __attribute__((aligned(8)));
+#define TRANSFORM_ARGS f32 *input, f32 *destination, u8 *matrix
+#define MATRIX_MATCH (row->matrix >= 0x70000 && row->matrix < 0x70000 + sizeof(matrices) && matrix == matrices + (row->matrix - 0x70000))
+#else
+#define TRANSFORM_ARGS void *input, void *destination, s32 matrix
+#define MATRIX_MATCH ((u32)matrix == row->matrix)
+#endif
+void func_15143134(TRANSFORM_ARGS);
 __attribute__((noreturn))static void quit(int c){__asm__ volatile(".byte 0xcd,0x80"::"a"(1),"b"(c):"memory");__builtin_unreachable();}
 static void check(int v){if(!v)quit(3);}
 static f32 number(u32 u){union{u32 u;f32 f;}v;v.u=u;return v.f;}
@@ -45,11 +54,23 @@ static int isshort(u32 i,int kind){return kind==0?i==0x0e:i==0x76;}
 static void initialize(u8*b,const u8*be,int kind){
  for(u32 i=0;i<512;i++)b[i]=be[i];
  for(u32 i=0;i<512;i++){if(isword(i,kind))set32(b+i,be32(be+i));if(isshort(i,kind))set16(b+i,(u32)be[i]<<8|be[i+1]);}
+#ifdef POINTER_ABI
+ if(kind && be32(be+0x1d4)){
+  check(be32(be+0x1d4)==0x70000);
+  set32(b+0x1d4,(u32)matrices);
+ }
+#endif
  if(kind==0)set32(b+0x28,(u32)pointer(be32(be+0x28)));
 }
 static void compareObject(const u8*b,const u8*be,int kind){
  if(kind==0)check(le32(b+0x28)==(u32)pointer(be32(be+0x28)));
  for(u32 i=0;i<512;i++){
+#ifdef POINTER_ABI
+  if(kind && i>=0x1d4 && i<0x1d8){
+   check(le32(b+0x1d4)==(be32(be+0x1d4)?(u32)matrices:0));
+   continue;
+  }
+#endif
   if(kind==0&&i>=0x28&&i<0x2c)continue;
   u32 j=i;
   for(u32 k=0;k<4;k++)if(i>=k&&isword(i-k,kind)){j=(i-k)+(3-k);break;}
@@ -65,8 +86,8 @@ static void comparePacket(const u8*b){
  for(u32 j=0;j<sizeof(shorts);j++){u32 at=shorts[j];check(((u32)b[at]|(u32)b[at+1]<<8)==((u32)row->packet[at]<<8|row->packet[at+1]));}
  check(b[4]==row->packet[4]);for(u32 i=0x1c;i<=0x25;i++)check(b[i]==row->packet[i]);for(u32 i=0x60;i<=0x64;i++)check(b[i]==row->packet[i]);
 }
-__attribute__((noinline,noclone))void func_15143134(void*input,void*destination,s32 matrix){
- check(transforms++==0&&row->emitted&&input==owner+0x3c&&(u32)matrix==row->matrix);output=destination;
+__attribute__((noinline,noclone))void func_15143134(TRANSFORM_ARGS){
+ check(transforms++==0&&row->emitted&&(u8*)input==owner+0x3c&&MATRIX_MATCH);output=(u8*)destination;
  for(u32 i=0;i<3;i++){check(le32((u8*)input+4*i)==be32(row->ie+0x3c+4*i));set32(output+4*i,be32(row->packet+0x38+4*i));}
  if(row->mutation&1){static const f32 values[]={-1.75f,2.75f,3.5f,.25f};set32(owner+0x34,bits(values[row->seed%4]));set32(owner+0x28,(u32)alternate);set16(actor+0x76,0xf4a5);}
  if(row->mutation&2){owner[12]^=0xa7;owner[1]^=0x56;D_800BE9A4=-4.0f;}
@@ -94,9 +115,10 @@ static int run(void){for(u32 n=0;n<'''+str(count)+'''u;n++){
  compareObject(owner,row->fe,0);compareObject(actor,row->fa,1);compareObject(alternate,row->falt,1);
  }return 0;}
 '''
+ if pointer_abi:prefix='#define POINTER_ABI 1\n'+prefix
  return prefix,body,suffix,count
-def main(label='v13'):
- prefix,body,suffix,count=make_source(label);variants={'selected':body,
+def main(label='v13', *, pointer_abi=False):
+ prefix,body,suffix,count=make_source(label,pointer_abi=pointer_abi);variants={'selected':body,
  'excluded-type':body.replace('state->source == 8','state->source == 9'),
  'retirement-flag':body.replace('owner[0xD] |= 1','owner[0xD] |= 2'),
  'accumulator-scale':body.replace('state->rate * D_800BE9A4','(state->rate + 1.0f) * D_800BE9A4'),
