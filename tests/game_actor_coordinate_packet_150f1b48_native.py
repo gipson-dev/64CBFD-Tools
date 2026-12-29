@@ -4,7 +4,9 @@ import json,os,subprocess
 from tools.experiments.game_remaining_donor_candidates import body
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
-root=Path(__import__('os').environ.get('CBFD_CONSUMER_ROOT',Path(__file__).resolve().parents[2])).resolve();out=root/'conker/build/game-actor-coordinate-packet-150f1b48-durable';source=(out/'formatted.c').read_text()
+root = Path(os.environ.get('CBFD_CONSUMER_ROOT', Path(__file__).resolve().parents[2])).resolve()
+out = Path(os.environ.get('CBFD_COORDINATE_PACKET_OUT', root/'conker/build/game-actor-coordinate-packet-150f1b48-durable'))
+source = (out/'formatted.c').read_text()
 start=source.index('u8 *func_150F1B48(');end=source.index('\n}',start)+2;fn=source[start:end]
 header='''#include <ultra64.h>
 extern u16 D_800CC354[]; extern s16 D_800CC298[]; extern s32 D_800BE9E4; extern f32 D_800A18F4,D_800A18F8;
@@ -17,6 +19,12 @@ controls={
  'early-narrow':fn.replace('(s32)((u32)(s32)D_800CC298[9] - (u32)delta)','(s16)((u32)(s32)D_800CC298[9] - (u32)delta)'),
  'early-snapshot':fn.replace('    packet[0] = 0xb2;\n    next = D_800CC298[9];','    next = D_800CC298[9];\n    packet[0] = 0xb2;'),
  'wrong-return':fn.replace('return output + 24;','return output + 22;')}
+if 'packet += 4;' in fn:
+    controls['early-snapshot'] = fn.replace(
+        '*(s16 *)packet = 0xb2 + i * 6;',
+        's16 snapshot = D_800CC298[9]; *(s16 *)packet = 0xb2 + i * 6;'
+    ).replace('*(s16 *)(packet + 2) = D_800CC298[9];', '*(s16 *)(packet + 2) = snapshot;')
+    controls['wrong-return'] = fn.replace('return packet;', 'return packet - 2;')
 assert all(code!=fn for code in controls.values())
 harness='''
 u16 D_800CC354[1626];s16 D_800CC298[32];s32 D_800BE9E4;f32 D_800A18F4=-6553.60009765625f,D_800A18F8=5461.33349609375f;

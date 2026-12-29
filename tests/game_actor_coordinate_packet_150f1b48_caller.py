@@ -5,8 +5,8 @@ from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.tests.game_owner_float_payload_oracle import FactoryOracle,Case
 from tools.tests.test_game_character_effect_pair import WindowCode,WindowBoundary
-root=Path(__import__('os').environ.get('CBFD_CONSUMER_ROOT',Path(__file__).resolve().parents[2])).resolve();out=root/'conker/build/game-actor-coordinate-packet-150f1b48-durable'
 from tools.tests import game_actor_coordinate_packet_150f1b48_guest as g
+out = g.out
 programs=[g.programs[0],bound_blob(*payload(out/'generated-guarded.o','func_150F1B48'),g.symbols)]
 assert programs[0]==programs[1]
 start,end=0x15034114,0x15034120;window=list(struct.unpack_from('>3I',g.rom,start-0x15000000+0x2d4b0))

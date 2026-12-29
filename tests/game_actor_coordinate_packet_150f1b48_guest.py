@@ -7,7 +7,8 @@ from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.tests.game_owner_float_payload_oracle import FactoryOracle,Case
 from tools.tests.game_view_render_pass_oracle import STACK
 from tools.tests.test_game_point_transform_match import put,read
-root=Path(__import__('os').environ.get('CBFD_CONSUMER_ROOT',Path(__file__).resolve().parents[2])).resolve();out=root/'conker/build/game-actor-coordinate-packet-150f1b48-durable'
+root = Path(os.environ.get('CBFD_CONSUMER_ROOT', Path(__file__).resolve().parents[2])).resolve()
+out = Path(os.environ.get('CBFD_COORDINATE_PACKET_OUT', root/'conker/build/game-actor-coordinate-packet-150f1b48-durable'))
 rom=(root/'conker/conker.us.bin').read_bytes();symbols={r[1]:r[2][1] for r in symbol_rows((root/'conker/build/conker.us.elf').read_bytes())}
 entry=0x150f1b48;state=0x800cc298;actors=0x800cc354;ticks=0x800be9e4;lo=0x800a18f4;hi=0x800a18f8;separate=0x300000
 programs=[list(struct.unpack_from('>90I',rom,0x11eff8)),bound_blob(*payload(out/os.environ.get('PACKET_OBJECT','formatted.o'),'func_150F1B48'),symbols)]
