@@ -32,8 +32,6 @@ def guards(raw, refs):
         out[i] += 1 << 16
     for i in (87, 93, 94):
         out[i] += 1 << (16 if i == 93 else 21)
-    out[274] -= 12 << 6
-    out[277] -= (12 << 16) + (12 << 11)
     # A likely branch preloads the same halfword as the shared successor.
     # Restore ordinary branches to the load with a neutral delay slot.
     for i, flag in ((346, 1 << 17), (500, 1 << 30)):
@@ -42,11 +40,6 @@ def guards(raw, refs):
         out[i + 1] = 0
     out[419:421] = w[419:421][::-1]
     out[456:463] = w[461:463] + w[456:461]
-    out[800] -= 2 << 16
-    out[806] -= (2 << 6) + (2 << 16)
-    out[809] -= 2 << 16
-    out[810] += (4 << 6) - (2 << 11) - (2 << 16)
-    out[811] += (4 << 16) + (4 << 11)
     rows = []
     for i, x in enumerate(w):
         if out[i] != x:
@@ -339,32 +332,19 @@ def compile_candidate(body):
 
     text = (C / SOURCE).read_text()
     assert text.count(body) == 1
-    make = subprocess.check_output(
-        ["make", "-n", "-W", SOURCE, "build/" + SOURCE + ".o"], cwd=C, text=True
-    )
+    target = "build/" + SOURCE + ".o"
+    make = subprocess.check_output(["make", "-Bn", target], cwd=C, text=True)
     (args,) = [
         shlex.split(line)
         for line in make.splitlines()
-        if line.startswith("../ido/") and line.endswith(" build/" + SOURCE)
+        if f" -o {target}.compact " in line
     ]
-    assert args[-3] == "-o" and "-O2" in args and "-g3" in args
-    with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "orbit.c"
-        obj = src.with_suffix(".o")
-        src.write_bytes(
-            subprocess.check_output(
-                [
-                    "python3",
-                    "../tools/asm-processor/asm_processor.py",
-                    "-O2",
-                    "-g3",
-                    SOURCE,
-                ],
-                cwd=C,
-            )
-        )
+    assert args[-3:] == ["-o", target + ".compact", SOURCE]
+    assert "-O2" in args and "-g3" in args
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+        obj = Path(tmp) / "orbit.o"
         subprocess.run(
-            args[:-3] + ["-o", str(obj), str(src)],
+            args[:-3] + ["-o", str(obj), SOURCE],
             cwd=C,
             check=True,
             capture_output=True,
@@ -378,6 +358,10 @@ def compile_candidate(body):
     words = bound_blob(raw, refs, symbols, elf_order=True)
     from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 
+    retail = ROM.read_bytes()[0x150F04:0x151C20]
+    for i in (274, 277, 800, 806, 809, 810, 811):
+        assert i * 4 not in refs
+        assert raw[i*4:i*4+4] == retail[i*4:i*4+4]
     rows, adjusted, reloc = guards(raw, refs)
 
     ledger = (C / "retail_word_patches.us.csv").read_text().splitlines()
@@ -385,7 +369,6 @@ def compile_candidate(body):
     adjusted = bound_blob(
         struct.pack(">839I", *adjusted), reloc, symbols, elf_order=True
     )
-    retail = ROM.read_bytes()[0x150F04:0x151C20]
     assert struct.pack(">839I", *adjusted) == retail
     padded, bindings = payload(C / ("build/" + SOURCE + ".o"), NAME)
     assert (
@@ -426,6 +409,6 @@ class OrbitCamera(unittest.TestCase):
                     struct.unpack(">839I", code), struct.unpack(">839I", slot)
                 )
             ),
-            815,
+            822,
         )
         replay(slot, code, body, rom)
