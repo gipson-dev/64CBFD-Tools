@@ -42,7 +42,7 @@ def cases():
     for outcome,mutation,phase in itertools.product((0,1),(0,31),(0,8)):
         yield g.Case(route=1,outcome=outcome,mutation=mutation,phase=phase,duration=1000,channel=255,context=0)
 
-def run(programs):
+def run(programs, *, remap_raw=True):
     rom=(g.recovery.FROZEN/'conker/conker.us.bin').read_bytes();reports=[];controls=[]
     for entry,n,complete in PARENTS:
         parent=list(struct.unpack_from('>'+str(n)+'I',rom,entry-0x14FD2B50));assert parent[0]==0x27BDFFE0
@@ -53,7 +53,7 @@ def run(programs):
             expected_initial=dict(initial);prior_effect(expected_initial,c)
             expected,calls,answer=g.reference(expected_initial,replace(c,phase=c.phase-32))
             for i,words in enumerate(programs):
-                m=Caller(words,initial,c,entry,parent,i==1)
+                m=Caller(words,initial,c,entry,parent,remap_raw and i==1)
                 if not complete:
                     end=entry+4*n;m.code[end]=0;m.code=WindowCode(m.code,m);m.code.ends=(end,)
                     try:m.run()

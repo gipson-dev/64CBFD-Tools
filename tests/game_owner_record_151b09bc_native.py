@@ -40,6 +40,8 @@ def main():
         'short-copy':('memcpy(created + 0x28, &record, sizeof(record));','memcpy(created + 0x28, &record, sizeof(record)-4);'),
         'return-copy-destination':('if (created != NULL) memcpy(','if (created != NULL) created = memcpy('),
     }
+    if 'record.groups[i - 3]' in source:
+        changes['missing-group-component']=('record.groups[i - 3][2] = 0;', 'record.groups[i - 3][2] = 1;')
     forms=[('selected',source,opt)for opt in('-O0','-O2','-O3')]
     for name,(before,after)in changes.items():assert source.count(before)==1,(name,before);forms.append((name,source.replace(before,after),'-O2'))
     runs=[]

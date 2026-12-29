@@ -155,12 +155,12 @@ def verify(words,c,remap=False):
     assert m.r[2]==answer and tuple(m.r[16:24])==m.saved and tuple(m.f[20:])==m.saved_fp,('return/saved',c)
     return m
 
-def main(retail,raw,derived):
+def main(retail,raw,derived, *, remap_raw=True):
     programs_=(retail,raw,derived);seen=[set(),set(),set()];copy_seen=[set(),set(),set()];count=0
     target=set(range(ENTRY,ENTRY+460,4));copy_range=set(range(COPY,COPY+44,4))
     for c in cases():
-        a,b,d=verify(programs_[0],c),verify(programs_[1],c,True),verify(programs_[2],c)
-        assert a.memory==exchange(b.memory,STACK+c.phase)==d.memory,('canonical RAM',c)
+        a,b,d=verify(programs_[0],c),verify(programs_[1],c,remap_raw),verify(programs_[2],c)
+        assert a.memory==(exchange(b.memory,STACK+c.phase) if remap_raw else b.memory)==d.memory,('canonical RAM',c)
         for i,m in enumerate((a,b,d)):seen[i].update(m.visits&target);copy_seen[i].update(m.visits&copy_range)
         count+=1
     assert all(len(s)==114 for s in seen)and all(len(s)==11 for s in copy_seen)
