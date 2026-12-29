@@ -1,4 +1,4 @@
-"""Qualify the extended weighted emitter's closed compiler-layout gap."""
+"""Replay the historical runtime-coefficient layout for differential testing."""
 
 import argparse
 import csv
@@ -17,7 +17,7 @@ from tools.pad_generated_object import parse_object
 
 FUNCTION = "func_150E9178"
 FILENAME = "generated_113D60"
-SOURCE = "conker/src/game/generated_113D60.c"
+SOURCE = "conker/src/game/weighted_event.c"
 ENTRY = 0x150E9178
 ROM = 0x116628
 WORDS = 153

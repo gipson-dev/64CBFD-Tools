@@ -125,9 +125,9 @@ static int output_is(f32 x,f32 y,f32 z) {
         && outputWords[1]==bits(x) && outputWords[2]==bits(y) && outputWords[3]==bits(z);
 }
 static int nan_word(u32 word) { return (word&0x7F800000)==0x7F800000 && (word&0x7FFFFF)!=0; }
-''' + cls.lookup.replace('f32 func_151423D8(u8 arg0) {',
-            '''f32 func_151423D8(u8 arg0) {
-    if(lookupCalls<2) angles[lookupCalls]=arg0; else error=6;
+''' + cls.lookup.replace('f32 func_151423D8(u8 angle) {',
+            '''f32 func_151423D8(u8 angle) {
+    if(lookupCalls<2) angles[lookupCalls]=angle; else error=6;
     lookupCalls++;
     push('L');''') + '\n' + cls.spherical + '\n' + cls.body + '\n'
         cls.fixture = cls.common
@@ -240,6 +240,7 @@ if(error || !output_is(-100,200,-300) || traceLength) return 3;
             source, re.S).group(0) for name in ('EventPayload113D60', 'WorldPosition113D60',
                                               'EventPositionPayload113D60', 'EventWeightNode113D60'))
         connection = layouts + r'''
+#include <stddef.h>
 f32 D_800BE9A4,D_800DCD90,D_800A1384,D_800A1388,D_800A138C;
 s32 D_800BE9E8;
 u8 *D_800DCDC4;

@@ -23,6 +23,7 @@ class GameExtendedWeightedEmitterTests(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
         source = (cls.root / 'conker/src/game/generated_113D60.c').read_text()
+        source += (cls.root / 'conker/src/game/weighted_event.c').read_text()
         source += (cls.root / 'conker/include/game/event_payload.h').read_text()
         cls.body = re.search(r'void func_150E9178\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
         cls.creator = re.search(r'void func_150E90DC\(void\) \{\n.*?\n\}', source, re.S).group(0)
@@ -406,7 +407,7 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
                                 row['omit'] == 'false' and not row['insert_after']
                                 for row in rows))
 
-    def test_fresh_ido_size_and_production_identity_preserve_exact_neighbors(self):
+    def test_runtime_coefficients_reference_and_direct_production_neighbors(self):
         compiler = self.root / 'ido/ido5.3_recomp/cc'
         if not compiler.is_file() or any(shutil.which(n) is None for n in
                 ('mips-linux-gnu-ld', 'mips-linux-gnu-objcopy', 'mips-linux-gnu-objdump')):
@@ -449,7 +450,8 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source_rows:
             installed = any(row['function'] == 'func_150E9178'
                             for row in csv.DictReader(source_rows))
-        self.assertEqual(tuple(linked['func_150E9178']), retail if installed else body)
+        self.assertFalse(installed)
+        self.assertEqual(tuple(linked['func_150E9178']), retail)
         for name, count in (('func_150E90DC', 39), ('func_150E8A80', 39), ('func_151436B4', 34),
                             ('func_151423D8', 27), ('func_15144B34', 13)):
             with self.subTest(function=name):
@@ -457,8 +459,8 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
                 self.assertEqual(len(linked[name]), count)
                 self.assertEqual(struct.pack('>' + 'I' * count, *linked[name]), self.rom[first:first+count*4])
         print('extended weighted emitter slot:', {'body_words': 153, 'slot_words': 153,
-              'raw_frame_bytes': 0xF8, 'retail_frame_bytes': 0xF0,
-              'different_words': 14, 'guards_installed': installed})
+              'runtime_coefficient_frame_bytes': 0xF8, 'retail_frame_bytes': 0xF0,
+              'reference_different_words': 14, 'guards_installed': installed})
 
 
 if __name__ == '__main__':

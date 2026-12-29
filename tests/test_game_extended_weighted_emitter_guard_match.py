@@ -47,32 +47,21 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
         with cls.current_guards.open(newline="") as stream:
             installed = [row for row in csv.DictReader(stream)
                          if row["function"] == match.FUNCTION]
-        cls.installed = bool(installed)
         if installed:
-            if installed != cls.rows:
-                raise ValueError("Installed extended-emitter guards differ from qualification")
-            combined = current
-        else:
-            if not current.endswith((b"\n", b"\r")):
-                raise ValueError("Guard table has no terminating newline")
-            combined = current + match.suffix_bytes(cls.rows)
-        cls.combined_guards = cls.output / "qualified-guards.csv"
-        cls.combined_guards.write_bytes(combined)
+            raise AssertionError("The weighted emitter must compile without guards")
 
         # Replay the production owner recipe, including the split child literal pool.
         game = cls.root / "conker"
         obj = "build/src/game/generated_113D60.c.o"
-        cls.qualified_owner = cls.output / "qualified-owner.o"
+        cls.qualified_owner = cls.output / "generated_113D60.c.o"
         target = str(cls.qualified_owner.relative_to(game))
         plan = subprocess.check_output(["make", "-Bn", obj], cwd=game, text=True)
         commands = [cmd for line in plan.splitlines() if obj in line and not line.startswith("rm ")
                     for cmd in line.split(" && ") if cmd.strip() != ":"]
-        if len(commands) != 4 or "child_emission.c" not in commands[1]:
+        if len(commands) != 6 or "child_emission.c" not in commands[1] or "weighted_event.c" not in commands[2]:
             raise ValueError("Unexpected emitter build recipe")
         for cmd in commands:
             args = shlex.split(cmd.replace(obj, target))
-            if "--word-patches" in args:
-                args[args.index("--word-patches") + 1] = str(cls.combined_guards.relative_to(game))
             subprocess.run(args, cwd=game, check=True, capture_output=True)
 
     @staticmethod
@@ -202,7 +191,7 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
             neighbors += 1
         self.assertEqual(neighbors, 28)
         self.assertEqual(self.function_blob(self.qualified_owner, match.FUNCTION),
-                         self.normalized_candidate())
+                         self.function_blob(production, match.FUNCTION))
 
     def test_05_strict_full_image_prediction_changes_only_the_target_slot(self):
         current_path = self.root / "conker/build/conker.us.elf"
@@ -214,7 +203,7 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
         expected[offset:offset + len(retail)] = retail
         changed = [index for index, (before, after) in enumerate(zip(current, expected))
                    if before != after]
-        self.assertTrue(self.installed or changed)
+        self.assertEqual(changed, [])
         self.assertTrue(all(offset <= index < offset + len(retail) for index in changed))
         predicted = self.output / "expected-conker.us.elf"
         predicted.write_bytes(expected)
@@ -222,22 +211,30 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
         self.assertEqual((data["exact"], data["bytes"], data["owner_count"],
                           data["different_bytes"]), (True, 189088, 720, 0))
 
-    def test_06_live_install_is_exact_when_guards_are_present(self):
-        production = self.root / "conker/build/src/game/generated_113D60.c.o"
-        current_blob = self.function_blob(production, match.FUNCTION)
-        if self.installed:
-            self.assertEqual(current_blob, self.normalized_candidate())
-            elf = (self.root / "conker/build/conker.us.elf").read_bytes()
-            offset = elf_slot_offset(elf, match.ENTRY, match.WORDS * 4)
-            retail = (self.root / "conker/conker.us.bin").read_bytes()[
-                match.ROM:match.ROM + match.WORDS * 4]
-            self.assertEqual(elf[offset:offset + len(retail)], retail)
-        else:
-            retail = (self.root / "conker/conker.us.bin").read_bytes()[
-                match.ROM:match.ROM + match.WORDS * 4]
-            self.assertEqual(sum(a != b for a, b in zip(
-                self.linked_words,
-                struct.unpack(">%dI" % match.WORDS, retail))), 14)
+    def test_06_direct_literal_object_matches_reference_and_live_slot(self):
+        compact = Path(str(self.qualified_owner) + ".weighted_event.compact")
+        raw, refs = self.function_blob(compact, match.FUNCTION)
+        fitted, bindings = self.function_blob(self.qualified_owner, match.FUNCTION)
+        self.assertEqual(raw, fitted)
+        self.assertEqual(bindings, {
+            off: [(kind, "D_800A13B8" if symbol == ".rodata" else symbol)
+                  for kind, symbol in entries]
+            for off, entries in refs.items()
+        })
+        # Compare the contiguous pool with the historical four distinct symbols.
+        canonical = bytearray(fitted)
+        for i, (hi, lo) in enumerate(((148, 192), (196, 200), (204, 208), (212, 220))):
+            self.assertEqual(struct.unpack_from(">H", raw, lo + 2)[0], 4 * i)
+            struct.pack_into(">H", canonical, lo + 2, 0)
+            for offset, kind in ((hi, "R_MIPS_HI16"), (lo, "R_MIPS_LO16")):
+                self.assertEqual(bindings[offset], [(kind, "D_800A13B8")])
+                bindings[offset] = [(kind, f"D_{0x800A13B8 + 4 * i:08X}")]
+        self.assertEqual((bytes(canonical), bindings), self.normalized_candidate())
+        elf = (self.root / "conker/build/conker.us.elf").read_bytes()
+        offset = elf_slot_offset(elf, match.ENTRY, match.WORDS * 4)
+        retail = (self.root / "conker/conker.us.bin").read_bytes()[
+            match.ROM:match.ROM + match.WORDS * 4]
+        self.assertEqual(elf[offset:offset + len(retail)], retail)
 
 
 if __name__ == "__main__":
