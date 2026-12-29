@@ -8,8 +8,8 @@ def schedule(raw):
     order = list(range(576))
     order[82:84] = [83, 82]
     # Clamp the dot product with a likely branch. Duplicate the zero and
-    # weight reload in the delay slots and sink the threshold address.
-    order[172:222] = [
+    # weight reload in the delay slots before the visibility test.
+    order[172:211] = [
         172,
         *range(174, 185),
         186,
@@ -39,8 +39,6 @@ def schedule(raw):
         208,
         209,
         210,
-        *range(212, 222),
-        211,
     ]
     order[240], order[260], order[261] = 260, 261, 240
     # Projection failure already returned. Its redundant depth initialization
@@ -115,9 +113,8 @@ def schedule(raw):
     fp(203, 0)
     w[204] += 0x20001
     fp(209, 6)
-    fp(212, 0, 6, 8)
-    rename([216, 217, 218], {25: 11, 11: 25})
-    w[220] += 1
+    fp(211, 0, 6, 8)
+    rename([215, 216, 217], {25: 11, 11: 25})
     rename(range(234, 334), {14: 10, 10: 24, 24: 14, 25: 11, 11: 25})
     fp(234, 10, 4, 4)
     fp(235, 6)

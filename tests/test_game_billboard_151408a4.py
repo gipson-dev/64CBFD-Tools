@@ -156,7 +156,7 @@ def make_candidate(source, *, check_raw=False):
         (stage / 'build/src').mkdir(parents=True)
         for item in ('include', 'tools', 'retail_layout.us.txt', 'asm', 'Makefile', 'retail_word_patches.us.csv'):
             (stage / item).symlink_to(project / item)
-        for item in ('ido', 'tools'):
+        for item in ('ido', 'tools', 'scripts'):
             (stage.parent / item).symlink_to(project.parent / item)
         (stage / 'src/game_16DC80.c').write_text(source)
         result = subprocess.run(['make', '--no-print-directory', target], cwd=stage,
@@ -186,10 +186,14 @@ def make_candidate(source, *, check_raw=False):
             body, bindings = payload(stage / (target + '.compact'), name)
             with (stage / 'retail_word_patches.us.csv').open(newline='') as ledger:
                 rows = [row[2:7] for row in csv.reader(ledger) if row[1:2] == [name]]
-            if len(rows) != 419 or rows != list(guards(body, bindings)):
+            if bindings[884] != [('R_MIPS_HI16', '.rodata')] or bindings[888] != [('R_MIPS_LO16', '.rodata')]:
+                raise AssertionError('Unexpected horizontal tolerance binding')
+            for i in (884, 888):
+                bindings[i] = [(bindings[i][0][0], 'D_800A51F8')]
+            if len(rows) != 412 or rows != list(guards(body, bindings)):
                 raise AssertionError('Unexpected billboard guard fields')
             before = struct.pack('>576I', *bound_blob(body, bindings, symbols, elf_order=True))
-            if hashlib.sha256(before).hexdigest() != '882cc5e5ed2ce4bf205532c7c48ee38cf9ac652e3e7ea36540a76eae89d5eee8':
+            if hashlib.sha256(before).hexdigest() != '9cc8235a9adc29dac2d31e781ed3d54aa9c60a349dff6f805fe27057f1ee7959':
                 raise AssertionError('Unexpected unpatched billboard code')
             compare(ROM.read_bytes(), before)
         words = bound_blob(raw, refs, symbols, elf_order=True)
