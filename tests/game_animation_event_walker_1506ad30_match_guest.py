@@ -118,9 +118,15 @@ def corpus():
     for i in range(256):yield Case(2000+i,0,i,105,1,0,(i&1)*8)
 def streams():
     return [tuple(bound_blob(*payload(O/n,FN),SYMBOLS))for n in('original-v33.o','candidate-v32-owner.o','trial-normalized-v34.o')]
-def main():
+def main(*, require_direct=False):
     dest=O/'guest-v37.json';assert not dest.exists()
-    programs=streams();assert programs[0]==programs[2]and programs[0]!=programs[1]
+    programs=streams()
+    assert programs[0] == programs[2]
+    if require_direct:
+        assert programs[0] == programs[1]
+    else:
+        # The original fixture intentionally exercises a guarded candidate.
+        assert programs[0] != programs[1]
     coverage=[set(),set(),set()];calls=set();modes=set();cursors=set();cases=[]
     for ordinal,c in enumerate(corpus()):
         outcomes=[]
