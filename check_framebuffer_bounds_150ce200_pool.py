@@ -9,6 +9,7 @@ else:
     from pad_generated_object import parse_object
 DIRECT_CONTROLLER = '656b8cfd06ead930b53fb49e12290519874c5be0d42534900e2a439ef1a56442'
 DIRECT_LINK = '59d676571fa0515902f01c45e9a55b04d783881ee4545bf98d07ba8669874d25'
+DIRECT_BOUNDS = '4a1e82263a3e234d2a6d1e088efb10b1cd5b133489c18eb737bde30dc5b369e1'
 NAME='func_150CE200'
 MANIFEST='game_framebuffer_bounds_150ce200_pool_manifest.json'
 LITERAL=bytes.fromhex('43918000000000000000000000000000')
@@ -25,14 +26,24 @@ def verify(path,manifest=None):
     # The direct C controller ends before the three retail alignment words.
     # Keep the original relocation map, other bodies and literal pool mandatory.
     digest = hashlib.sha256(text).hexdigest()
-    if manifest is None and digest in (DIRECT_CONTROLLER, DIRECT_LINK):
+    if manifest is None and digest in (DIRECT_CONTROLLER, DIRECT_LINK, DIRECT_BOUNDS):
         m['raw_text_sha256'] = digest
         # The second profile also emits the four link register changes directly.
-        if digest == DIRECT_LINK:
+        if digest in (DIRECT_LINK, DIRECT_BOUNDS):
             m['raw_owner_functions']['func_150CE694']['sha256'] = (
                 '269522bd0e88b53e5185f6d45b862c823f2791407b7eb01ccb0494ed384cc719')
         m['raw_owner_functions']['func_150CE740'].update(
             size=1988, sha256='711e4082e83ce0f0f43cdac3e18a930c5028b6912a10f7fc97f72195149936cc')
+        if digest == DIRECT_BOUNDS:
+            # IDO schedules the 291.0f load before the two radius loads.
+            m['raw_owner_functions'][NAME]['sha256'] = (
+                '97c118621348cd0abaf9bd033dff0ab3d0cbc2051c4dc6d32e4c86481c44de0e')
+            for key in ('raw_text_relocations', 'raw_literal_relocations'):
+                refs_by_offset = m[key]
+                for old, new in (('372', '348'), ('380', '352')):
+                    if new in refs_by_offset:
+                        raise ValueError('Occupied bounds literal site')
+                    refs_by_offset[new] = refs_by_offset.pop(old)
     if digest!=m['raw_text_sha256']:raise ValueError('Complete bounds-owner text changed')
     for name,want in m['raw_owner_functions'].items():
         f=functions[name];start,size=f['value'],f['size']
