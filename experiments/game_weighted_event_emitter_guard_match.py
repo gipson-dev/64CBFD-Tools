@@ -21,20 +21,9 @@ ENTRY = 0x150E8B1C
 ROM = 0x115FCC
 WORDS = 144
 FRAME = 0xC8
-OFFSETS = (0x004, 0x008, 0x01C, 0x04C, 0x050, 0x054, 0x058, 0x05C,
-    0x060, 0x064, 0x068, 0x06C, 0x070, 0x074, 0x078, 0x07C, 0x080,
-    0x084, 0x088, 0x08C, 0x090, 0x098, 0x0A4, 0x0A8, 0x0BC, 0x0D0,
-    0x0E4, 0x124, 0x128, 0x12C, 0x130, 0x138, 0x13C, 0x15C, 0x168,
-    0x16C, 0x170, 0x178, 0x194, 0x1A4, 0x1D8, 0x1E4, 0x1EC, 0x1F0)
+OFFSETS = (0x0BC, 0x0D0, 0x15C, 0x170)
 
 REPLACEMENT_RELOCATIONS = {
-    0x068: (('R_MIPS_HI16', 'D_800BE9A4'),),
-    0x06C: (('R_MIPS_LO16', 'D_800BE9A4'),),
-    0x070: (('R_MIPS_HI16', 'D_800DCD90'),),
-    0x074: (('R_MIPS_LO16', 'D_800DCD90'),),
-    0x084: (('R_MIPS_HI16', 'D_800DCDC4'),),
-    0x088: (('R_MIPS_LO16', 'D_800DCDC4'),),
-    0x090: (('R_MIPS_HI16', 'D_800A1384'),),
     0x0BC: (('R_MIPS_LO16', 'D_800A1384'),),
     0x0D0: (('R_MIPS_LO16', 'D_800A138C'),),
 }
@@ -57,7 +46,7 @@ SYMBOLS = {
 
 TYPES = ('typedef signed char s8; typedef unsigned char u8; typedef short s16; '
     'typedef unsigned short u16; typedef int s32; typedef unsigned int u32; '
-    'typedef float f32;\n#define NULL ((void *)0)\n')
+    'typedef unsigned int size_t; typedef float f32;\n#define NULL ((void *)0)\n')
 DECLARATIONS = '''
 extern f32 D_800A1384, D_800A1388, D_800A138C;
 extern f32 D_800BE9A4, D_800DCD90;
@@ -74,6 +63,7 @@ void *memcpy(void *, const void *, u32);
 
 def candidate_source(root):
     source = (root / SOURCE).read_text()
+    source += (root / 'conker/include/game/event_payload.h').read_text()
     layouts = '\n'.join(re.search(r'typedef struct ' + name + r' \{.*?\} ' + name + ';',
         source, re.S).group(0) for name in ('EventPayload113D60', 'WorldPosition113D60',
         'EventPositionPayload113D60', 'EventWeightNode113D60'))
@@ -151,7 +141,7 @@ def guard_rows(root, obj, linked_words):
             'replacement': '0x%08X' % replacement,
             'expected_relocations': relocation_text(expected_relocations),
             'replacement_relocations': relocation_text(replacement_relocations),
-            'note': 'Normalize closed weighted emitter register, local and schedule allocation',
+            'note': 'Exchange f22 and f26 for the distance limit and second child parameter',
             'insert_after': '',
             'insert_after_relocations': '',
             'omit': 'false',

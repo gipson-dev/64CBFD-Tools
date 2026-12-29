@@ -5,6 +5,7 @@ import io
 from pathlib import Path
 import struct
 import subprocess
+import tempfile
 import unittest
 
 from tools.check_game_data_layout import audit_layout
@@ -172,8 +173,9 @@ class GameWeightedEventEmitterGuardMatchTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
-        cls.output = cls.root / "conker/build/game-weighted-event-emitter-150E8B1C-match"
-        cls.output.mkdir(parents=True, exist_ok=True)
+        work = tempfile.TemporaryDirectory(dir=cls.root / "conker/build", prefix="weighted-test-")
+        cls.addClassCleanup(work.cleanup)
+        cls.output = Path(work.name)
         cls.candidate, cls.linked_words = match.compile_candidate(cls.root, cls.output)
         cls.rows = match.guard_rows(cls.root, cls.candidate, cls.linked_words)
         cls.isolated_guards = cls.output / "isolated-guards.csv"
@@ -216,11 +218,16 @@ class GameWeightedEventEmitterGuardMatchTests(unittest.TestCase):
             cls.root, cls.output, owner_source, "qualified-owner-compact")
         if diagnostics:
             raise ValueError("Weighted-emitter owner compiler diagnostics changed: " + diagnostics)
+        child, diagnostics = compile_owner(
+            cls.root, cls.output, (cls.root / "conker/src/game/child_emission.c").read_text(),
+            "child-emission")
+        if diagnostics:
+            raise ValueError(diagnostics)
         cls.owner_asm = cls.output / "qualified-owner.s"
         cls.owner_asm.write_text(emit_padded_assembly(
             cls.compact_owner, cls.root / "conker/asm/113D60.s",
             word_patches_path=cls.combined_guards, filename=match.FILENAME,
-            rodata_symbol="D_800A1350"))
+            rodata_symbol="D_800A1350", literal_objects=[("D_800A1390", child)]))
         cls.qualified_owner = cls.output / "qualified-owner.o"
         subprocess.run(["mips-linux-gnu-as", "-EB", "-mtune=vr4300", "-march=vr4300",
                         "-mabi=32", "-I", str(cls.root / "conker/include"),
@@ -282,8 +289,8 @@ class GameWeightedEventEmitterGuardMatchTests(unittest.TestCase):
                 normalized.pop(offset, None)
         return bytes(result), normalized
 
-    def test_01_all_44_checked_words_close_the_complete_retail_slot(self):
-        self.assertEqual(len(self.rows), 44)
+    def test_01_all_four_checked_words_close_the_complete_retail_slot(self):
+        self.assertEqual(len(self.rows), 4)
         self.assertEqual(tuple(int(row["offset"], 0) for row in self.rows), match.OFFSETS)
         self.assertTrue(all(row["filename"] == match.FILENAME and
                             row["function"] == match.FUNCTION and
@@ -338,9 +345,12 @@ class GameWeightedEventEmitterGuardMatchTests(unittest.TestCase):
                                          word_patches_path=path,
                                          filename=match.FILENAME)
                 failures += 1
-        self.assertEqual(failures, 88)
+        self.assertEqual(failures, 8)
 
     def test_04_actual_owner_preserves_all_28_neighbors_and_relocations(self):
+        raw = self.function_blob(self.compact_owner, match.FUNCTION)
+        self.assertEqual(raw, self.function_blob(self.candidate, match.FUNCTION))
+        self.assertEqual(raw[1], self.normalized_candidate()[1])
         production = self.root / "conker/build/src/game/generated_113D60.c.o"
         _, production_functions, _ = parse_object(production)
         _, qualified_functions, _ = parse_object(self.qualified_owner)
