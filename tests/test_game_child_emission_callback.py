@@ -28,6 +28,7 @@ class GameChildEmissionCallbackTests(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
         source = (cls.root / 'conker/src/game/generated_113D60.c').read_text()
+        source += (cls.root / 'conker/src/game/weighted_emitter.c').read_text()
         source += (cls.root / 'conker/include/game/event_payload.h').read_text()
         source += (cls.root / 'conker/src/game/child_emission.c').read_text()
         helper = (cls.root / 'conker/src/game_16EE20.c').read_text()
@@ -38,7 +39,7 @@ class GameChildEmissionCallbackTests(unittest.TestCase):
         cls.spherical = re.search(r'void func_151436B4\([^;{}]+\) \{\n.*?\n\}', helper, re.S).group(0)
         cls.wrapper = re.search(r'void \*func_15130374\([^;{}]+\) \{\n.*?\n\}', wrapper, re.S).group(0)
         cls.vertex = re.search(r'typedef struct \{\s*f32 x;\s*f32 y;\s*f32 z;\s*\} vertex;', header).group(0)
-        cls.types = ('typedef unsigned char u8; typedef signed char s8; typedef short s16; '
+        cls.types = ('typedef unsigned int size_t; typedef unsigned char u8; typedef signed char s8; typedef short s16; '
                      'typedef int s32; typedef unsigned int u32; typedef float f32;\n'
                      '#define NULL ((void *)0)\n') + cls.vertex + '\n'
         cls.layouts = '\n'.join(re.search(r'typedef struct ' + name + r' \{.*?\} ' + name + ';',

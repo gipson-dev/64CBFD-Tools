@@ -16,7 +16,7 @@ from tools.pad_generated_object import parse_object
 
 FUNCTION = 'func_150E8B1C'
 FILENAME = 'generated_113D60'
-SOURCE = 'conker/src/game/generated_113D60.c'
+SOURCE = 'conker/src/game/weighted_emitter.c'
 ENTRY = 0x150E8B1C
 ROM = 0x115FCC
 WORDS = 144
@@ -61,6 +61,16 @@ void *memcpy(void *, const void *, u32);
 '''
 
 
+def runtime_reference(body):
+    """Preserve the single-line snapshot used by the old four-guard IDO build."""
+    start = body.index("#ifdef RETAIL_EVENT_LITERALS")
+    runtime = body.index("#else", start) + len("#else")
+    end = body.index("#endif", runtime)
+    loop = body.index("do {", end) + len("do {")
+    snapshot = " ".join(body[runtime:end].split())
+    return body[:start] + "        " + snapshot + " do {" + body[loop:]
+
+
 def candidate_source(root):
     source = (root / SOURCE).read_text()
     source += (root / 'conker/include/game/event_payload.h').read_text()
@@ -68,7 +78,7 @@ def candidate_source(root):
         source, re.S).group(0) for name in ('EventPayload113D60', 'WorldPosition113D60',
         'EventPositionPayload113D60', 'EventWeightNode113D60'))
     body = re.search(r'void ' + FUNCTION + r'\([^;{}]+\) \{\n.*?\n\}', source, re.S).group(0)
-    return TYPES + layouts + DECLARATIONS + body + '\n'
+    return TYPES + layouts + DECLARATIONS + runtime_reference(body) + '\n'
 
 
 def compile_candidate(root, output):

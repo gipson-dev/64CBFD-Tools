@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.experiments.game_weighted_event_emitter_guard_match import runtime_reference
 from tools.tests import test_game_random_curve_record as curve
 
 
@@ -17,6 +18,7 @@ class GameWeightedEventEmitterTests(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2]
         source = (cls.root/'conker/src/game/generated_113D60.c').read_text()
+        source += (cls.root / 'conker/src/game/weighted_emitter.c').read_text()
         source += (cls.root / 'conker/include/game/event_payload.h').read_text()
         cls.body = re.search(r'void func_150E8B1C\([^;{}]+\) \{\n.*?\n\}',source,re.S).group(0)
         cls.creator = re.search(r'void func_150E8A80\(void\) \{\n.*?\n\}',source,re.S).group(0)
@@ -322,16 +324,15 @@ if(error || creatorCalls!=1 || floatCalls!=3 || pointCalls!=2 || selected[0]!=0 
                                0x150ADA20,0x15149130,0x10022EC0])
         with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as source:
             rows=[r for r in csv.DictReader(source) if r['function']=='func_150E8B1C']
-        self.assertEqual([int(row['offset'],0) for row in rows],
-                         [0x0BC, 0x0D0, 0x15C, 0x170])
+        self.assertEqual(rows, [])
 
-    def test_ido_complete_slot_footprint(self):
+    def test_runtime_coefficient_reference_footprint(self):
         compiler=self.root/'ido/ido5.3_recomp/cc'
         if not compiler.is_file() or any(shutil.which(n) is None for n in
                 ('mips-linux-gnu-ld','mips-linux-gnu-objcopy')):
             self.skipTest('IDO/MIPS tools are unavailable')
         source,obj,elf,binary,script=(self.path/('weighted'+s) for s in ('.c','.o','.elf','.bin','.ld'))
-        source.write_text(self.types+self.layouts+self.declarations+self.body+'\n')
+        source.write_text(self.types+self.layouts+self.declarations+runtime_reference(self.body)+'\n')
         result=subprocess.run([str(compiler),'-c','-32','-G','0','-Xfullwarn','-Xcpluscomm',
             '-signed','-nostdinc','-non_shared','-Wab,-r4300_mul','-mips2','-o32','-O2','-g3',
             '-o',str(obj),str(source)],capture_output=True,text=True)
@@ -357,7 +358,7 @@ if(error || creatorCalls!=1 || floatCalls!=3 || pointCalls!=2 || selected[0]!=0 
         padded=data[:count*4]+bytes(576-count*4)
         differences=sum(a!=b for a,b in zip(struct.unpack('>144I',padded),struct.unpack('>144I',retail)))
         self.assertEqual(differences,4)
-        print('weighted emitter slot:',{'body_words':count,'slot_words':144,
+        print('weighted emitter runtime reference:',{'body_words':count,'slot_words':144,
               'frame_bytes':0x10000-(words[0]&0xFFFF),'different_words':differences})
 
 

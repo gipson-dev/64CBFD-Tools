@@ -3,11 +3,11 @@
 import csv
 import io
 from pathlib import Path
-import shlex
 import struct
 import subprocess
 import unittest
 
+from tools.tests.weighted_emitter_owner import build_owner
 from tools.check_game_data_layout import audit_layout
 from tools.experiments import game_extended_weighted_emitter_guard_match as match
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
@@ -50,19 +50,7 @@ class GameExtendedWeightedEmitterGuardMatchTests(unittest.TestCase):
         if installed:
             raise AssertionError("The weighted emitter must compile without guards")
 
-        # Replay the production owner recipe, including the split child literal pool.
-        game = cls.root / "conker"
-        obj = "build/src/game/generated_113D60.c.o"
-        cls.qualified_owner = cls.output / "generated_113D60.c.o"
-        target = str(cls.qualified_owner.relative_to(game))
-        plan = subprocess.check_output(["make", "-Bn", obj], cwd=game, text=True)
-        commands = [cmd for line in plan.splitlines() if obj in line and not line.startswith("rm ")
-                    for cmd in line.split(" && ") if cmd.strip() != ":"]
-        if len(commands) != 6 or "child_emission.c" not in commands[1] or "weighted_event.c" not in commands[2]:
-            raise ValueError("Unexpected emitter build recipe")
-        for cmd in commands:
-            args = shlex.split(cmd.replace(obj, target))
-            subprocess.run(args, cwd=game, check=True, capture_output=True)
+        cls.qualified_owner = build_owner(cls.root, cls.output)
 
     @staticmethod
     def function_blob(path, name):

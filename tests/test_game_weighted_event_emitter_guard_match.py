@@ -12,7 +12,7 @@ from tools.check_game_data_layout import audit_layout
 from tools.experiments import game_weighted_event_emitter_guard_match as match
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 from tools.experiments.game_four_head_lookup_match import payload
-from tools.experiments.game_remaining_donor_candidates import compile_owner
+from tools.tests.weighted_emitter_owner import build_owner
 from tools.pad_generated_object import emit_padded_assembly, parse_object, parse_relocation_spec
 from tools.tests.test_game_actor_triangle_transform_match import TriangleOracle, put
 from tools.tests.test_game_queued_segment_writer import STACK
@@ -201,38 +201,9 @@ class GameWeightedEventEmitterGuardMatchTests(unittest.TestCase):
         with cls.current_guards.open(newline="") as stream:
             installed = [row for row in csv.DictReader(stream)
                          if row["function"] == match.FUNCTION]
-        cls.installed = bool(installed)
         if installed:
-            if installed != cls.rows:
-                raise ValueError("Installed weighted-emitter guards differ from qualification")
-            combined = current
-        else:
-            if not current.endswith((b"\n", b"\r")):
-                raise ValueError("Guard table has no terminating newline")
-            combined = current + match.suffix_bytes(cls.rows)
-        cls.combined_guards = cls.output / "qualified-guards.csv"
-        cls.combined_guards.write_bytes(combined)
-
-        owner_source = (cls.root / match.SOURCE).read_text()
-        cls.compact_owner, diagnostics = compile_owner(
-            cls.root, cls.output, owner_source, "qualified-owner-compact")
-        if diagnostics:
-            raise ValueError("Weighted-emitter owner compiler diagnostics changed: " + diagnostics)
-        child, diagnostics = compile_owner(
-            cls.root, cls.output, (cls.root / "conker/src/game/child_emission.c").read_text(),
-            "child-emission")
-        if diagnostics:
-            raise ValueError(diagnostics)
-        cls.owner_asm = cls.output / "qualified-owner.s"
-        cls.owner_asm.write_text(emit_padded_assembly(
-            cls.compact_owner, cls.root / "conker/asm/113D60.s",
-            word_patches_path=cls.combined_guards, filename=match.FILENAME,
-            rodata_symbol="D_800A1350", literal_objects=[("D_800A1390", child)]))
-        cls.qualified_owner = cls.output / "qualified-owner.o"
-        subprocess.run(["mips-linux-gnu-as", "-EB", "-mtune=vr4300", "-march=vr4300",
-                        "-mabi=32", "-I", str(cls.root / "conker/include"),
-                        "-o", str(cls.qualified_owner), str(cls.owner_asm)],
-                       check=True, capture_output=True)
+            raise AssertionError("The weighted emitter must compile without guards")
+        cls.qualified_owner = build_owner(cls.root, cls.output)
 
     @staticmethod
     def function_blob(path, name):
@@ -348,9 +319,6 @@ class GameWeightedEventEmitterGuardMatchTests(unittest.TestCase):
         self.assertEqual(failures, 8)
 
     def test_04_actual_owner_preserves_all_28_neighbors_and_relocations(self):
-        raw = self.function_blob(self.compact_owner, match.FUNCTION)
-        self.assertEqual(raw, self.function_blob(self.candidate, match.FUNCTION))
-        self.assertEqual(raw[1], self.normalized_candidate()[1])
         production = self.root / "conker/build/src/game/generated_113D60.c.o"
         _, production_functions, _ = parse_object(production)
         _, qualified_functions, _ = parse_object(self.qualified_owner)
@@ -364,7 +332,27 @@ class GameWeightedEventEmitterGuardMatchTests(unittest.TestCase):
             neighbors += 1
         self.assertEqual(neighbors, 28)
         self.assertEqual(self.function_blob(self.qualified_owner, match.FUNCTION),
-                         self.normalized_candidate())
+                         self.function_blob(production, match.FUNCTION))
+
+    def test_07_direct_literal_object_matches_reference_and_live_slot(self):
+        compact = Path(str(self.qualified_owner) + ".weighted_emitter.compact")
+        raw, refs = self.function_blob(compact, match.FUNCTION)
+        fitted, bindings = self.function_blob(self.qualified_owner, match.FUNCTION)
+        self.assertEqual(raw, fitted)
+        self.assertEqual(bindings, {
+            off: [(kind, "D_800A1384" if symbol == ".rodata" else symbol)
+                  for kind, symbol in entries]
+            for off, entries in refs.items()
+        })
+        # Compare the contiguous pool with the historical three distinct symbols.
+        canonical = bytearray(fitted)
+        for i, (hi, lo) in enumerate(((144, 188), (192, 196), (200, 208))):
+            self.assertEqual(struct.unpack_from(">H", raw, lo + 2)[0], 4 * i)
+            struct.pack_into(">H", canonical, lo + 2, 0)
+            for offset, kind in ((hi, "R_MIPS_HI16"), (lo, "R_MIPS_LO16")):
+                self.assertEqual(bindings[offset], [(kind, "D_800A1384")])
+                bindings[offset] = [(kind, f"D_{0x800A1384 + 4 * i:08X}")]
+        self.assertEqual((bytes(canonical), bindings), self.normalized_candidate())
 
     def test_05_raw_c_guest_execution_matches_retail_callbacks_and_state(self):
         retail = struct.unpack_from(">%dI" % match.WORDS,
@@ -416,7 +404,7 @@ class GameWeightedEventEmitterGuardMatchTests(unittest.TestCase):
         expected[offset:offset + len(retail)] = retail
         changed = [index for index, (before, after) in enumerate(zip(current, expected))
                    if before != after]
-        self.assertTrue(self.installed or changed)
+        self.assertEqual(changed, [])
         self.assertTrue(all(offset <= index < offset + len(retail) for index in changed))
         predicted = self.output / "expected-conker.us.elf"
         predicted.write_bytes(expected)
