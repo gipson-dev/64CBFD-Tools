@@ -464,7 +464,7 @@ for(phase=0;phase<4;phase++) {
             self.assertEqual(words[0] & 0xFFFF, 0xFFB8 if size == 256 else 0xFFD0)
             with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source:
                 self.assertEqual(sum(row['function'] == name for row in csv.DictReader(source)),
-                                 54 if name == 'func_1513264C' else 0)
+                                 52 if name == 'func_1513264C' else 0)
         self.assertIn('void *func_1502B6BC(s32 *size,',
                       (self.root / 'conker/src/game_57FA0.c').read_text())
         for path, name in (('game/generated_139FC0.c', 'func_1510CE60'),
@@ -489,7 +489,7 @@ for(phase=0;phase<4;phase++) {
         self.assertEqual(result.stdout + result.stderr, '')
         compact, _, _ = match_progress.load_elf_functions(str(obj), 'mips-linux-gnu-objdump')
         sizes = {'func_1513264C': 256, 'func_15132A4C': 15, 'func_151336A8': 46}
-        measured = {'func_1513264C': (256, 0x48, 54, '597ddb88e2fac4d626ec9ac5af9aa6f9d89cd6bbded0aee2435700a6c58e8c9a'),
+        measured = {'func_1513264C': (256, 0x48, 52, '4e395f5d007e213724b510b32ab9e11d8178de1993245c766920f2ab9980d080'),
                     'func_151336A8': (46, 0x30, 0, 'bcc5a75d799670a4fe870c852b34ab2a2162245941d52b98e5ba20e301106322'),
                     'func_15132A4C': (15, 0x28, 0, 'ffae9cfd67fff9633201e9af3484a65b32dbb9f1c3222dd9170fe0fc8d43ceeb')}
         for name, size in sizes.items():
@@ -536,6 +536,10 @@ for(phase=0;phase<4;phase++) {
             retail = struct.unpack_from('>' + str(size) + 'I', self.rom, first)
             self.assertEqual(production[name], list(retail))
             differences = {4*i for i, (a, b) in enumerate(zip(slot, retail)) if a != b}
+            if name == 'func_1513264C':
+                # The resource store and incoming value load are now direct.
+                self.assertEqual(slot[211:213], list(retail[211:213]))
+                self.assertEqual(slot[213], 0xA2000150)  # sb zero, 0x150(s0)
             self.assertEqual(len(differences), measured[name][2])
             self.assertSetEqual(differences, {int(r['offset'], 0) for r in guards if r['function'] == name})
             self.assertEqual(hashlib.sha256(struct.pack('>' + str(size) + 'I', *slot)).hexdigest(), measured[name][3])
