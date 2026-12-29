@@ -18,9 +18,9 @@ def filtered(x):
 def fixtures():
     rng = random.Random(781)
     axes = [-128, -8, -7, -1, 0, 7, 8, 127]
-    for case in range(256):
-        mode = 29 if case & 16 else 3
-        limit = (case // 3) % 6 - 1
+    for case in range(512):
+        mode = 29 if case < 256 and case & 16 else 3
+        limit = (case // 3) % 6 - 1 if case < 256 else case - 384
         flags = ((case >> 5 & 1)*2, (case >> 6 & 1)*2)
         ports = rng.choices([0, 1, 2, 3, 4, 255], k=4) if case & 128 else [0, 1, 2, 3]
         history = [rng.randrange(65536) for _ in range(20)]
@@ -110,7 +110,10 @@ class ControllerPollTests(unittest.TestCase):
                 self.assertEqual(delta & ~fields, 0)
                 self.assertEqual(word & fields, int(row["replacement"], 0) & fields)
                 struct.pack_into(">I", direct, at, word ^ delta)
-        self.assertEqual(len(changed), 63)
+        # Only the two history loop bounds and button snapshots need remapping.
+        bounds = {147, 148, 199, 220, 221, 270}
+        snapshots = {155, 158, 160, 162, 226, 229, 232}
+        self.assertEqual(changed, {4 * i for i in bounds | snapshots})
         for code in (retail, bytes(direct)):
             u.mem_write(ENTRY, code)
             u.ctl_remove_cache(ENTRY, ENTRY+1112)
