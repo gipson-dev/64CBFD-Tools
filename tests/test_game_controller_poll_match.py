@@ -107,13 +107,13 @@ class ControllerPollTests(unittest.TestCase):
                 delta = int(row["expected"], 0) ^ int(row["replacement"], 0)
                 op = word >> 26
                 fields = 0x03FFF800 if op == 0 else 0x03E00000 if op == 1 else 0x03FF0000
-                self.assertEqual(delta & ~fields, 0)
+                self.assertEqual(delta, 1 << 16)
+                self.assertEqual((word >> 16) & 31, 3)
                 self.assertEqual(word & fields, int(row["replacement"], 0) & fields)
                 struct.pack_into(">I", direct, at, word ^ delta)
-        # Only the physical history loop still needs register remapping.
-        bounds = {147, 148, 199}
+        # Only the physical button mask moves from v0 to v1.
         snapshots = {155, 158, 160, 162}
-        self.assertEqual(changed, {4 * i for i in bounds | snapshots})
+        self.assertEqual(changed, {4 * i for i in snapshots})
         for code in (retail, bytes(direct)):
             u.mem_write(ENTRY, code)
             u.ctl_remove_cache(ENTRY, ENTRY+1112)
