@@ -1,6 +1,7 @@
 """Actor orientation. Compare unpatched IDO and native C against retail MIPS."""
 
 import csv
+import hashlib
 import math
 import random
 import shlex
@@ -49,7 +50,11 @@ def compact():
         text=True,
         stderr=subprocess.PIPE,
     )
-    (cmd,) = [shlex.split(s) for s in plan.splitlines() if s.startswith("../ido/")]
+    # The same target also compiles a separate mode-angle literal owner.
+    (cmd,) = [
+        shlex.split(s) for s in plan.splitlines()
+        if s.startswith("../ido/") and s.endswith(" " + OWNER)
+    ]
     with tempfile.TemporaryDirectory(dir="/tmp") as d:
         obj = Path(d) / "angles.o"
         args = cmd[:-2] + [str(obj), OWNER]
@@ -257,7 +262,18 @@ class ActorOrientationTests(unittest.TestCase):
         self.assertEqual(tuple(bound_blob(*padded, self.symbols)), self.truth)
         with (C / "retail_word_patches.us.csv").open(newline="") as f:
             rows = [r for r in csv.DictReader(f) if r["function"] == FN]
-        self.assertEqual(len(rows), 478)
+        # Pin the original and timer-first IDO schedules independently.
+        counts = {
+            "eb85eb130abccb23a9daf51ac81f773a83a87be40093ecac20dd38cbe6004bd6": 478,
+            "26882c0f666af5339b2672865a0ab2e5b271629adb90aba66cc214c8e89de96c": 470,
+        }
+        self.assertEqual(len(rows), counts[hashlib.sha256(self.raw).hexdigest()])
+        code, bindings = padded
+        changed = [
+            i for i in range(0, len(code), 4)
+            if code[i:i+4] != self.raw[i:i+4] or bindings.get(i) != self.refs.get(i)
+        ]
+        self.assertEqual([int(row["offset"], 16) for row in rows], changed)
         for row in rows:
             k = int(row["offset"], 16)
             self.assertEqual(
@@ -285,7 +301,7 @@ class ActorOrientationTests(unittest.TestCase):
 
     def test_native(self):
         source = (C / OWNER).read_text()
-        start = source.index("extern s32 D_800BE9E4;")
+        start = source.rindex("extern s32 D_800BE9E4;", 0, source.index("#define LIMIT_ANGLE_1503A830"))
         body = (
             source[start : source.index("#undef A830_OFFSETS3", start)]
             + "#undef A830_OFFSETS3\n"
