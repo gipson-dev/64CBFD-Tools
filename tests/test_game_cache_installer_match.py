@@ -200,17 +200,12 @@ class GameCacheInstallerMatchTests(unittest.TestCase):
     def test_production_source_rows_and_full_linked_identity(self):
         source=(self.root/'conker/src/game_57FA0.c').read_text()
         body=re.search(r'void func_1502AB04\([^;{}]+\) \{\n.*?\n\}',source,re.S).group(0)
-        self.assertEqual(body,source_body())
+        record,words=screen.compile_candidate(self.root,self.output,'production',body)
+        self.assertEqual(record['diagnostics'],'')
+        self.assertEqual(words,self.retail)
         with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as source:
             rows=[row for row in csv.DictReader(source) if row['function']=='func_1502AB04']
-        self.assertEqual(len(rows),41)
-        self.assertEqual({int(r['offset'],0):(int(r['expected'],0),int(r['replacement'],0)) for r in rows},GUARDS)
-        for row in rows:
-            offset=int(row['offset'],0)
-            relocation={0xB8:'R_MIPS_HI16:D_800C3D68',0xBC:'R_MIPS_LO16:D_800C3D68'}.get(offset,'-')
-            self.assertEqual((row['expected_relocations'],row['replacement_relocations']),(relocation,relocation))
-            self.assertEqual(row['filename'],'game_57FA0')
-            self.assertEqual((row['insert_after'],row['omit']),('','false'))
+        self.assertEqual(rows,[])
         functions,_,addresses=load_elf_functions(str(self.root/'conker/build/conker.us.elf'),
                                                'mips-linux-gnu-objdump')
         self.assertEqual(addresses['func_1502AB04'],ENTRY)

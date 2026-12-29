@@ -338,7 +338,7 @@ for(phase=0;phase<2;phase++) {
         relocations=subprocess.run(['mips-linux-gnu-objdump','-r',str(obj)],check=True,capture_output=True,text=True).stdout
         call_offsets=[int(offset,16) for offset in re.findall(r'(?m)^([0-9a-f]+)\s+R_MIPS_26\s+func_1502AB04\s*$',relocations)]
         self.assertEqual(len(call_offsets),1)
-        measured={'func_1502AB04':(97,97,0x28,41,'a6bca817be8a9ee74df0bc7e91206bd401525478a5f4c39ffb832a9eed82a9bf'),
+        measured={'func_1502AB04':(97,97,0x28,0,'5a09e7939b851c8e3d0a343734616143e0bf832772738360c854b73d30fdc22e'),
                   'func_1502AC88':(159,159,0xA0,0,'78b570cec704115f1ab2f832a78373a1e6e0038b65735e868197083d96e37b05'),
                   'func_1502B350':(86,86,0x30,0,'f176b2891cb5a8aa6f60461047ea78f4b4e7958fcaef18fb41b9d0c1ccdc31ae')}
         rom=(self.root/'conker/conker.us.bin').read_bytes()
@@ -354,11 +354,7 @@ for(phase=0;phase<2;phase++) {
             self.assertEqual(count,body)
             self.assertEqual(words[count:],[0]*(len(words)-count))
             slot=words[:count]+[0]*(size-count)
-            if name=='func_1502AB04':
-                from tools.tests.test_game_cache_installer_match import apply_linked_guards
-                self.assertEqual(production[name],apply_linked_guards(slot))
-            else:
-                self.assertEqual(production[name],slot)
+            self.assertEqual(production[name],slot)
             self.assertEqual(placed[name],int(name[5:],16))
             self.assertEqual(0x10000-(slot[0]&0xFFFF),frame)
             first=0x2D4B0+placed[name]-0x15000000
