@@ -24,11 +24,6 @@ NAME = "func_15029BB8"
 def guards(raw, refs):
     w = struct.unpack(">826I", raw)
     out = list(w)
-    # Independent state writes and gain calculation before the sound callback.
-    out[168:182] = [
-        w[i]
-        for i in (170, 173, 171, 172, 168, 169, 175, 176, 174, 177, 179, 180, 181, 178)
-    ]
 
     def rename(lo, hi, mapping):
         for i in range(lo, hi + 1):
@@ -105,6 +100,7 @@ def native(body, inputs, want):
                 )
             print(opt, len(got))
         for old, new in [
+            ("sound->channel = channel;", "sound->channel = channel ^ 1;"),
             ("0x7FFF", "0x6FFF"),
             ("0x800;", "0x801;"),
             ("2.0f *", "3.0f *"),
@@ -329,8 +325,7 @@ def compile_candidate(body):
         shlex.split(line)
         for line in make.splitlines()
         if line.startswith("../ido/")
-        and line.endswith(" " + SOURCE)
-        and "nounroll" not in line
+        and line.endswith(" -o build/" + SOURCE + ".o.compact " + SOURCE)
     ]
     assert args[-3] == "-o" and "-O2" in args and "-g3" in args
     with tempfile.TemporaryDirectory() as tmp:
@@ -354,6 +349,7 @@ def compile_candidate(body):
 
     rows, adjusted, reloc = guards(raw, refs)
 
+    assert len(rows) == 74
     ledger = (C / "retail_word_patches.us.csv").read_text().splitlines()
     assert [line for line in ledger if f",{NAME}," in line] == rows
     adjusted = bound_blob(
@@ -397,6 +393,7 @@ class SequenceHandler(unittest.TestCase):
                     struct.unpack(">826I", code), struct.unpack(">826I", slot)
                 )
             ),
-            739,
+            752,
         )
+        self.assertEqual(code[168*4:182*4], slot[168*4:182*4])
         replay(slot, code, body, rom)
