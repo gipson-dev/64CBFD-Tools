@@ -15,7 +15,10 @@ from tools.tests.game_owner_pool import normalized_pools
 from tools.pad_generated_object import parse_object
 FN='func_151389A8';SOURCE='src/game_161520.c';OWNER='game_161520';EFFECTS_SOURCE='src/game/translation_units/161520_actor_point_effects.c'
 sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-SYMBOLS={n:r[1] for _,n,r,_ in symbol_rows((B/'conker/build/conker.us.elf').read_bytes()) if n}
+# The installed callback verifier resolves the current build. Historical replays
+# continue to require their pinned ELF unless a caller explicitly selects one.
+SYMBOL_ELF = Path(os.environ.get('CBFD_REBOUND_SYMBOL_ELF', B/'conker/build/conker.us.elf'))
+SYMBOLS={n:r[1] for _,n,r,_ in symbol_rows(SYMBOL_ELF.read_bytes()) if n}
 def commands(label):
     where=O/(label+'-make');target=where/(SOURCE+'.o');target.parent.mkdir(parents=True,exist_ok=True)
     q=subprocess.run(['make','-f',str(B/'conker/Makefile'),'-n','-B','-o','Makefile','BUILD_DIR='+where.relative_to(C).as_posix(),target.relative_to(C).as_posix()],cwd=C,capture_output=True,text=True);assert q.returncode==0,q.stderr
