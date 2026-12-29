@@ -240,6 +240,9 @@ class GameTrailEffectConstructorGuardMatchTests(unittest.TestCase):
 
     def test_04_compiled_semantic_controls_are_effective(self):
         body = candidate.SELECTED
+        # Exercise the copy in both the original fixture and the live packet view.
+        size, = [expr for expr in ("sizeof(payload)", "sizeof(packet.bytes)") if expr in body]
+        self.assertEqual(body.count(size), 1)
         variants = {
             "duration": body.replace("duration + 16", "duration + 15", 1),
             "request-kind": body.replace("request.kind = 53", "request.kind = 54", 1),
@@ -251,7 +254,7 @@ class GameTrailEffectConstructorGuardMatchTests(unittest.TestCase):
             "payload-first": body.replace("payload.first = first", "payload.first = second", 1),
             "render-command": body.replace("0x220005", "0x220004", 1),
             "fade-flag": body.replace("fadeFlag = 2", "fadeFlag = 1", 1),
-            "copy-size": body.replace("sizeof(payload)", "8", 1),
+            "copy-size": body.replace(size, "8", 1),
             "return": body.replace("return created", "return NULL", 1),
         }
         self.assertEqual(len(variants), 12)
