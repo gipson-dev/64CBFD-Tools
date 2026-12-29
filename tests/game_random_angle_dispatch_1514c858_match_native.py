@@ -114,9 +114,23 @@ def main():
              'kind':('callback(3, index','callback(2, index'),'early-stop':('if (!callback(','if (callback('),
              'vertical-sign':('y - radius * quarter','y + radius * quarter'),
              'live-table':('        do {\n','        callback = (AngularCallback176A00)*entry;\n        do {\n')};controls=[]
+    # The direct loop computes all three coordinates before consulting the table.
+    slot = 'D_8008AA00[selector]'
+    direct = 'if (' + slot + ' != 0)' in code
+    if direct:
+        changes.update({
+            'start-word-width': ('(s16)start, radius, arg9', '(u8)start, radius, arg9'),
+            'kind': ('3, index, pointX', '2, index, pointX'),
+            'early-stop': ('if (!((AngularCallback176A00)', 'if (((AngularCallback176A00)'),
+            'live-table': (slot, 'cachedEntry'),
+        })
     for label,(old,new)in changes.items():
         assert old in code,label;bad=code.replace(old,new)
-        if label=='live-table':
+        if label == 'live-table' and direct:
+            assert code.count(slot) == 2 and bad.count('        do {') == 1
+            bad = bad.replace('        do {', '        { RadialCallback176A00 cachedEntry = ' + slot + ';\n        do {')
+            bad = bad.replace('while (index < (s16)count);', 'while (index < (s16)count); }')
+        elif label=='live-table':
             line='            callback = (AngularCallback176A00)*entry;';assert bad.count(line)==1;bad=bad.replace(line,'')
         f=O/('native-negative-v20-'+label+'.c');assert not f.exists();f.write_text(bad)
         status,_,debug=build_run(f,f.with_suffix(''),'-O2');assert status>0 and isinstance(debug,tuple),(label,status,debug);controls.append(dict(label=label,exit=status,debug=debug))
