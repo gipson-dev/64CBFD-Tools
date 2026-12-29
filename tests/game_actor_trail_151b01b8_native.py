@@ -7,8 +7,8 @@ from tools.tests.test_game_projected_packet_draw import native_command
 p=g.p
 TOKENS={name:0xffffffe0+i for i,name in enumerate(('matrix1','matrix2','surface','actor','source','point','position','angles','trail'))}
 
-def main():
-    out=p/'native-qualified-v2';out.mkdir(exist_ok=False);blob=bytearray();count=0
+def main(body=None, workdir=None, declarations=None):
+    out=(p if workdir is None else workdir)/'native-qualified-v2';out.mkdir(exist_ok=False);blob=bytearray();count=0
     for c in g.cases():
         initial=g.fixture(c);final,calls=g.reference(initial,c);assert len(calls)<=4
         blob+=struct.pack('<10I',*asdict(c).values())
@@ -23,12 +23,21 @@ def main():
     fixture=out/'fixtures.bin';fixture.write_bytes(blob)
     assembly=out/'fixtures.s';assembly.write_text('.section .rodata\n.balign 4\n.global fixture_rows\nfixture_rows:\n.incbin '+json.dumps(str(fixture.resolve()))+'\n.section .note.GNU-stack,"",@progbits\n')
     q=subprocess.run(['cc','-m32','-c',str(assembly),'-o',str(out/'fixtures.o')],capture_output=True,text=True);assert q.returncode==0 and not q.stderr,q.stderr
-    source=g.recovery.PIN['body'].replace('void func_151B01B8(', 'void invoke(',1)
-    template=Path(__file__).with_name('game_actor_trail_151b01b8_native.c.in').read_text().replace('@DECLARATIONS@',g.recovery.PIN['declarations']).replace('@COUNT@',str(count))
+    if body is None:
+        body = g.recovery.PIN['body']
+    source=body.replace('void func_151B01B8(', 'void invoke(',1)
+    record = 'selected.record' if 'selected.record[14]' in body else 'source'
+    template=Path(__file__).with_name('game_actor_trail_151b01b8_native.c.in').read_text()
+    if declarations is None:
+        declarations = g.recovery.PIN['declarations']
+    else:
+        # The installed angular trail interface passes an unsigned channel.
+        template = template.replace('s32 surface,s32 slot,s32 context', 's32 surface,u32 slot,s32 context')
+    template=template.replace('@DECLARATIONS@',declarations).replace('@COUNT@',str(count))
     changes={
         'heading-no-byte-wrap':('    u8 heading;','    u32 heading;'),
         'heading-low-half':('actor + 0x7A) >> 8','actor + 0x7A) >> 0'),
-        'disabled-type':('selected.record[14] != 2','selected.record[14] != 3'),
+        'disabled-type':(record+'[14] != 2',record+'[14] != 3'),
         'wrong-transform-matrix':('+ 0x180);','+ 0x184);'),
         'selector-always-zero':('trail.selector = 1;','trail.selector = 0;'),
         'wrong-duration':('trail.durationBase = 30;','trail.durationBase = 31;'),
