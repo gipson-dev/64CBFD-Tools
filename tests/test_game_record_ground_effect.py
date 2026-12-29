@@ -37,6 +37,9 @@ class GroundGuest(CameraRibbonOracle):
         delta, self.attempt, self.width, self.ground_case = case
         self.slot = int(delta/160)
         self.frame = STACK + signed(code[0] | 0xffff0000)
+        # Matrix, transform outputs and vertices are frame-relative. The previous
+        # triangle, slot and points array stay relative to the incoming SP.
+        assert STACK - self.frame in (288, 296)
         memory = dict.fromkeys(range(STACK-448, STACK+64), 0x5a)
         for start, length in ((REC, 160), (TRI, 48), (VTX, 64), (SURF, 16),
                               (0x800d3300, 48), (0x800dbe38, 16), (0x800dbef0, 8),
@@ -109,7 +112,7 @@ class GroundGuest(CameraRibbonOracle):
         elif target == EMIT and args[5]:
             for i in range(3):
                 p = read(self.memory, args[5]+4*i)
-                assert p == STACK-104+16*i
+                assert p == self.frame+0xb8+16*i
                 assert all(read(self.memory, p+2*j, 2) == int(10.75*i+j-11.875) & 65535 for j in range(3))
                 assert all(self.memory[p+j] == 0x5a for j in range(6, 16))
         for r in (*range(1, 16), 24, 25):
@@ -138,11 +141,12 @@ class GroundGuest(CameraRibbonOracle):
         else:
             height, valid = highest/256., self.ground_case != 4
         surface = 0xaabb00+winner if self.override else 0xabcde
-        seq.append((MATRIX, STACK-180, REC))
+        matrix = self.frame + 0x6c
+        seq.append((MATRIX, matrix, REC))
         if valid:
             for i in range(3):
-                seq.append((PROJECT, STACK-180, *(bits(100*((winner+i) % 3)+j-121) for j in range(3)),
-                            STACK-108, STACK-112, STACK-116))
+                seq.append((PROJECT, matrix, *(bits(100*((winner+i) % 3)+j-121) for j in range(3)),
+                            self.frame+0xb4, self.frame+0xb0, self.frame+0xac))
         seq.extend([(KIND, surface), (EMIT, bits(x), bits(height), bits(z), 1, surface & 31,
                                       STACK-28 if valid else 0, 0)])
         return seq
@@ -192,8 +196,43 @@ class GroundTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, syms), self.code)
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_150E4928']
-        self.assertEqual(len(rows), 53)
+        self.assertEqual(len(rows), 42)
         self.assertFalse(any(int(r['offset'], 16) in refs for r in rows))
+
+    def test_compiler_stream(self):
+        flags = """
+            -c -32 -G 0 -Xfullwarn -Xcpluscomm -signed -nostdinc -non_shared
+            -Wab,-r4300_mul -D_LANGUAGE_C -D_FINALROM -DF3DEX_GBI_2 -D_MIPS_SZLONG=32
+            -woff 649,838 -I . -I include -I include/2.0L -I include/2.0L/PR
+            -I include/libc -I src/libultra/os -I src/libultra/audio -I src/libultra/io
+            -O2 -g3 -mips2 -o32
+        """.split()
+        name = 'func_150E4928'
+        with tempfile.TemporaryDirectory(dir=C/'build') as tmp:
+            obj = Path(tmp).relative_to(C)/'scatter.o'
+            subprocess.run(['../ido/ido5.3_recomp/cc', *flags, '-o', obj,
+                            'src/game/translation_units/111670_ground_scatter.c'], cwd=C, check=True)
+            raw, refs = payload(C/obj, name)
+        fitted, bindings = payload(C/'build/src/game/generated_111670.c.o', name)
+        self.assertEqual(refs, bindings)
+        self.assertEqual(len(raw), 916)
+        self.assertEqual(raw[:4], bytes.fromhex('27bdfed8'))
+        # Both loads must read incoming SP - 32, even on a minimum-only hit list.
+        self.assertEqual(raw[39*4:40*4], bytes.fromhex('8fb20108'))
+        self.assertEqual(fitted[40*4:41*4], bytes.fromhex('8fb20100'))
+        changes = {i: (int.from_bytes(raw[i:i+4], 'big'), int.from_bytes(fitted[i:i+4], 'big'))
+                   for i in range(0, 916, 4) if raw[i:i+4] != fitted[i:i+4]}
+        with (C/'retail_word_patches.us.csv').open() as ledger:
+            expected = {int(r['offset'], 0): (int(r['expected'], 0), int(r['replacement'], 0))
+                        for r in csv.DictReader(ledger) if r['function'] == name}
+        self.assertEqual(changes, expected)
+        self.assertTrue(changes.keys().isdisjoint(4*i for i in
+                        (120, 136, 138, 149, 150, 161, 165, 183, 189, 194, 203)))
+        elf = (C/'build/conker.us.elf').read_bytes()
+        syms = {n: r[1] for _, n, r, _ in symbol_rows(elf) if n}
+        self.code = bound_blob(raw, refs, syms)
+        self.test_paths()
+        self.test_changed_width()
 
     def test_native(self):
         source = (C/'src/game/translation_units/111670_ground_scatter.c').read_text()
