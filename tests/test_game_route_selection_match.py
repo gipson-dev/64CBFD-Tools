@@ -3,9 +3,13 @@ import csv
 import math
 from pathlib import Path
 import struct
+import subprocess
+import tempfile
 import unittest
 
-from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+from tools.experiments.game_paired_ground_constructor_match import payload
+from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.tests.test_game_actor_triangle_transform_match import TriangleOracle
 
 ENTRY = 0x15077508
@@ -154,7 +158,24 @@ class RouteSelectionTests(unittest.TestCase):
                 self.assertEqual(installed[offset // 4],
                                  resolve(row['replacement'], row['replacement_relocations']))
                 original[offset // 4] = resolve(row['expected'], row['expected_relocations'])
-        self.assertEqual(len(seen), 91)
+        self.assertEqual(len(seen), 87)
+        # Width stays in f18 and spills at SP + 0x4c across the random draw.
+        self.assertTrue(seen.isdisjoint(4*i for i in (183, 195, 196, 199)))
+        flags = """
+            -c -32 -G 0 -Xfullwarn -Xcpluscomm -signed -nostdinc -non_shared
+            -Wab,-r4300_mul -D_LANGUAGE_C -D_FINALROM -DF3DEX_GBI_2 -D_MIPS_SZLONG=32
+            -woff 649,838 -I . -I include -I include/2.0L -I include/2.0L/PR
+            -I include/libc -I src/libultra/os -I src/libultra/audio -I src/libultra/io
+            -O2 -g3 -mips2 -o32
+        """.split()
+        with tempfile.TemporaryDirectory(dir=root / 'build') as tmp:
+            obj = Path(tmp).relative_to(root) / 'route.o'
+            subprocess.run(['../ido/ido5.3_recomp/cc', *flags, '-o', obj, 'src/game_A28B0.c'],
+                           cwd=root, check=True)
+            data, refs = payload(root / obj, 'func_15077508')
+        symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
+        self.assertEqual(len(refs), 21)
+        self.assertEqual(list(bound_blob(data, refs, symbols)), original)
         visited = set()
         for case in range(864):
             with self.subTest(case=case):
