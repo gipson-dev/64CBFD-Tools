@@ -192,6 +192,11 @@ class WindowCode(faults.TrackedCode):
 
 def controls():
     body = candidate.SELECTED_MATCH
+    route = "ownerAfter" if "ownerAfter" in body else "owner"
+    snapshot = "    payload.ownerState = *(OwnerState1515AA84 *)(owner + 0x84);\n"
+    after = "    ownerAfter = owner;\n" if route == "ownerAfter" else "    random = func_150ADA20();\n"
+    if body.count(snapshot) != 1 or body.count(after) != 1:
+        raise AssertionError("Missing snapshot or post-RNG insertion point")
     variants = {
         "negative-zero": body.replace("payload.zero = 0.0f",
                                        "payload.zero = -0.0f", 1),
@@ -201,19 +206,18 @@ def controls():
                                      "payload.scalar = 0.0f", 1),
         "wrong-state-offset": body.replace("owner + 0x84",
                                            "owner + 0x80", 1),
-        "wrong-range": body.replace("range->rangeMinusOne",
-                                    "range->minimum", 1),
+        # Using minimum as the range could trap on -1 before checking the result.
+        "wrong-range": body.replace("range->rangeMinusOne + 1U",
+                                    "range->rangeMinusOne + 2U", 1),
         "wrong-kind": body.replace("0x3F", "0x3E", 1),
         "wrong-token": body.replace("(void *)0x3C", "(void *)0x38", 1),
-        "wrong-route": body.replace("ownerAfter[1]", "ownerAfter[2]", 1),
+        "wrong-route": body.replace(route + "[1]", route + "[2]", 1),
         "short-copy": body.replace("sizeof(payload)",
                                     "sizeof(payload) - 1", 1),
         "wrong-destination": body.replace("record + 0x28",
                                           "record + 0x24", 1),
-        "late-state-copy": body.replace(
-            "    payload.ownerState = *(OwnerState1515AA84 *)(owner + 0x84);\n",
-            "", 1).replace("    ownerAfter = owner;",
-                            "    ownerAfter = owner;\n    payload.ownerState = *(OwnerState1515AA84 *)(ownerAfter + 0x84);", 1),
+        "late-state-copy": body.replace(snapshot, "", 1).replace(
+            after, after + snapshot.replace("owner +", route + " +"), 1),
     }
     if any(value == body for value in variants.values()):
         raise AssertionError("An extended-payload control did not alter the source")
@@ -325,8 +329,7 @@ def run_native(label, body, optimization, expected):
     if compiled.returncode:
         raise AssertionError(compiled.stderr)
     executed = subprocess.run([str(binary)], capture_output=True, timeout=30)
-    if ((expected == 0 and executed.returncode != 0) or
-            (expected != 0 and executed.returncode == 0)):
+    if executed.returncode != expected:
         raise AssertionError((label, executed.returncode, executed.stderr))
 
 
