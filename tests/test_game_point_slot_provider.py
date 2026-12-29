@@ -116,7 +116,9 @@ class PointSlotProviderTests(unittest.TestCase):
         wrapper.write_text('#include <ultra64.h>\n'+source.previous.DECLARATIONS+source.previous.SELECTED)
         controls = {
             'wrong-first':source.SELECTED.replace('& 0xF','& 0x7'),
-            'exclusive-end':source.SELECTED.replace('(source->slotRange >> 4) + 1','(source->slotRange >> 4)'),
+            'exclusive-end':source.SELECTED.replace(
+                '(source->slotRange >> 4) + 1', '(source->slotRange >> 4)').replace(
+                '(end >> 4) + 1', '(end >> 4)'),
             'wrong-stride':source.SELECTED.replace('point += 8;','point += 4;'),
             'uncleared-prefix':source.SELECTED.replace('slots[index] = NULL;',
                 'slots[index] = (s16 *)source->points;',1),
