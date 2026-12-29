@@ -1,4 +1,5 @@
 """Check shared texture and palette updates across all 25 regular actor slots."""
+import csv
 import hashlib
 from pathlib import Path
 import shlex
@@ -17,36 +18,16 @@ def schedule(raw):
     order[23:26] = [24, 25, 23]
     order[236:265] = [240, 236, 237, 243, 239, 238, 241, 242,
                       *range(245, 263), 264, 263, 244]
-    order[311:321] = [312, 313, 311, *range(315, 321), 314]
-    order[362], order[364] = 364, 362
     order[482], order[484] = 484, 482
     assert sorted(order) == list(range(554))
     out = []
     for i, j in enumerate(order):
         w = words[j]
-        if i == 0:
-            w -= 8
-        if i in (27, 240, 243, 553):
-            w += 8
-        if i in (13, 37, 71, 74, 106, 109, 204, 207, 230, 233, 242, 258, 262,
-                 267, 278, 281, 284, 500, 525):
-            w += 12
-        if i in (239, 400, 404):
+        if i == 239:
+            # The branch moves four words earlier and keeps the same destination.
             w += 4
         if i == 224:
             w ^= (((w >> 21) ^ (w >> 16)) & 31) * 0x210000
-        if i in (319, 324, 327):
-            w ^= 1 << 16
-        if i in (321, 323):
-            w ^= 1 << 21
-        if i == 323:
-            w ^= 1 << 11
-        if i == 364:
-            w -= 1
-        if i == 447:
-            w -= 1 << 11
-        if i in (448, 449):
-            w -= 1 << 16
         out.append(w)
     return struct.pack('>554I', *out), order
 
@@ -269,10 +250,12 @@ class ActorVisualTest(unittest.TestCase):
             cwd=C, text=True)
         cmd, = [shlex.split(row) for row in recipe.replace('\\\n', ' ').splitlines()
                 if row.startswith('../ido/') and row.endswith('src/game_83300.c')
-                and '.paired.compact' not in row]
+                and 'game_83300.c.o.compact ' in row]
         with tempfile.TemporaryDirectory(dir=C / 'build') as tmp:
             src = Path(tmp) / 'visual.c'
-            src.write_text(cls.source)
+            preprocess = next(row for row in recipe.splitlines() if row.endswith(' > ' + cmd[-1]))
+            with src.open('wb') as output:
+                subprocess.run(shlex.split(preprocess.split(' > ')[0]), cwd=C, stdout=output, check=True)
             obj = src.with_suffix('.o')
             subprocess.run([*cmd[:-2], obj.relative_to(C), src.relative_to(C)],
                            cwd=C, check=True, capture_output=True)
@@ -282,8 +265,15 @@ class ActorVisualTest(unittest.TestCase):
 
     def test_schedule_and_callers(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         '2ff11ce343ee0d0a33b082c2720c33393baaaf15a71c081170fdb6259d1ac9c8')
-        self.assertEqual(schedule(self.raw)[0], self.gold)
+                         'cd25200e2713bb408d12ed865c7a18c9e6b93d3db247ee1ab7141aa970abc686')
+        adjusted, order = schedule(self.raw)
+        self.assertEqual(adjusted, self.gold)
+        self.assertEqual(self.raw[:4], bytes.fromhex('27bdff48'))  # 184-byte frame
+        expected = {i for i, j in enumerate(order) if i != j} | {224}
+        with (C / 'retail_word_patches.us.csv').open() as stream:
+            rows = [row for row in csv.DictReader(stream) if row['function'] == FN]
+        self.assertEqual(len(rows), 34)
+        self.assertEqual([int(row['offset'], 0) for row in rows], sorted(4*i for i in expected))
         start = elf_slot_offset(self.elf, ENTRY, 2216)
         self.assertEqual(self.elf[start:start+2216], self.gold)
         jal = struct.pack('>I', 0x0C000000 | ((ENTRY >> 2) & 0x3ffffff))
@@ -296,7 +286,7 @@ class ActorVisualTest(unittest.TestCase):
     def test_traces(self):
         gold = b''.join(replay(self.gold, self.rom))
         self.assertEqual(b''.join(replay(self.raw, self.rom)), gold)
-        for opt in ('-O0', '-O2'):
+        for opt in ('-O0', '-O2', '-O3'):
             result = native(self.source, opt)
             self.assertEqual(hashlib.sha256(result).digest(), hashlib.sha256(gold).digest())
         for old, new in [('updated[6] = 1;', 'updated[6] = 0;'), ('FX.fade + 20', 'FX.fade + 19'),
