@@ -11,6 +11,9 @@ def digest(observation):
 def main():
     root=Path(os.environ.get('CBFD_CONSUMER_ROOT',Path.cwd())).resolve();out=root/b.source.BUILD;body=b.source.SELECTED
     bad={'wrong_y_direction':body.replace('record->y -= record->speedY','record->y += record->speedY'),'unsigned_spin':body.replace('record->angleX += record->spinX','record->angleX += (u8)record->spinX'),'wrong_gravity_mode':body.replace('motionMode == 5','motionMode == 4'),'wrong_damping_direction':body.replace('-(record->speedX < 0 ? -1 : 1)','(record->speedX < 0 ? -1 : 1)'),'wrong_fade_rate':body.replace('(u32)ticks << 2','(u32)ticks << 1'),'zero_nibble_retirement':body.replace('(packed = record->retireNibbles) != 0','(packed = record->retireNibbles) >= 0')}
+    # Direct code returns early when the packed byte is zero.
+    if 'if (!record->retireNibbles ||' in body:
+        bad['zero_nibble_retirement'] = body.replace('!record->retireNibbles ||', '')
     assert all(v!=body for v in bad.values()) and len(set(bad.values()))==6
     s=(out/'selected.c').read_text();a=s.index('typedef struct {');z=s.index('} SettleFade1517A84C;',a)+len('} SettleFade1517A84C;')
     code='#include <ultra64.h>\ns32 func_150ADA20(void);\nvoid func_1516972C(void*);\nextern s32 D_800BE9E4;\n'+s[a:z]+'\n'+'\n'.join(v.replace(b.source.NAME,'candidate_'+str(i)) for i,v in enumerate([body,*bad.values()]))

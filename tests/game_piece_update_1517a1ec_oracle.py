@@ -157,6 +157,6 @@ def main():
             try:m=Oracle(changed,initial,c);m.run();verify(m,initial,c)
             except (AssertionError,KeyError):failed=True;break
         assert failed,name;killed.append(name)
-    report=dict(valid_cases=valid,predivision_zero_prefixes=zeroes,observed_words=len(seen),unvisited_word_indices=unvisited,dispatcher_cases=callers,descriptor_indices=[8,12,89],retail_guarded_full_state_prefixes=prefixes,negative_controls=killed,raw_access_reordering_explicit=True,aliased_global_guest_only=True)
+    report=dict(valid_cases=valid,predivision_zero_prefixes=zeroes,observed_words=len(seen),unvisited_word_indices=unvisited,dispatcher_cases=callers,descriptor_indices=[8,12,89],retail_guarded_full_state_prefixes=prefixes,negative_controls=killed,raw_access_reordering_explicit=programs[0]!=programs[1],aliased_global_guest_only=True)
     (out/'behavior.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True)
 if __name__=='__main__':main()
