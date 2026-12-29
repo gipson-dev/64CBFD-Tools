@@ -110,9 +110,9 @@ class ControllerPollTests(unittest.TestCase):
                 self.assertEqual(delta & ~fields, 0)
                 self.assertEqual(word & fields, int(row["replacement"], 0) & fields)
                 struct.pack_into(">I", direct, at, word ^ delta)
-        # Only the two history loop bounds and button snapshots need remapping.
-        bounds = {147, 148, 199, 220, 221, 270}
-        snapshots = {155, 158, 160, 162, 226, 229, 232}
+        # Only the physical history loop still needs register remapping.
+        bounds = {147, 148, 199}
+        snapshots = {155, 158, 160, 162}
         self.assertEqual(changed, {4 * i for i in bounds | snapshots})
         for code in (retail, bytes(direct)):
             u.mem_write(ENTRY, code)
