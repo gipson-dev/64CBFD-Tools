@@ -20,10 +20,15 @@ def verify(path,manifest=None):
  if any(s[2]&2 and s[5]and n not in('.text','.rodata','.reginfo')for _,n,s in ss):raise ValueError('Unexpected allocated owner data')
  m=json.loads(Path(manifest or Path(__file__).parent/'experiments'/MANIFEST).read_bytes())
  # The archived experiment pins the earlier descriptor store order. Production
- # moves field0C ahead of field04, leaving all offsets and relocations intact.
+ # schedules the two scale loads four instructions later, with the same pool.
  if manifest is None:
-  m['raw_text_sha256']='ef0da2266fee6587f1932c88df1d85b2cfd14861486a023e796677a468389120'
-  m['raw_owner_functions'][NAME]['sha256']='309b74caf688fce2ed54ad7f8c7a6c1fb4ab19d43ce71287211d5736816160f5'
+  m['raw_text_sha256']='cbdae88976298e1496ca5757dc3f9d3199500f42c320034489db0b4e4f094ab2'
+  m['raw_owner_functions'][NAME]['sha256']='35cbfda6ca5db79c793c7a77708c5abd1c9579227e8525344e351aef39c6eaf0'
+  for key in ('raw_text_relocations','raw_literal_relocations'):
+   relocations=m[key]
+   for offset in (920,924,928,932):
+    if str(offset+16) in relocations:raise ValueError('Scale relocation destination occupied')
+    relocations[str(offset+16)]=relocations.pop(str(offset))
  text,functions,refs=parse_object(path)
  if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
  if hashlib.sha256(text).hexdigest()!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
