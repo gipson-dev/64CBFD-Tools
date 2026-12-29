@@ -2,6 +2,8 @@
 from pathlib import Path
 import csv
 import struct
+import subprocess
+import tempfile
 import unittest
 
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
@@ -43,7 +45,7 @@ class CameraOrbitTests(unittest.TestCase):
     def test_orbit_guards(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_15122440']
-        self.assertEqual(len(rows), 63)
+        self.assertEqual(len(rows), 51)
         raw = list(self.words)
         offsets = set()
         for row in rows:
@@ -69,3 +71,29 @@ class CameraOrbitTests(unittest.TestCase):
         self.assertEqual(self.words[194] >> 26, 4)
         self.assertEqual(195 + (self.words[194] & 65535), 204)
         self.assertEqual((raw[185], raw[190]), (0xC7AC006C, 0xC7AE0070))
+
+    def test_compiler_range_and_height(self):
+        flags = """
+            -c -32 -G 0 -Xfullwarn -Xcpluscomm -signed -nostdinc -non_shared
+            -Wab,-r4300_mul -D_LANGUAGE_C -D_FINALROM -DF3DEX_GBI_2 -D_MIPS_SZLONG=32
+            -woff 649,838 -I . -I include -I include/2.0L -I include/2.0L/PR
+            -I include/libc -I src/libultra/os -I src/libultra/audio -I src/libultra/io
+            -O2 -g3 -mips2 -o32
+        """.split()
+        name = 'func_15122440'
+        with tempfile.TemporaryDirectory(dir=self.root/'build') as tmp:
+            obj = Path(tmp).relative_to(self.root)/'orbit.o'
+            subprocess.run(['../ido/ido5.3_recomp/cc', *flags, '-o', obj,
+                            'src/game/generated_14F8F0.c'], cwd=self.root, check=True)
+            raw, refs = payload(self.root/obj, name)
+        fitted, bindings = payload(self.root/'build/src/game/generated_14F8F0.c.o', name)
+        self.assertEqual(refs, bindings)
+        self.assertEqual(len(raw), 1344)
+        # The entire range/height calculation through the return is direct.
+        self.assertEqual(raw[318*4:], struct.pack('>18I', *self.words[318:]))
+        changes = {i: (int.from_bytes(raw[i:i+4], 'big'), int.from_bytes(fitted[i:i+4], 'big'))
+                   for i in range(0, len(raw), 4) if raw[i:i+4] != fitted[i:i+4]}
+        with (self.root/'retail_word_patches.us.csv').open(newline='') as ledger:
+            expected = {int(r['offset'], 0): (int(r['expected'], 0), int(r['replacement'], 0))
+                        for r in csv.DictReader(ledger) if r['function'] == name}
+        self.assertEqual(changes, expected)
