@@ -70,7 +70,10 @@ DIRECT_PAYLOAD_TEXT_SHA256='af3dad35d1d12aee27c414eebc6624ab752eaee68b0df3849b7a
 DIRECT_PAYLOAD_BODY_SHA256='25bf4d8bc9b5845409f9e3caa5cd91b4fc04556db260e99f593deb54b6050c5c'
 DIRECT_CONTACT_TEXT_SHA256='4708662bb397e4f4d7e7b610e97365342e5bae6fc6b628bd846311b07d04a51e'
 DIRECT_CONTACT_BODY_SHA256='4e566220a02c306975d09dd34e26580dd4bf6c66cbf148e0667e2b89b23c4835'
-PAYLOAD_PROFILES=(DIRECT_PAYLOAD_TEXT_SHA256,DIRECT_CONTACT_TEXT_SHA256)
+MOTION_TEXT_SHA256='6364eadecb89d0284735fb3973cb91a0611f4abd20949d84e5fb109165375300'
+MOTION_BODY_SHA256='51f3b4f78f5c940dcd2b0e1fe6c5c2de5b594b8c4990bed9bd6705ac74b9657b'
+CONTACT_PROFILES=(DIRECT_CONTACT_TEXT_SHA256,MOTION_TEXT_SHA256)
+PAYLOAD_PROFILES=(DIRECT_PAYLOAD_TEXT_SHA256,*CONTACT_PROFILES)
 SPLIT_PROFILES=(SPLIT_TEXT_SHA256,PAIR_EVENT_TEXT_SHA256,*PAYLOAD_PROFILES)
 SELECTOR_PROFILES=(*SPLIT_PROFILES,DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256,PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256)
 EFFECT_PROFILES=(DIRECT_EFFECT_TEXT_SHA256,*SELECTOR_PROFILES)
@@ -167,7 +170,7 @@ def verify(path,manifest=None,*,emitter=None):
     raise ValueError('Paired emitter code or extent changed')
    if {at:[list(v) for v in rows] for at,rows in sites.items()}!=expected or len(expected)!=24:
     raise ValueError('Paired emitter relocations changed')
- if manifest is None and digest==DIRECT_CONTACT_TEXT_SHA256:
+ if manifest is None and digest in CONTACT_PROFILES:
   # The 101-word contact callback consumes 12 bytes of final alignment.
   contact=m['raw_owner_functions']['func_1515A78C']
   base=contact['value']
@@ -183,6 +186,15 @@ def verify(path,manifest=None,*,emitter=None):
    return base+moved[offset-base]
   for table in ('raw_text_relocations','raw_literal_relocations'):
    m[table]={str(adjust(int(k))):v for k,v in m[table].items()}
+ if manifest is None and digest==MOTION_TEXT_SHA256:
+  # Computing Z acceleration first moves the inverse-time low half one word.
+  motion=m['raw_owner_functions']['func_15158684']
+  if (motion['value'],motion['size'])!=(1492,668):raise ValueError('Unexpected motion extent')
+  motion['sha256']=MOTION_BODY_SHA256
+  sites=m['raw_text_relocations']
+  before,after=str(motion['value']+424),str(motion['value']+428)
+  if after in sites or before not in sites:raise ValueError('Unexpected motion relocation layout')
+  sites[after]=sites.pop(before)
  if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
  if digest!=m['raw_text_sha256']:raise ValueError('Complete owner text changed')
  for name,want in m['raw_owner_functions'].items():

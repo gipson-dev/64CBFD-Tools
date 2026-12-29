@@ -112,7 +112,15 @@ class DispatcherOracle(g.Oracle):
   self.f[:20]=[0xA5000000+i for i in range(20)];self.hi=self.lo=0xA5000010
   for i in range(4):self.put(self.r[29]+i*4,0xB5000000+i,4)
 def caller_screen(label='selected',report=True):
- body=struct.unpack('>41I',(r.O/'original-func_15158224.bin').read_bytes());images=[('original',g.truth()),(label,g.load(label))];cases=0
+ body=struct.unpack('>41I',(r.O/'original-func_15158224.bin').read_bytes());images=[('original',g.truth()),(label,g.load(label))];cases=check_dispatch(body,images)
+ q=dict(function=r.FN,caller='func_15158224',compared_label=label,original_dispatch_cases=cases,executions=cases*2,explicit_record_argument_verified=True,lifetime_expired_nonexpired_and_disabled_index_paths=True,ordinary_void_removal_provider_clobbers=True,source_installed=target_packet.installed(),matching_credit=0)
+ (r.O/('replay-caller-screen-'+label+'.json')).write_text(json.dumps(q,indent=2)+'\n')
+ if report:print(json.dumps(q),flush=True)
+ return q
+
+def check_dispatch(body,images):
+ """Exercise supplied callback streams through the 41-word retail dispatcher."""
+ cases=0
  for seed in range(64):
   c=g.Case(seed,seed%9);m=g.fixture(c);m[g.OWNER+0x10]=seed&1;m[g.OWNER+0x12]=255 if seed&2 else 0
   lifetime=(-32768,-1,0,1,7,8,32767,0x1234)[seed//4%8]
@@ -130,7 +138,4 @@ def caller_screen(label='selected',report=True):
    assert g.public(q.memory)==g.public(expected),('Bytes',label,seed)
    assert q.f[20:]==q.saved_f,('Saved FPRs',label,seed)
   cases+=1
- q=dict(function=r.FN,caller='func_15158224',compared_label=label,original_dispatch_cases=cases,executions=cases*2,explicit_record_argument_verified=True,lifetime_expired_nonexpired_and_disabled_index_paths=True,ordinary_void_removal_provider_clobbers=True,source_installed=target_packet.installed(),matching_credit=0)
- (r.O/('replay-caller-screen-'+label+'.json')).write_text(json.dumps(q,indent=2)+'\n')
- if report:print(json.dumps(q),flush=True)
- return q
+ return cases
