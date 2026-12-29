@@ -212,7 +212,7 @@ size_t strlen(const char *s) {
     for (int i=0;i<5;i++) if(s[i]!="Test"[i]) error=4;
     return 4;
 }
-Gfx *func_150417AC(Gfx *p,f32 x,f32 y,char *s,s32 r,s32 g,s32 b,s32 a,f32 u,f32 v,s32 len) {
+Gfx *func_150417AC(Gfx *p,f32 x,f32 y,u8 *s,u8 r,u8 g,u8 b,u8 a,f32 u,f32 v,s32 len) {
     EVENT(0x150417AC,p-out-1,raw(x),raw(y),OFFSET(s),r,g,b,a,raw(u),raw(v),len);
     return p+2;
 }

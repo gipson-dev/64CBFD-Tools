@@ -45,13 +45,18 @@ class QueueTest(unittest.TestCase):
 
     def test_schedule_and_calls(self):
         raw = struct.pack('>415I', *self.words)
+        queue_first = self.source.index('entry = (TextLine *)D_800CBD64;') < self.source.index(
+            'D_80085CD0 = (s32)((u32)D_80085CD0 + 1);')
+        guards = 95 if queue_first else 101
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         'af099435dc22cbc7b2522807d51c4bfe6808ba16c891ab3a4a6553b6c52757a5'
+                         if queue_first else
                          '70cde302e08ea9d4210dcf26a97542b1dcdb49a602db83b29523d635e2d8d4bd')
         self.assertEqual(self.words[0], 0x27BDFF18)
-        self.assertEqual(sum(a == b for a, b in zip(self.words, self.gold)), 314)
+        self.assertEqual(sum(a == b for a, b in zip(self.words, self.gold)), 415 - guards)
         ledger = (self.project / 'retail_word_patches.us.csv').read_text()
-        self.assertEqual(ledger.count(',' + FN + ','), 101)
-        expected, _ = schedule(raw)
+        self.assertEqual(ledger.count(',' + FN + ','), guards)
+        expected, _ = schedule(raw, queue_first=queue_first)
         self.assertEqual(expected, struct.pack('>415I', *self.gold))
         off = elf_slot_offset(self.elf, ENTRY, len(raw))
         self.assertEqual(self.elf[off:off + len(raw)], expected)

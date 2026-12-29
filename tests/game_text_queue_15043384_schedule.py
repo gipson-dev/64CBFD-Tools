@@ -2,7 +2,7 @@
 import struct
 
 
-def schedule(raw):
+def schedule(raw, *, queue_first=False):
     w = struct.unpack('>415I', raw)
     out = list(w)
     origins = list(range(len(w)))
@@ -19,7 +19,12 @@ def schedule(raw):
 
     # Replace the shared tick address with separate load and store pairs.
     # The store in the branch delay slot also runs on the empty queue path.
-    origins[2:28] = [*range(4, 15), 2, 3, 16, 20, 2, 18, 23, 3, 22, 17, 21, 24, 26, 27, 25]
+    if queue_first:
+        # IDO loads the queue head at word 17. Words 21 through 27
+        # already match, including both display-list command stores.
+        origins[2:21] = [*range(4, 15), 2, 3, 16, 17, 2, 18, 20, 3]
+    else:
+        origins[2:28] = [*range(4, 15), 2, 3, 16, 20, 2, 18, 23, 3, 22, 17, 21, 24, 26, 27, 25]
     for i in range(2, 28):
         out[i] = w[origins[i]]
     at, v0, v1, a0, a1 = range(1, 6)
@@ -28,7 +33,7 @@ def schedule(raw):
     rename(13, 14, {a1: t6})
     out[14] = 35 << 26 | t6 << 21 | t6 << 16 | (w[3] & 65535)
     rename(17, 18, {a1: at})
-    out[19] = w[23] + 4
+    out[19] = w[origins[19]] + (origins[19] - 19)
     out[20] = 43 << 26 | at << 21 | t7 << 16 | (w[3] & 65535)
 
     # The saved image pointer and text shadow flag trade registers. The
