@@ -353,7 +353,7 @@ def native_suite(candidate=None):
  selected=source.HEADERS+(source.SELECTED if candidate is None else candidate)
  at=selected.index('/* Erase both');headers,body=selected[:at],selected[at:]
  controls={
-  'unsigned-slot-id':body.replace('slot == *entry','slot == (u8)*entry'),
+  'unsigned-slot-id':body.replace('slot == *entry','slot == (u8)*entry').replace('slot != *entry','slot != (u8)*entry'),
   'only-seven-fill-bytes':body.replace('i < 8','i < 7'),
   'skip-cache-flush':body.replace('    osWritebackDCacheAll();',''),
   'inverted-storage-gate':body.replace('D_8002AC5C == 0','D_8002AC5C != 0'),
