@@ -1,5 +1,6 @@
 """Exercise the type 91 emitter against its linked slot and a native SDK32 build."""
 import csv
+from tools.tests.particle_emitter_object import compile_emitter
 import struct
 import subprocess
 import tempfile
@@ -106,15 +107,14 @@ class PointParticleTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, symbols), self.words)
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
-        self.assertEqual(len(guards), 30)
-        for row in guards:
-            self.assertEqual(row['expected_relocations'], row['replacement_relocations'])
-            self.assertFalse(row['insert_after'])
-            self.assertEqual(row['omit'], 'false')
-            before, after = int(row['expected'], 0), int(row['replacement'], 0)
-            # Only integer register fields may change. MFHI has its destination at bit 11.
-            mask = 31 << 11 if before >> 26 == 0 and before & 63 == 16 else 31 << 21 | 31 << 16
-            self.assertEqual((before ^ after) & ~mask, 0)
+        self.assertEqual(guards, [])
+        raw, reloc, pool = compile_emitter(C, SOURCE, NAME)
+        self.assertEqual(pool[:28], struct.pack('>7I', *g.LITERALS))
+        self.assertEqual(raw, data)
+        self.assertEqual({at: [(kind, 'D_800AB528' if n == '.rodata' else n)
+                               for kind, n in pairs] for at, pairs in reloc.items()}, refs)
+        symbols['.rodata'] = 0x800AB528
+        self.assertEqual(bound_blob(raw, reloc, symbols, elf_order=True), self.words)
 
     def test_paths(self):
         visited = set()
