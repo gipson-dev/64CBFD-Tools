@@ -9,7 +9,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-trail-feed-15199C34-study'
 ENTRY = 0x15199C34
 CALLER = 0x15147740
-BOUND = 'ed0369373802e2d76125e17e142c8773e0fb40a84e92fe0e1c55f4853626f868'
+BOUND = '6c1e9b35fa3d5051b2e9f283b52d06cb99eff723e0e68df6e86e7f2b9ec65387'
 FIXTURE_SHA256 = '1313e662878c28fbf8b7c9a7efc217fad286bc61e2e65dbecee6f8fcb7a91420'
 
 
@@ -28,6 +28,40 @@ def before_feed(source):
 def retail(rom, pc, size):
     offset = pc - 0x15000000 + 0x2D4B0
     return rom[offset:offset + size]
+
+
+def retail_schedule(body):
+    """Derive the retail slot from bound IDO output without reading the guard CSV."""
+    words = list(struct.unpack('>859I', body))
+    # Exchange the owner and source registers, leaving ABI save and restore offsets intact.
+    for i, word in enumerate(words):
+        op = word >> 26
+        if op in (2, 3, 17) or i in (1, 4, 855, 856):
+            continue
+        fields = (21, 16, 11) if op == 0 else (21,) if op in (49, 57) else (21, 16)
+        for shift in fields:
+            if (word >> shift) & 31 in (17, 18):
+                words[i] ^= 3 << shift
+    words[1], words[4] = words[4], words[1]
+    # Two branches span the duplicated constant. The third also moves one slot.
+    words[19] += 1
+    words[37] += 1
+    words[65], words[66] = words[66], words[65] + 1
+    words[72:74], words[75:77] = words[75:77], words[72:74]
+    # Reload the cursor at loop entry and form the pointer in the likely delay slot.
+    words[186:191] = [words[i] for i in (188, 186, 187, 190, 189)]
+    words[291] = words[186]
+    for i in (255, 256):
+        words[i] ^= 1 << 16
+    for i in (352, 833):
+        words[i] |= 0xff00  # Only the low byte is stored.
+    # Reorder independent vector copies and exchange sprite parameter temporaries.
+    words[400:412] = [words[i] for i in (404, 401, 400, 407, 408, 409, 402, 403, 410, 411, 405, 406)]
+    for i in (642, 644):
+        words[i] ^= 3 << 16
+    words[675:684] = [words[i] for i in (677, 676, 675, 680, 681, 682, 683, 678, 679)]
+    words.insert(67, words[98])
+    return struct.pack('>860I', *words)
 
 
 class TrailFeedStudy(unittest.TestCase):
@@ -52,7 +86,7 @@ class TrailFeedStudy(unittest.TestCase):
         self.assertEqual(same_functions(control, obj, (name,)), 68)
         start = functions[name]['value']
         size = functions[name]['size']
-        self.assertEqual(size, 860 * 4)
+        self.assertEqual(size, 859 * 4)
         body = bytearray(text[start:start + size])
         for offset, refs in relocs.items():
             if start <= offset < start + size:
@@ -64,7 +98,9 @@ class TrailFeedStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 860 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 436)
+        self.assertEqual(retail_schedule(body), target)
+        aligned = target[:67 * 4] + target[68 * 4:]
+        self.assertEqual(sum(body[i:i+4] == aligned[i:i+4] for i in range(0, size, 4)), 771)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfd50'))
 
@@ -74,7 +110,7 @@ class TrailFeedStudy(unittest.TestCase):
         self.assertEqual(len(calls(body)), 30)
         for n, ((i, x), (j, y)) in enumerate(zip(calls(body), calls(target))):
             self.assertEqual(x, y)
-            self.assertEqual(j - i, {1: 1, 2: 2}.get(n, 0))
+            self.assertEqual(j - i, int(n != 0))
         # The only extra non-stack memory instruction is a second static
         # copy of the cursor load in the loop-back likely branch delay slot.
         # On the initial pass the first load executes, on repeats the second.
@@ -92,9 +128,9 @@ class TrailFeedStudy(unittest.TestCase):
         expected = accesses(target, 18, 17)
         expected[32, 'owner', 46] += 1
         self.assertEqual(accesses(body, 17, 18), expected)
-        trial_words = struct.unpack('>860I', body)
-        self.assertEqual(trial_words[185], trial_words[290])
-        self.assertEqual(trial_words[289] & 65535, (186 - 290) & 65535)
+        trial_words = struct.unpack('>859I', body)
+        self.assertEqual(trial_words[186], trial_words[291])
+        self.assertEqual(trial_words[290] & 65535, (187 - 291) & 65535)
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_dispatch(self):
