@@ -596,7 +596,7 @@ def digest(x):
     return hashlib.sha256(x).hexdigest()
 
 
-def schedule(raw, refs):
+def align_legacy(raw, refs):
     assert digest(raw) == HASHES[0]
     assert digest(repr(sorted(refs.items())).encode()) == HASHES[1]
     assert len(refs) == 217 and all(len(v) == 1 for v in refs.values())
@@ -618,9 +618,31 @@ def schedule(raw, refs):
             x = (x & 0xFFFF0000) | ((pos(target) - pos(i) - 1) & 65535)
         aligned[pos(i)] = x
     reloc = {4 * pos(k // 4): v for k, v in refs.items()}
+    return src, aligned, reloc, origins
+
+
+# A case-local speed now emits both COP1 delay instructions in command 0x3A.
+# Keep the earlier profile available for reproducing historical evidence.
+FULL_HASHES = (
+    "896b92f88861cff2de387c66f946d5fca019327fc0986730c3f027dc6c7b4cb0",
+    "bbbc3501f4272d3d744a3238101f447f011d07dd4b2b8b3e281a9542930e208e",
+    "106e11b039120880452032cbf22b746e79467137e8ea566ae7d6aa9258f1d3a3",
+)
+
+
+def schedule(raw, refs):
+    if len(raw) == 2146 * 4:
+        assert digest(raw) == FULL_HASHES[0]
+        assert digest(repr(sorted(refs.items())).encode()) == FULL_HASHES[1]
+        src = struct.unpack(">2146I", raw)
+        aligned, reloc, origins = list(src), refs, list(range(2146))
+    else:
+        src, aligned, reloc, origins = align_legacy(raw, refs)
     final = aligned.copy()
     moved = set()
     for cycle in CYCLES:
+        if len(src) == 2146 and cycle[0] in (1266, 1270):
+            continue
         for i, j in zip(cycle, cycle[1:] + cycle[:1]):
             assert i not in moved and 4 * i not in reloc
             moved.add(i)
@@ -665,9 +687,10 @@ def rows(o, elf):
         return bound_blob(struct.pack(">2146I", *w), rel, symbols, elf_order=True)
 
     before, after = bind(aligned), bind(final)
-    assert digest(struct.pack(">2146I", *before)) == HASHES[3]
+    full = len(src) == 2146
+    assert digest(struct.pack(">2146I", *before)) == (FULL_HASHES[2] if full else HASHES[3])
     assert digest(struct.pack(">2146I", *after)) == HASHES[2]
-    assert sum(x == y for x, y in zip(before, after)) == 1907
+    assert sum(x == y for x, y in zip(before, after)) == (1912 if full else 1907)
     # Verify both tables and the five intervening float constants. The next
     # provider's main table must still begin at offset 0x264.
     hdr = ELF_HEADER.unpack_from(image)
@@ -723,7 +746,7 @@ def rows(o, elf):
     out = []
     for i, at in enumerate(origins):
         assert refs.get(4 * i) == rel.get(4 * at)
-        inserted = at + 1 in (1269, 1272)
+        inserted = not full and at + 1 in (1269, 1272)
         if src[i] == final[at] and not inserted:
             continue
         desc = ":".join(refs[4 * i][0]) if 4 * i in refs else "-"
@@ -738,7 +761,7 @@ def rows(o, elf):
         out.append(
             f"generated_C4DC0,func_15097A8C,{hex(4*i)},0x{src[i]:08X},0x{final[at]:08X},{desc},{desc},{why},{extra},,false"
         )
-    assert len(out) == 345
+    assert len(out) == (234 if full else 345)
     return out
 
 
