@@ -1,5 +1,7 @@
 """Camera blend from 1536 retail guest cases."""
+import csv
 import hashlib
+import struct
 from pathlib import Path
 import platform
 import shutil
@@ -12,6 +14,49 @@ import unittest
 @unittest.skipUnless(sys.platform.startswith("linux") and platform.machine() in ("x86_64", "i686")
                      and shutil.which("gcc"), "requires Linux x86 GCC and 32-bit execution")
 class CameraBlendTransition(unittest.TestCase):
+    def test_countdown_schedule(self):
+        from tools.experiments.game_paired_ground_constructor_match import payload
+        from tools.tests.primary_object import compile_primary
+
+        game = Path(__file__).resolve().parents[2] / "conker"
+        name = "func_15128030"
+        raw, refs, _ = compile_primary(game, "src/game_14FF90.c", name)
+        obj = game / "build/src/game_14FF90.c.o"
+        fitted, expected = payload(obj, name)
+        self.assertEqual(len(raw), 226 * 4)
+        self.assertEqual(len(refs), 19)
+        self.assertEqual(refs, expected)
+        _, caller = payload(obj, "func_15128540")
+        self.assertEqual(caller[40], [("R_MIPS_26", name)])
+
+        with (game / "retail_word_patches.us.csv").open() as stream:
+            rows = [r for r in csv.DictReader(stream) if r["function"] == name]
+        self.assertEqual([int(r["offset"], 0) for r in rows],
+                         [92, 256, 260, 264, 268, 272, 276])
+        result = bytearray(raw)
+        for row in rows:
+            offset = int(row["offset"], 0)
+            self.assertEqual(struct.unpack_from(">I", raw, offset)[0], int(row["expected"], 0))
+            struct.pack_into(">I", result, offset, int(row["replacement"], 0))
+        self.assertEqual(result, fitted)
+
+        # State 2 executes the likely delay slot instead of word 64.
+        # Only the forced path needs the 1.0 constant in $at.
+        for blob, branch in ((raw, 67), (fitted, 68)):
+            words = struct.unpack(">226I", blob)
+            self.assertEqual(words[22], 0x5041002A)
+            self.assertEqual(words[23], words[64])
+            # On the countdown path $at is overwritten before its first use.
+            self.assertEqual(words[75:78], (0x96380040, 0x44822000, 0x3C014F80))
+            self.assertEqual(words[70], 0x44819000)
+            self.assertEqual(words[branch], 0x10600000 | (75 - branch - 1))
+            setup = list(words[64:branch]) + list(words[branch + 1:70])
+            self.assertCountEqual(setup, [0x86020840, 0x4480A000, 0x02002025,
+                                          0x3C013F80, 0x2C450001])
+            self.assertTrue({0x86020840, 0x4480A000, 0x02002025, 0x2C450001}
+                            <= set(words[64:branch + 2]))
+            self.assertLess(setup.index(0x86020840), setup.index(0x2C450001))
+
     def test_camera_blend_transition(self):
         root = Path(__file__).resolve().parents[2]
         text = (root / "conker/src/game_14FF90.c").read_text()
@@ -111,7 +156,7 @@ void _start(void) {
     __asm__ volatile("int $0x80"::"a"(1),"b"(0));
 }
 """
-        for opt in ("-O0", "-O2"):
+        for opt in ("-O0", "-O2", "-O3"):
             with tempfile.TemporaryDirectory() as tmp:
                 exe = str(Path(tmp) / "effect")
                 subprocess.run(["gcc", opt, "-fno-math-errno", "-m32", "-mstackrealign", "-msse2",

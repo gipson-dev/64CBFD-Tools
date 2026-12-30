@@ -9,7 +9,7 @@ from pathlib import Path
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
-from tools.tests.particle_emitter_object import compile_emitter
+from tools.tests.primary_object import compile_primary
 from tools.tests import game_randomized_map_particle_emitter_150ec6b0_native as native
 from tools.tests import game_owner_trail_particle_emitter as g
 
@@ -215,7 +215,7 @@ class OwnerTrailParticleEmitterTests(unittest.TestCase):
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
         self.assertEqual(guards, [])
         # Verify the compiler output before padding or ledger processing.
-        raw, reloc, pool = compile_emitter(C, SOURCE, NAME)
+        raw, reloc, pool = compile_primary(C, SOURCE, NAME)
         self.assertEqual(pool[:40], struct.pack('>10I', *g.LITERALS))
         self.assertEqual(raw, data)
         self.assertEqual(len(reloc), 37)

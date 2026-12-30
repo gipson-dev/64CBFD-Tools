@@ -1,6 +1,6 @@
 """Exercise the type 91 emitter against its linked slot and a native SDK32 build."""
 import csv
-from tools.tests.particle_emitter_object import compile_emitter
+from tools.tests.primary_object import compile_primary
 import struct
 import subprocess
 import tempfile
@@ -108,7 +108,7 @@ class PointParticleTests(unittest.TestCase):
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
         self.assertEqual(guards, [])
-        raw, reloc, pool = compile_emitter(C, SOURCE, NAME)
+        raw, reloc, pool = compile_primary(C, SOURCE, NAME)
         self.assertEqual(pool[:28], struct.pack('>7I', *g.LITERALS))
         self.assertEqual(raw, data)
         self.assertEqual({at: [(kind, 'D_800AB528' if n == '.rodata' else n)
