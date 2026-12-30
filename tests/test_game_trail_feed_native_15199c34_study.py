@@ -188,7 +188,7 @@ class FeedNativeStudy(unittest.TestCase):
 
             for opt in (0, 2, 3):
                 self.assertEqual(run(candidate, opt), 0, opt)
-            for old, new in [('33.0f', '32.0f'), ('feed->growth * elapsed', 'feed->growth * step'),
+            for old, new in [('33.0f', '32.0f'), ('feed->growth * elapsedOrSpeed', 'feed->growth * step'),
                              ('motion.kind = 10', 'motion.kind = 11'), ('packet.palette = 40', 'packet.palette = 41'),
                              ('event.type = 1', 'event.type = 2'), ('feed->timer > 60', 'feed->timer > 61')]:
                 self.assertEqual(candidate.count(old), 1)
