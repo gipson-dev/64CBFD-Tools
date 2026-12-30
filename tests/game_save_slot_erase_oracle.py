@@ -183,7 +183,7 @@ def guest_suite():
      for m in models[1:]:assert complete(m)==complete(models[0])and m.trace==models[0].trace and(m.current_pc,m.delay_of)==(models[0].current_pc,models[0].delay_of)
      cuts+=1;delays+=models[0].delay_of is not None
  assert seen==set(range(0,236,4)),sorted(set(range(0,236,4))-seen)
- return dict(cases=count,normalized_executions=count*4,raw_C_executions=count,retail_words=59,reachable_words=59,independent_rebases=3,aliases=aliases,access_prefix_cases=cuts,branch_delay_cuts=delays,all_registers_and_stack_equal_after_normalization=True,raw_public_state_calls_and_access_order_equal=True,raw_stack_spill_layout_difference=True,void_return_not_compared_as_C_value=True,callee_argument_homes_clobbered=True,write_errors_ignored=True,helper_or_physical_EEPROM_claim=False)
+ return dict(cases=count,normalized_executions=count*4,raw_C_executions=count,retail_words=59,reachable_words=59,independent_rebases=3,aliases=aliases,access_prefix_cases=cuts,branch_delay_cuts=delays,all_registers_and_stack_equal_after_normalization=True,raw_public_state_calls_and_access_order_equal=True,raw_stack_spill_layout_difference=roots[0][0][:11]!=roots[1][:11],void_return_not_compared_as_C_value=True,callee_argument_homes_clobbered=True,write_errors_ignored=True,helper_or_physical_EEPROM_claim=False)
 
 def caller_suite():
  from tools.tests.game_actor_phase_motion_oracle import WindowStop,WindowCode
@@ -236,7 +236,7 @@ def caller_suite():
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
 PREAMBLE=r'''
-u8 D_800BE358[8];
+u8 D_800BE358[128];
 MenuResetSentinels D_800BE3D8;
 u8 D_8002AC5C;
 OSMesgQueue D_800BE900;
@@ -316,7 +316,9 @@ static int checkCase(s32 key,unsigned mask,u8 flag,unsigned mode,u32 error) {
  for(i=0;i<8;i++)want.data[i]=(u8)(i*17+0x59);
  for(i=0;i<4;i++)want.slots[i]=(s8)((u32)key+((mask>>i&1)?0:1));
  want.flag=flag;install(&want);model(&want);
+ for(i=8;i<sizeof D_800BE358;i++)D_800BE358[i]=(u8)(i^key);
  func_1500707C(key);capture(&got);
+ for(i=8;i<sizeof D_800BE358;i++)if(D_800BE358[i]!=(u8)(i^key))return 1;
  if(failed||count!=wantCount)return 1;
  for(i=0;i<8;i++)if(got.data[i]!=want.data[i])return 1;
  for(i=0;i<4;i++)if(got.slots[i]!=want.slots[i])return 1;
@@ -347,8 +349,8 @@ static int run(void) {
 }
 '''
 
-def native_suite():
- selected=source.HEADERS+source.SELECTED
+def native_suite(candidate=None):
+ selected=source.HEADERS+(source.SELECTED if candidate is None else candidate)
  at=selected.index('/* Erase both');headers,body=selected[:at],selected[at:]
  controls={
   'unsigned-slot-id':body.replace('slot == *entry','slot == (u8)*entry'),
@@ -359,6 +361,12 @@ def native_suite():
   'wrong-second-block':body.replace('(u8)(block + 1)','(u8)block'),
   'abort-after-first-error':body.replace('                func_151DD4E0','                if (status != 0) return;\n                func_151DD4E0'),
  }
+ if candidate is not None:
+  controls['overwrite-ninth-byte'] = body.replace('i < 8', 'i < 9')
+ if '++block' in body:
+  controls['wrong-second-block'] = body.replace('++block', 'block')
+  first = 'func_151DD4E0(&D_800BE900, block, D_800BE358);'
+  controls['abort-after-first-error'] = body.replace(first, 'if (' + first[:-1] + ' != 0) return;')
  assert all(s!=body for s in controls.values())
  results=[]
  jobs=[('positive-'+opt,opt,body,False)for opt in('-O0','-O2','-O3')]
