@@ -12,7 +12,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-attachment-strip-15197148-schedule'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = '62c6c7a45a9a97da6fd63c4f910e40721e3a306f31391832cfc1a1cbf5a6b400'
+BOUND = 'ff0537ca81cfeaf1c714208c893ea690d36c2b268104fee2a67cbfcea2287f37'
 
 
 def retail(rom, pc, size):
@@ -46,6 +46,12 @@ class AttachmentStripStudy(unittest.TestCase):
                     .replace('cursor->v.tc[1] = textureVHigh;', 'cursor->v.tc[1] = 0x47C0;')
                     .replace('cursor->v.tc[1] = 0x4000;', 'cursor->v.tc[1] = textureBase;')
                     .replace('u32 textureVHigh;', 'u32 textureBase;'))
+        previous = (previous.replace('alpha = entry->mark;\n            alpha = (alpha * entry->lifetime) >> 8;',
+                                     'alpha = (entry->mark * entry->lifetime) >> 8;')
+                    .replace('u = previousPhase + 256;\n            u <<= 6;', 'u = (previousPhase + 256) << 6;')
+                    .replace('                alpha = (entry->mark * entry->lifetime) >> 8;',
+                             '                alpha = entry->mark;\n                alpha = (alpha * entry->lifetime) >> 8;')
+                    .replace('if ((index < 0) != 0) {', 'if (index < 0) {'))
         prior = source[:start] + previous + source[end:]
         control, _ = compile_owner(ROOT, OUT, prior, 'control')
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
@@ -53,8 +59,14 @@ class AttachmentStripStudy(unittest.TestCase):
         self.assertEqual(same_functions(control, obj, (name,)), 68)
         old, symbols, links = parse_object(control)
         self.assertEqual(symbols, functions)
-        self.assertEqual(links, relocs)
         pos = symbols[name]['value']
+        # The camera pointer now loads one word earlier in the material setup.
+        for index, kind in ((46, 'R_MIPS_HI16'), (48, 'R_MIPS_LO16')):
+            old_offset = pos + index * 4
+            self.assertEqual(links[old_offset], [(kind, 'D_800DBFF0')])
+            self.assertNotIn(old_offset - 4, links)
+            links[old_offset - 4] = links.pop(old_offset)
+        self.assertEqual(links, relocs)
         self.assertEqual(hashlib.sha256(old[pos:pos + 2224]).hexdigest(),
                          '1de8b68cfb2bbf64d564b3ad3101d6c836956c39d1b21a2fff93098593c638fb')
         start = functions[name]['value']
@@ -71,7 +83,7 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 168)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 181)
         self.assertEqual(body[:29 * 4], target[:29 * 4])
         for code in (target, body):
             words = struct.unpack('>556I', code)
@@ -80,7 +92,8 @@ class AttachmentStripStudy(unittest.TestCase):
             for i, offset in ((128, 280), (129, 292), (147, 216), (160, 280),
                               (161, 292), (182, 216), (517, 280), (518, 292)):
                 self.assertEqual(words[i] & 0xffff, offset, i)
-        for i in (34, 84, 92, 97, 101, 111, 490):
+        # Helper calls, phase carry and record indexing must match directly.
+        for i in (34, 84, 92, 97, 101, 111, 145, 487, 490, 493, 516, 519, 520, 521, 533):
             self.assertEqual(body[i*4:i*4+4], target[i*4:i*4+4])
         self.assertEqual(compare_paths(target, body), ([14, 16], [{148}, {148}]))
         # Reject mutations in gates, helper targets, phase loads, zero comparisons,
@@ -225,8 +238,9 @@ ARITY = {34: 5, 84: 11, 92: 6, 97: 3, 101: 3, 111: 4, 490: 3}
 
 def trace(code, retail, decisions, loop=False, visited=None):
     start = 325 if retail else 324
-    state = (16, 17, 8, 9) if retail else (17, 16, 7, 8)
-    roles = (*state, 18, 19, 20, 21, 22, 23)
+    # Entry and white swap saved registers. Both bodies use t0 and t1 for phase and stride.
+    entry, white = (16, 17) if retail else (17, 16)
+    roles = (entry, white, 8, 9, 18, 19, 20, 21, 22, 23)
     r = {0: 0, 29: ('sp',) if loop else ('offset', ('sp',), 312)}
     stack = {}
     events, reads = [], []
