@@ -12,7 +12,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-trail-update-1519A9A4-study'
 ENTRY = 0x1519A9A4
 CALLER = 0x15147740
-BOUND = '1a267c40f6179de384831d12b9f8af0ce79ad80c9e5389acd3469f37f7628de7'
+BOUND = '7d9707bae13c430aafcff55e212134a62f7409e78f6a39d129787072a99935f3'
 FIXTURE_SHA256 = '264bb09ee9f7f4dd7d93824bf5701994e77f0cd56f4c7cd1cbe797dfe478b05b'
 
 
@@ -203,7 +203,7 @@ class TrailUpdateStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 709 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 313)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 374)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfdf0'))
 
@@ -215,7 +215,7 @@ class TrailUpdateStudy(unittest.TestCase):
         retail_sites = [i for i, (word,) in enumerate(struct.iter_unpack('>I', target)) if word >> 26 == 3]
         self.assertEqual(len(retail_sites), 19)
         for i, site in enumerate(retail_sites):
-            pos = site + int(5 <= i < 16)
+            pos = site - 2 * int(2 <= i < 5) + int(5 <= i < 16)
             self.assertEqual(body[pos*4:pos*4+4], target[site*4:site*4+4])
 
         # Both clipping exits must run the same two operations, including
@@ -225,29 +225,23 @@ class TrailUpdateStudy(unittest.TestCase):
         self.assertEqual(trial[127:133], original[127:133])
         self.assertEqual(trial[135:137], original[135:137])
         self.assertEqual(trial[138:145], original[138:145])
-        self.assertEqual(trial[146:171], original[146:171])
-        self.assertEqual(trial[172:180], original[172:180])
-        self.assertEqual(trial[182:190], original[182:190])
+        self.assertEqual(trial[146:180], original[146:180])
+        self.assertEqual(trial[182:188], original[182:188])
+        self.assertEqual(trial[188], original[188] - 2)
+        self.assertEqual(trial[189], original[189])
         for site, shift in ((133, 16), (134, 16), (145, 11)):
             self.assertEqual(trial[site], original[site] ^ ((16 ^ 12) << shift))
-        # bnel compares the same registers in reverse order.
-        self.assertEqual(trial[171], original[171] ^ ((13 ^ 2) * ((1 << 21) + (1 << 16))))
         for start in (137, 180):
             self.assertEqual((trial[start], trial[181]), (original[181], original[start]))
 
-        # Unsigned alpha conversion through FCSR restore. Both streams use
-        # identical relative branches. Only the input and scratch FPRs differ.
-        for site in range(219, 250):
-            word, = struct.unpack_from('>I', target, site * 4)
-            if site in (222, 230):
-                word ^= (8 ^ 4) << 11
-            if site in (222, 230, 233):
-                word ^= (4 ^ 6) << 6
-            if site in (228, 233, 239, 245):
-                word ^= (4 ^ 6) << 11
-            if site == 230:
-                word ^= (4 ^ 6) << 16
-            self.assertEqual(struct.unpack_from('>I', body, (site + 2) * 4)[0], word, site)
+        # Entire unsigned alpha conversion including FCSR restore is direct.
+        self.assertEqual(trial[217:250], original[217:250])
+        # IDO stores opacity in the branch delay slot. Retail duplicates
+        # the cursor load and branches past the fall-through copy.
+        self.assertEqual(trial[251], original[250])
+        self.assertEqual(trial[252:255], original[254:257])
+        self.assertEqual(trial[254], original[253])
+        self.assertEqual(trial[376:432], original[376:432])
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_dispatch(self):
