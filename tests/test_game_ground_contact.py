@@ -152,7 +152,7 @@ class ContactTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, syms), self.code)
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_150E5810']
-        self.assertEqual([int(r['offset'], 16) for r in rows], [116, 120, 124, 128])
+        self.assertEqual(rows, [])
         start = elf_slot_offset(elf, ENTRY, 720)
         self.assertEqual(elf[start+712:start+720], bytes(8))
         slot = elf_slot_offset(elf, syms['D_80089934']+12, 4)
