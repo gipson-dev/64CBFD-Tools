@@ -11,7 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-ribbon-150b4710-study'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = 'cf6d89eb7b678de88d7379cac9b278bdc0c50e35ac5934481d6fa166e4d85e38'
+BOUND = '778eed0fadecec789fd0641077c2f6ae68dad457a709835942de54ce4972047a'
 
 
 def retail(rom, pc, size):
@@ -56,7 +56,7 @@ class RibbonStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 350)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 354)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
@@ -87,11 +87,13 @@ class RibbonStudy(unittest.TestCase):
                 self.assertIn(actual, raw[i])
                 raw[i] = raw[i].replace(actual, expected)
         self.assertEqual(raw[:153], target[:153])
+        # The zero-normal moves must already be in retail order.
+        for i in (270, 273, 407, 410):
+            self.assertEqual(raw[i], target[i])
         for i in range(153, 596):
             raw[i] = re.sub(r'\bt[3-9]\b', lambda m: 't' + str(int(m[0][1]) % 7 + 3), raw[i])
-        # Independent angle load and address add, then two pairs of zero assignments.
-        for i, j in ((210, 211), (270, 273), (407, 410)):
-            raw[i], raw[j] = raw[j], raw[i]
+        # Independent angle load and address add.
+        raw[210], raw[211] = raw[211], raw[210]
         for i in (173, 197, 211, 551):
             self.assertTrue(raw[i].startswith('addu\t') and raw[i].endswith(',s2'))
             op, left, right = raw[i].split(',')
