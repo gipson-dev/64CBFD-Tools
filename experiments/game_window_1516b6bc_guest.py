@@ -186,7 +186,7 @@ def main():
         return struct.pack(">1135I", *bound_blob(c, r, syms, elf_order=True))
 
     rows = list(guard_rows(code, refs))
-    assert len(rows) == 461
+    assert len(rows) == (357 if code[822*4:823*4] == bytes.fromhex("000258c2") else 461)
     if "--ledger" in sys.argv:
         assert rows == [
             line

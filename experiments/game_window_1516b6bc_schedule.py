@@ -8,12 +8,23 @@ No ROM or final ledger is read here.
 import struct, json, hashlib
 
 
-def order():
+def order(masked=False):
     # Hoist the two setup arguments for the shadow, then restore the
     # split between the default texture and the animated variant.
     q = list(range(164))
     q.extend([187, 164, 165, 167, 168, 166, 169, 170, 171, 193, 174, 175, 172, 173])
     q.extend(range(176, 184))
+    if masked:
+        # Explicit byte truncation keeps both branch paths in retail order.
+        q.extend([185, 184, 186, 195, 188, 189, 190, 191, 192, 196, 194])
+        q.extend(range(197, 298))
+        q.extend(range(299, 318))
+        q.append(298)
+        q.extend(range(318, 717))
+        q.extend([719, 717, 718])
+        q.extend(range(720, 1135))
+        assert sorted(q) == list(range(1135))
+        return q
     q.extend([185, 184, 186, 267, 188, 189, 190, 191, 192, 196, 194, 197, 198, 195])
     q.extend([200, 204, 253, 203, 202, 205, 206, 201])
     q.extend(range(207, 253))
@@ -341,14 +352,39 @@ ALLOC = {
 }
 
 
-def schedule(b):
-    q = order()
+# Destination temporary indices for the byte-masked fade profile.
+MASKED_ALLOC = {
+    18:1, 39:6, 41:4, 43:5, 58:9, 69:8, 80:3, 88:2, 102:4, 157:0, 159:6, 162:7, 163:8,
+    165:0, 166:5, 169:7, 170:6, 171:8, 186:1, 187:9, 189:7, 190:2, 191:3, 193:4, 195:8,
+    196:5, 197:6, 199:5, 200:7, 216:9, 219:8, 223:9, 225:9, 227:9, 229:9, 234:9, 236:9,
+    239:9, 242:9, 244:9, 245:9, 249:1, 250:2, 254:6, 262:3, 263:4, 275:9, 295:3, 299:4,
+    303:2, 305:1, 314:7, 317:2, 318:8, 322:5, 324:6, 330:2, 331:3, 332:9, 333:1, 334:3,
+    335:3, 336:9, 337:4, 338:5, 345:6, 348:6, 351:7, 354:8, 357:2, 364:1, 365:3, 375:4,
+    422:6, 423:7, 430:8, 431:2, 477:1, 478:4, 481:3, 483:3, 506:6, 509:7, 513:6, 515:6,
+    517:6, 519:6, 524:6, 526:6, 529:6, 532:6, 534:6, 535:6, 539:8, 540:2, 544:4, 552:1,
+    553:3, 597:7, 604:6, 654:8, 655:8, 656:3, 657:2, 658:1, 659:3, 660:3, 661:2, 663:4,
+    664:9, 667:5, 684:8, 686:1, 688:3, 690:4, 692:2, 694:9, 696:5, 700:2, 701:7, 704:6,
+    706:8, 707:1, 711:9, 712:5, 714:5, 715:9, 717:8, 719:6, 720:3, 728:8, 729:6, 733:3,
+    741:9, 743:4, 745:2, 747:9, 750:9, 751:5, 756:8, 759:1, 763:7, 765:6, 771:3, 784:9,
+    791:1, 792:3, 815:7, 818:6, 820:8, 829:4, 830:9, 832:2, 837:5, 838:7, 846:6, 847:1,
+    850:8, 852:8, 853:4, 854:2, 857:3, 859:3, 871:9, 872:7, 874:5, 901:1, 905:3, 906:4,
+    953:2, 954:9, 998:5, 999:5, 1043:3, 1046:4, 1047:3, 1048:2, 1049:4, 1050:9, 1052:2,
+    1053:5, 1054:6, 1056:7, 1067:8, 1068:1, 1074:9, 1088:7, 1089:8, 1100:2, 1101:1,
+    1102:4, 1103:2, 1104:2, 1105:1, 1107:9, 1108:5, 1119:7, 1120:6, 1126:8, 1127:3,
+}
+
+
+def schedule(b, masked=False):
+    q = order(masked)
     temps = (*range(8, 16), 24, 25)
     uses = flow(b)
-    assert b[822] == 0x240C2 and b[901] == 0x310D0001
+    if masked:
+        assert b[822] == 0x258C2 and b[901] == 0x316F0001
+    else:
+        assert b[822] == 0x240C2 and b[901] == 0x310D0001
     assert uses[901] == [{822}] and uses[822] == [{819}]
     assert [i for i, v in uses.items() if any(822 in s for s in v)] == [901]
-    renamed = {q[i]: temps[t] for i, t in ALLOC.items()}
+    renamed = {q[i]: temps[t] for i, t in (MASKED_ALLOC if masked else ALLOC).items()}
 
     def put(x, s, r):
         return x & ~(31 << s) | r << s
@@ -374,7 +410,7 @@ def schedule(b):
         # The other-mode OR consumes the same two loads in reverse order.
         if i == 190:
             x = put(put(x, 21, x >> 16 & 31), 16, x >> 21 & 31)
-        if i in (198, 205, 266, 1072):
+        if not masked and i in (198, 205, 266, 1072):
             x += {198: 1, 205: 1, 266: -1, 1072: 1}[i]
         # Fold (flags >> 3) & 1 into a direct mask for the zero test.
         if i == 901:
@@ -398,19 +434,21 @@ def schedule(b):
 def normalize(code, refs):
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
-    if (
+    masked = hashlib.sha256(code).hexdigest() == "e3615833f9213609656b2691eee4735b5bbe8a124ef81a28ee925ed89d555a52"
+    if not masked and (
         hashlib.sha256(code).hexdigest()
         != "6869b9390da9f786578673e8eeb045f5326547ce5cd5bf640207a5cd3e3e102e"
     ):
         raise ValueError("unexpected compact dialogue renderer")
     if (
         hashlib.sha256(json.dumps(sorted(refs.items())).encode()).hexdigest()
-        != "5ae738eb43e45b47799b26a7bc0233fd9ba3e94f69e45a8399c8eb41ff19f707"
+        != ("beb8d8bd82cb36d0997bf69a5ea5ad64da3e1c80fc0b54cc9f313bc8e6f5c556"
+            if masked else "5ae738eb43e45b47799b26a7bc0233fd9ba3e94f69e45a8399c8eb41ff19f707")
     ):
         raise ValueError("unexpected dialogue renderer relocations")
-    words = schedule(struct.unpack(">1135I", code))
+    words = schedule(struct.unpack(">1135I", code), masked)
     return struct.pack(">1135I", *words), {
-        4 * i: refs[4 * j] for i, j in enumerate(order()) if 4 * j in refs
+        4 * i: refs[4 * j] for i, j in enumerate(order(masked)) if 4 * j in refs
     }
 
 
