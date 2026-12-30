@@ -143,7 +143,7 @@ class PairedEmitterTests(unittest.TestCase):
         self.raw = self.retail.copy()
         with (root / 'retail_word_patches.us.csv').open(newline='') as stream:
             rows = [r for r in csv.DictReader(stream) if r['function'] == SYMBOL]
-        self.assertEqual(len(rows), 280)
+        self.assertEqual(len(rows), 252)
         for row in rows:
             offset = int(row['offset'], 0)
             self.assertEqual(offset % 4, 0)
@@ -156,19 +156,17 @@ class PairedEmitterTests(unittest.TestCase):
             self.raw[offset // 4] = int(row['expected'], 0)
         # Independently recorded from the unpadded IDO object.
         self.assertEqual(hashlib.sha256(struct.pack('>682I', *self.raw)).hexdigest(),
-                         'b9c9e3a93684b5eab8ba35d3a796aaf5b3bf09e23d2dd4d0f070eaaacb3edd07')
+                         '901c2bbb82e453eea17f80700cf088f12d6bf92fe3d07c21a2db883f5751a2fe')
 
-        # Move lbu a3,451(sp) past the projection into the branch delay slot.
-        self.assertEqual(self.raw[216], 0x93A701C3)
-        self.assertEqual(self.raw[251], 0x1000000E)
-        self.assertEqual(self.raw[252], 0xE7AA0198)
-        for word in self.raw[217:251] + [self.raw[252]]:
-            self.assertIn(word >> 26, (17, 35, 49, 57))
-            for shift in sum(fields(word), []):
-                self.assertNotEqual(word >> shift & 31, 7)
-            if word >> 26 == 57:
-                self.assertEqual(word >> 21 & 31, 29)
-                self.assertLess(word & 65535, 448)
-        self.raw[216:253] = self.raw[217:251] + [self.raw[252], self.raw[251], self.raw[216]]
+        # IDO now delays the aim flag load until the final ray component.
+        # The projection loads through t8 and stores at sp+408. Neither
+        # touches a3 or the aim flag at sp+451. The branch is unconditional.
+        self.assertEqual(self.raw[249:253], [
+            0x93A701C3,  # lbu a3,451(sp)
+            0xC70A0138,  # lwc1 f10,312(t8)
+            0x1000000E,  # b
+            0xE7AA0198,  # swc1 f10,408(sp)
+        ])
+        self.raw[249:253] = [self.raw[i] for i in (250, 252, 251, 249)]
         self.assertEqual(sum(a != b for a, b in zip(self.raw, self.retail)), 250)
         self.check_paths()
