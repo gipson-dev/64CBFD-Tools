@@ -19,12 +19,6 @@ def feed_source(source):
     return source[first:last]
 
 
-def before_feed(source):
-    """Recreate the owner immediately before the second selector 12 adoption."""
-    stub = 's32 func_15199C34() {\n    return 0;\n}'
-    return source.replace(feed_source(source), stub)
-
-
 def retail(rom, pc, size):
     offset = pc - 0x15000000 + 0x2D4B0
     return rom[offset:offset + size]
@@ -63,7 +57,8 @@ def retail_schedule(body):
 class TrailFeedStudy(unittest.TestCase):
     def test_owner(self):
         from tools.experiments.game_remaining_donor_candidates import compile_owner
-        from tools.experiments.game_actor_state_tick_integration import same_functions, elf_slot_offset
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+        from tools.check_actor_ring_proximity_151987cc_pool import verify
         from tools.pad_generated_object import parse_object
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
@@ -75,11 +70,13 @@ class TrailFeedStudy(unittest.TestCase):
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
-        control, _ = compile_owner(ROOT, OUT, before_feed(source), 'control')
+        # Removing either timer changes IDO scheduling in the view strip.
+        # Check the complete production object against its binding manifest.
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_15199C34'
         text, functions, relocs = parse_object(obj)
-        self.assertEqual(same_functions(control, obj, (name,)), 68)
+        self.assertEqual(len(functions), 69)
+        verify(obj, CONKER / 'game_flamethrower_15198570_owner.json')
         start = functions[name]['value']
         size = functions[name]['size']
         self.assertEqual(size, 859 * 4)
