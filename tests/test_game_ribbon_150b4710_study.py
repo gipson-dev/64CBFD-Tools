@@ -11,7 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-ribbon-150b4710-study'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = 'c3911910a6e76206c4037278574fafc77352259521d3af12e546bfcca873dfc8'
+BOUND = '604984f24af0b9a6794a1a19f2ab33623f58005ca8e872630a26ee5876816ed6'
 
 
 def retail(rom, pc, size):
@@ -56,12 +56,16 @@ class RibbonStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 267)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 273)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
             self.assertEqual(struct.unpack_from('>H', body, 4 * index + 2)[0], offset)
-        self.assertEqual(body[43 * 4 + 2:44 * 4], target[49 * 4 + 2:50 * 4])
+        # Both schedules store 1 to the sync byte at sp+193. Only the
+        # temporary holding that value differs between the two streams.
+        for stream, temp in ((body, 13), (target, 14)):
+            self.assertEqual(struct.unpack_from('>I', stream, 46 * 4)[0], 0x24000001 | (temp << 16))
+            self.assertEqual(struct.unpack_from('>I', stream, 49 * 4)[0], 0xA3A000C1 | (temp << 16))
         for index in (275, 286, 405, 409, 412):
             self.assertEqual(body[index*4:index*4+4], target[index*4:index*4+4])
         (OUT / 'bound.bin').write_bytes(body)
