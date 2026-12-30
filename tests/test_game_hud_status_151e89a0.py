@@ -64,7 +64,10 @@ def guards(raw, refs):
     )
     permute(177, [181, 178, 179, 180, 177])
     permute(290, [296, 290, 292, 293, 294, 295, 291])
-    order[352], order[362] = 362, 352
+    # Retail computes the digit texture row before testing for leading zeros.
+    permute(362, [370, *range(362, 370)])
+    permute(419, [421, 419, 420])
+    permute(423, [424, 423, 427, 426, 425])
     permute(376, [380, 376, 377, 383, 378, 379, 381, 382])
     permute(561, [563, 561, 562, 564])
     permute(571, [574, 571, 573, 572])
@@ -77,17 +80,17 @@ def guards(raw, refs):
         k = 4 * i
         assert dest[k][0][1] == ".rodata"
         dest[k] = [(dest[k][0][0], "D_800ABAD8")]
-    # The nonzero digit path uses the column calculation as a likely delay slot.
-    assert out[363] == 0x14400005 and out[364] == 0x01204025 and out[366] == 0x304E0003
-    out[363] += 0x40000001
-    out[364] = out[366]
+    # The two likely branches and their destinations move together. The
+    # last branch moves one word closer to the unchanged digit-loop tail.
+    assert out[367] == 0x160A001D
+    out[367] -= 1
+    # Hoist the icon branch two words ahead of its original position.
     out[561] += 2
     # Fold the warning texture increment into its LO16 addend and save the flags.
-    assert out[638] >> 16 == 0xAFB8 and out[635] == 0x27380001 and out[637] & 65535 == 0
+    assert out[638] >> 16 == 0xAFAD and out[635] == 0x270D0001 and out[637] & 65535 == 0
     out[634] -= 1
     out[635] = (24 << 21) | (17 << 11) | 0x25
     out[637] += 1
-    out[638] += 1 << 16
     for i in (747, 766):
         assert out[i] & 65535 == 48 and out[i - 1] & 65535 == 0xFFF0
         out[i] += 16
@@ -103,21 +106,19 @@ def guards(raw, refs):
 
     rename(157, 161, {25: 15, 15: 24, 24: 25})
     rename(269, 269, {13: 25})
-    rename(362, 373, {9: 24, 15: 13})
-    rename(376, 392, {13: 15, 24: 14, 12: 15, 14: 12})
-    rename(397, 403, {15: 24, 24: 13})
-    rename(417, 427, {13: 15, 24: 13, 14: 25, 12: 14, 25: 24, 15: 12})
-    # The palette, tile and icon setup share a cycle of three temporaries.
-    for begin, end in [(430, 608), (611, 617), (619, 634), (641, 741)]:
-        rename(begin, end, {13: 25, 25: 24, 24: 13})
+    rename(362, 373, {15: 24, 24: 13})
+    rename(376, 377, {25: 15, 13: 14})
+    rename(379, 392, {25: 15, 13: 14, 14: 25})
     for i in (446, 580, 629, 632, 633):
         rename(i, i, {17: 24})
     for i in (609, 610, 618):
         rename(i, i, {3: 8})
-    rename(636, 638, {25: 13})
-    rename(743, 757, {14: 6, 15: 12, 25: 15, 12: 14})
-    rename(762, 801, {14: 6, 15: 14, 25: 12, 12: 25, 24: 15, 13: 24})
-    rename(781, 788, {6: 13})
+    rename(636, 637, {24: 13})
+    rename(743, 757, {14: 6, 15: 12, 24: 15, 13: 24, 12: 14})
+    rename(759, 760, {25: 13})
+    rename(762, 777, {14: 6, 15: 14, 24: 12, 13: 15, 25: 24, 12: 25})
+    rename(781, 788, {14: 13, 12: 25, 15: 14, 24: 12})
+    rename(796, 801, {13: 15, 25: 24})
     rows = []
     for i, x in enumerate(w):
         before = ":".join(refs[4 * i][0]) if 4 * i in refs else "-"
@@ -156,6 +157,7 @@ def native(body, inputs, want):
             print(opt, len(got))
         for old, new in [
             ("6250000.0f", "6250001.0f"),
+            ("D_80090070[digit >> 2]", "D_80090070[digit >> 3]"),
             ("digit_x += 0x18", "digit_x += 0x17"),
             ("D_8008FDC0 & 1)", "D_8008FDC0 & 2)"),
         ]:
@@ -371,26 +373,14 @@ def compile_candidate(body):
     (args,) = [
         shlex.split(line)
         for line in make.splitlines()
-        if line.startswith("../ido/") and line.endswith(" build/" + SOURCE)
+        if line.startswith("../ido/") and line.endswith(" build/" + SOURCE + ".o.compact " + SOURCE)
     ]
     assert args[-3] == "-o" and "-O2" in args and "-g3" in args
     with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "hud_status.c"
-        obj = src.with_suffix(".o")
-        src.write_bytes(
-            subprocess.check_output(
-                [
-                    "python3",
-                    "../tools/asm-processor/asm_processor.py",
-                    "-O2",
-                    "-g3",
-                    SOURCE,
-                ],
-                cwd=C,
-            )
-        )
+        obj = Path(tmp) / "hud_status.o"
+        pool_path = obj.with_suffix(".rodata")
         subprocess.run(
-            args[:-3] + ["-o", str(obj), str(src)],
+            args[:-2] + [str(obj), SOURCE],
             cwd=C,
             check=True,
             capture_output=True,
@@ -404,11 +394,11 @@ def compile_candidate(body):
                 "-j",
                 ".rodata",
                 str(obj),
-                str(src),
+                str(pool_path),
             ],
             check=True,
         )
-        pool = src.read_bytes()
+        pool = pool_path.read_bytes()
         assert pool[:4] == ROM.read_bytes()[0x250598:0x25059C] == struct.pack(
             ">f", 6250000.0
         ) and not any(pool[4:])
@@ -465,6 +455,6 @@ class HudStatus(unittest.TestCase):
                     struct.unpack(">819I", code), struct.unpack(">819I", slot)
                 )
             ),
-            560,
+            690,
         )
         replay(slot, code, body, rom)
