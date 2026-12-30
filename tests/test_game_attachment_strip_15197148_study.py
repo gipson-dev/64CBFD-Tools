@@ -12,7 +12,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-attachment-strip-15197148-schedule'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = '3ecc036ce75d4b35c42badf4ead496290d8822448fe190199f987ac086500e14'
+BOUND = '62c6c7a45a9a97da6fd63c4f910e40721e3a306f31391832cfc1a1cbf5a6b400'
 
 
 def retail(rom, pc, size):
@@ -38,10 +38,15 @@ class AttachmentStripStudy(unittest.TestCase):
         # Compare this register change in the complete current owner. Removing
         # later callbacks also changes register allocation in unrelated routines.
         name = 'func_15197148'
-        marker = ('                /* Keep the wrap test explicit for IDO register allocation. */\n'
-                  '                if ((index < 0) != 0) index = owner[0x25] - 1;')
-        self.assertEqual(source.count(marker), 1)
-        prior = source.replace(marker, '                if (index < 0) index = owner[0x25] - 1;')
+        start = source.index(name + '(')
+        end = source.index('\n}', start)
+        strip = source[start:end]
+        self.assertEqual(strip.count('cursor->v.tc[1] = textureVHigh;'), 2)
+        previous = (strip.replace('textureVHigh = 0x47C0;', 'textureBase = 0x4000;')
+                    .replace('cursor->v.tc[1] = textureVHigh;', 'cursor->v.tc[1] = 0x47C0;')
+                    .replace('cursor->v.tc[1] = 0x4000;', 'cursor->v.tc[1] = textureBase;')
+                    .replace('u32 textureVHigh;', 'u32 textureBase;'))
+        prior = source[:start] + previous + source[end:]
         control, _ = compile_owner(ROOT, OUT, prior, 'control')
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         text, functions, relocs = parse_object(obj)
@@ -51,7 +56,7 @@ class AttachmentStripStudy(unittest.TestCase):
         self.assertEqual(links, relocs)
         pos = symbols[name]['value']
         self.assertEqual(hashlib.sha256(old[pos:pos + 2224]).hexdigest(),
-                         'd216fdd1be41eb610c09c78a482153c7c550f65fab44adaf35eeb84cd1f1e54a')
+                         '1de8b68cfb2bbf64d564b3ad3101d6c836956c39d1b21a2fff93098593c638fb')
         start = functions[name]['value']
         size = functions[name]['size']
         self.assertEqual(size, 556 * 4)
@@ -66,7 +71,7 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 163)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 168)
         self.assertEqual(body[:29 * 4], target[:29 * 4])
         for code in (target, body):
             words = struct.unpack('>556I', code)
@@ -213,7 +218,7 @@ class AttachmentStripStudy(unittest.TestCase):
 # Compare setup and an arbitrary iteration separately on disjoint game buffers.
 # Keep floating expressions ordered and model helpers by their arguments and results.
 # Exclude timing, exceptions and uninitialized padding.
-# Retail keeps 0x4000 in s8. IDO keeps 0x47c0 there instead.
+# Both loops keep the lower V coordinate (0x4000) in s8.
 SAVED = (*range(16, 24), 30, 31, *range(52, 64, 2))
 ARITY = {34: 5, 84: 11, 92: 6, 97: 3, 101: 3, 111: 4, 490: 3}
 
@@ -227,14 +232,14 @@ def trace(code, retail, decisions, loop=False, visited=None):
     events, reads = [], []
 
     def invariant():
-        assert r[30] == (16384 if retail else 18368)
+        assert r[30] == 0x4000
         assert r[29] == ('sp',)
         return tuple(r[i] for i in roles), tuple((k, stack[k]) for k in sorted(stack)
                                                if k >= 280 or 56 <= k <= 140)
 
     if loop:
         r.update({reg: ('role', i) for i, reg in enumerate(roles)})
-        r[30] = 16384 if retail else 18368
+        r[30] = 0x4000
         stack.update({off: ('entry', off) for off in [*range(56, 104, 8), *range(104, 144, 4),
                                                       *range(280, 304, 4), 308, 320]})
     else:
