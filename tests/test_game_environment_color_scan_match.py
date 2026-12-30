@@ -143,9 +143,11 @@ class ColorScanTests(unittest.TestCase):
   self.assertEqual(visits,set(range(source.ENTRY,source.ENTRY+source.SIZE,4)))
   self.receipt['guest']=dict(cases=cases,all_opcode_and_unsigned_slot_values=True,input_global_output_aliases=True,actual_fixed_global_overlap=True,alias_missing_end_faults=alias_faults,raw_memory_return_access_order_equal=True,fitted_complete_original_states_equal=True,all_46_words=True)
  def test_03_native32_SDK_and_effective_compiled_controls(self):
+  self.check_native(source.SELECTED)
+ def check_native(self,body_source):
   positives=[];negatives=[]
-  controls={'wrong-match':source.SELECTED.replace('opcode == -5','opcode == -6'),'wrong-stop':source.SELECTED.replace('opcode != -33','opcode != -34'),'wrong-red':source.SELECTED.replace('cursor[1] >> 24','cursor[1] >> 16'),'wrong-green':source.SELECTED.replace('cursor[1] >> 16','cursor[1] >> 8'),'wrong-blue':source.SELECTED.replace('payload >> 8','payload >> 0'),'wrong-index':source.SELECTED.replace('= index;','= index + 1;'),'wrong-count':source.SELECTED.replace('slot + 1','slot + 2'),'false-return':source.SELECTED.replace('return index;','return 0;')}
-  for label,opt,body in [(opt[1:],opt,source.SELECTED)for opt in('-O0','-O2','-O3')]+[(n,'-O2',b)for n,b in controls.items()]:
+  controls={'wrong-match':body_source.replace('opcode == -5','opcode == -6'),'wrong-stop':body_source.replace('opcode != -33','opcode != -34'),'wrong-red':body_source.replace('cursor[1] >> 24','cursor[1] >> 16'),'wrong-green':body_source.replace('cursor[1] >> 16','cursor[1] >> 8'),'wrong-blue':body_source.replace('payload >> 8','payload >> 0'),'wrong-index':body_source.replace('= index;','= index + 1;'),'wrong-count':body_source.replace('slot + 1','slot + 2'),'false-return':body_source.replace('return index;','return 0;')}
+  for label,opt,body in [(opt[1:],opt,body_source)for opt in('-O0','-O2','-O3')]+[(n,'-O2',b)for n,b in controls.items()]:
    fixture_path=self.out/('native-'+label+'.c');exe=fixture_path.with_suffix('');fixture_path.write_text(native_harness(body))
    p=subprocess.run(native_command(opt)+[str(fixture_path),'-o',str(exe)],cwd=ROOT,capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stdout+p.stderr)
    p=subprocess.run([str(exe)],capture_output=True,timeout=30);row=dict(name=exe.name,exit=p.returncode,SHA256=source.sha(exe.read_bytes()))

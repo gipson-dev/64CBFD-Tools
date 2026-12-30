@@ -3,6 +3,7 @@ from pathlib import Path
 import csv,hashlib,io,json,struct
 FUNCTION,OWNER='func_15012ED8','generated_3FC60'
 RAW_SHA='b8aa821e21f3b64eea16d2ea78a1f88e939d649686f932447b42a9ab6214ee4f'
+BLUE_MASK_SHA='d53f743ffb1b8c67375e3ae7753bebc111509836aa6daec258cba2a0ec29ff8f'
 BINDINGS={32:[('R_MIPS_HI16','D_800BE530')],36:[('R_MIPS_HI16','D_800BE550')],40:[('R_MIPS_HI16','D_800BE564')],44:[('R_MIPS_LO16','D_800BE564')],48:[('R_MIPS_LO16','D_800BE550')],52:[('R_MIPS_LO16','D_800BE530')]}
 sha=lambda b:hashlib.sha256(b).hexdigest()
 def fields(w,rs=None,rt=None,rd=None):
@@ -11,7 +12,7 @@ def fields(w,rs=None,rt=None,rd=None):
  if rd is not None:w=(w&~(31<<11))|(rd<<11)
  return w
 def normalized(raw,bindings):
- if len(raw)!=184 or sha(raw)!=RAW_SHA or bindings!=BINDINGS:raise ValueError('Color scan raw body/bindings changed')
+ if len(raw)!=184 or sha(raw) not in (RAW_SHA,BLUE_MASK_SHA) or bindings!=BINDINGS:raise ValueError('Color scan raw body/bindings changed')
  w=list(struct.unpack('>46I',raw))
  if w[44:]!=[0x03E00008,0x00601025]or w[14]!=0x240C0003 or w[29]!=0x244E0001:raise ValueError('Color scan count producers changed')
  # Allocate the complete count lifetime to ABI V0 and the opcode/slot to V1.
@@ -44,6 +45,10 @@ def normalized(raw,bindings):
 
 def guard_bytes(before,raw,bindings):
  if sha(before)!=GUARD_SHA:raise ValueError('Color scan guard predecessor changed')
+ return before+scan_rows(before,raw,bindings)
+
+def scan_rows(before,raw,bindings):
+ # Generate only this function's rows for either accepted IDO allocation.
  fixed,rel,f=normalized(raw,bindings);a=struct.unpack('>46I',raw)
  reader=csv.DictReader(io.StringIO(before.decode()));schema=reader.fieldnames
  if any(row['function']==FUNCTION for row in reader):raise ValueError('Color scan guards already exist')
@@ -55,7 +60,7 @@ def guard_bytes(before,raw,bindings):
   note='Derive closed color-scan register lifetimes and independent address/arithmetic scheduling'
   if i==45:note='Replace redundant count return copy by NOP after allocating the complete count lifetime to V0'
   writer.writerow(dict(filename=OWNER,function=FUNCTION,offset='0x%03X'%(4*i),expected='0x%08X'%old,replacement='0x%08X'%(old if omit else new),expected_relocations=spec(prior),replacement_relocations=spec(after),note=note,omit=str(omit).lower()))
- return before+out.getvalue().encode()
+ return out.getvalue().encode()
 
 from tools.experiments.game_remaining_donor_candidates import compile_owner,link_owner
 from tools.experiments.game_four_head_lookup_match import payload as function_payload
