@@ -10,7 +10,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-trail-update-1519A9A4-study'
 ENTRY = 0x1519A9A4
 CALLER = 0x15147740
-BOUND = '60b748e869605a6030809f34bb535de0162470efea1e15b65aba89af86774175'
+BOUND = '7bb1a8a1a8642b89ee13302878c11d9f82183964b4ab5a9f984990e7076f0f7b'
 FIXTURE_SHA256 = '264bb09ee9f7f4dd7d93824bf5701994e77f0cd56f4c7cd1cbe797dfe478b05b'
 
 
@@ -196,7 +196,7 @@ class TrailUpdateStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 709 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 393)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 403)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfdf0'))
 
@@ -234,6 +234,8 @@ class TrailUpdateStudy(unittest.TestCase):
         self.assertEqual(trial[251], original[250])
         self.assertEqual(trial[252:255], original[254:257])
         self.assertEqual(trial[254], original[253])
+        # Child ring selection, distance reset and target spill/reload match directly.
+        self.assertEqual(trial[333:372], original[333:372])
         self.assertEqual(trial[374:432], original[374:432])
         # The two request words and the motion profile reads now line up.
         for start, end in ((437, 440), (442, 444), (446, 448), (449, 453), (454, 458)):
