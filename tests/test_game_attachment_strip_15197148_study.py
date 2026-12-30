@@ -12,7 +12,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-attachment-strip-15197148-schedule'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = 'ff0537ca81cfeaf1c714208c893ea690d36c2b268104fee2a67cbfcea2287f37'
+BOUND = '1c509ca9a959beca2f05bdb1d04c91c94fe316bd1517265eda673cd4aa10fa36'
 
 
 def retail(rom, pc, size):
@@ -52,6 +52,11 @@ class AttachmentStripStudy(unittest.TestCase):
                     .replace('                alpha = (entry->mark * entry->lifetime) >> 8;',
                              '                alpha = entry->mark;\n                alpha = (alpha * entry->lifetime) >> 8;')
                     .replace('if ((index < 0) != 0) {', 'if (index < 0) {'))
+        dimensions = ('            material.width = D_800915B0.width;\n'
+                      '            material.height = D_800915B0.height;\n')
+        anchor = '            material.field4 = D_800915B0.fieldA;\n'
+        self.assertEqual(previous.count(dimensions), 1)
+        previous = previous.replace(dimensions, '').replace(anchor, anchor + dimensions)
         prior = source[:start] + previous + source[end:]
         control, _ = compile_owner(ROOT, OUT, prior, 'control')
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
@@ -83,7 +88,7 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 181)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 185)
         self.assertEqual(body[:29 * 4], target[:29 * 4])
         for code in (target, body):
             words = struct.unpack('>556I', code)
@@ -92,6 +97,8 @@ class AttachmentStripStudy(unittest.TestCase):
             for i, offset in ((128, 280), (129, 292), (147, 216), (160, 280),
                               (161, 292), (182, 216), (517, 280), (518, 292)):
                 self.assertEqual(words[i] & 0xffff, offset, i)
+        for i in (56, 57, 64, 65):
+            self.assertEqual(body[i*4:i*4+4], target[i*4:i*4+4])
         # Helper calls, phase carry and record indexing must match directly.
         for i in (34, 84, 92, 97, 101, 111, 145, 487, 490, 493, 516, 519, 520, 521, 533):
             self.assertEqual(body[i*4:i*4+4], target[i*4:i*4+4])
