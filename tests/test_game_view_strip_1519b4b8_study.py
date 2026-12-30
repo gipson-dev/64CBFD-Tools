@@ -11,7 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-view-strip-1519B4B8-study'
 ENTRY = 0x1519B4B8
 CALLER = 0x15147C4C
-BOUND = '603f84d50e128bd75869591a46d23f7ccb3e52e6767a11e896275eef9e6b7e84'
+BOUND = '9e2e0cb65bd984404abce52dc363ea1f91ae68e82d910098f286dca1c2171cba'
 
 
 def retail(rom, pc, size):
@@ -22,9 +22,9 @@ def retail(rom, pc, size):
 class ViewStripStudy(unittest.TestCase):
     def test_owner(self):
         from tools.experiments.game_remaining_donor_candidates import compile_owner
-        from tools.experiments.game_actor_state_tick_integration import same_functions, elf_slot_offset
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
         from tools.pad_generated_object import parse_object
-        from tools.tests.test_game_trail_update_1519a9a4_study import before_trail
+        from tools.check_actor_ring_proximity_151987cc_pool import verify
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
@@ -35,19 +35,13 @@ class ViewStripStudy(unittest.TestCase):
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
-        source = before_trail(source)
-        stub = 's32 func_1519B4B8() {\n    return 0;\n}'
-        first = source.index('extern u8 D_800BE616, *D_800BE628')
-        last = source.index('\n}', source.index('Gfx *func_1519B4B8(', first)) + 2
-        baseline = source[:first] + stub + source[last:]
-        baseline = baseline.replace('f32 width;\n    u8 retained1C[4];\n    u8 opacity, reserved21[3];\n    f32 textureU;',
-                                    'f32 value18;\n    u8 retained1C[0x0C];')
-        baseline = baseline.replace('point->width +=', 'point->value18 +=')
-        control, _ = compile_owner(ROOT, OUT, baseline, 'control')
+        # Removing this renderer changes how IDO schedules func_1519C56C.
+        # Check all 69 live definitions and relocations against the build manifest.
         obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         name = 'func_1519B4B8'
         text, functions, relocs = parse_object(obj)
-        self.assertEqual(same_functions(control, obj, (name,)), 68)
+        self.assertEqual(len(functions), 69)
+        verify(obj, CONKER / 'game_flamethrower_15198570_owner.json')
         start = functions[name]['value']
         size = functions[name]['size']
         self.assertEqual(size, 601 * 4)
@@ -62,7 +56,8 @@ class ViewStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 601 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 223)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 277)
+        self.assertEqual(body[:103*4], target[:103*4])
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfec8'))
             self.assertEqual([i for i, (word,) in enumerate(struct.iter_unpack('>I', code)) if word >> 26 == 3],
@@ -75,7 +70,7 @@ class ViewStripStudy(unittest.TestCase):
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         self.assertEqual(compare_paths(target, body), [125, 16])
         # Each case changes one gate, helper, floating operation, delay slot or restore.
-        for index, mask in ((24, 4), (85, 1), (91, 1), (100, 1), (114, 1), (121, 1),
+        for index, mask in ((24, 4), (84, 1), (90, 1), (91, 1), (100, 1), (114, 1), (121, 1),
                             (191, 1), (268, 14), (273, 1), (407, 14), (412, 1), (525, 14),
                             (530, 1), (585, 1), (586, 4), (589, 8)):
             changed = bytearray(body)
@@ -219,18 +214,18 @@ class ViewStripStudy(unittest.TestCase):
 
 
 # Compare setup and one arbitrary iteration with separate input and output buffers.
-# Map the two stack layouts at the helper boundaries and at the loop header.
+# Check the shared stack layout at the helper boundaries and at the loop header.
 # Timing, floating exceptions and unused stack padding are outside this model.
 SAVED = (16, 17, 18, 19, 31, *range(52, 64, 2))
 ARITY = {100: 8, 114: 5, 121: 1, 140: 11, 147: 3, 151: 3, 164: 4, 530: 3}
 
 
-def trace(code, retail, decisions, loop=False, visited=None):
+def trace(code, decisions, loop=False, visited=None):
     start, back = (369, 585)
-    cursor, sync = (200, 227) if retail else (196, 219)
+    cursor, sync = (200, 227)
     roles = (4, 7, 8, 9, 16, 17, 18, 19)
     slots = (*range(48, 96, 8), *range(100, 120, 4), *range(284, 308, 4), cursor,
-             *((204, 208, 220) if retail else (200, 204, 212)))
+             204, 208, 220)
     r = {0: 0, 29: ('sp',) if loop else ('offset', ('sp',), 312)}
     stack = {}
     events, reads = [], []
@@ -326,12 +321,12 @@ def compare_paths(target, body):
         while pending:
             bits = pending.pop()
             try:
-                left = trace(ref, True, bits, loop, visited[0])
+                left = trace(ref, bits, loop, visited[0])
             except StopIteration:
                 assert len(bits) < 16
                 pending.extend([bits + (False,), bits + (True,)])
                 continue
-            right = trace(raw, False, bits, loop, visited[1])
+            right = trace(raw, bits, loop, visited[1])
             assert left == right, (loop, bits)
             paths.add(bits[:sum(event[0] == 'branch' for event in left[0])])
         counts.append(len(paths))
