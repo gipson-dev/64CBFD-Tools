@@ -12,7 +12,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-attachment-strip-15197148-schedule'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = 'c79043fd8035c5b1c84fed5d55a89c8b018b6dcfef649d27c9e050683654a4ae'
+BOUND = '0c84f9b2f40fd7da40463459340212ca4349acb521d33030dc799f1ced18c32a'
 
 
 def retail(rom, pc, size):
@@ -42,6 +42,11 @@ class AttachmentStripStudy(unittest.TestCase):
         end = source.index('\n}', start)
         strip = source[start:end]
         self.assertEqual(strip.count('cursor->v.tc[1] = textureVHigh;'), 2)
+        # Reverse the folded vertex scheduling jump for the historical control.
+        jump = ('            /* IDO folds this jump and preserves the retail instruction order. */\n'
+                '            goto finishStripVertex;\nfinishStripVertex:\n')
+        self.assertEqual(strip.count(jump), 1)
+        strip = strip.replace(jump, '')
         previous = (strip.replace('textureVHigh = 0x47C0;', 'textureBase = 0x4000;')
                     .replace('cursor->v.tc[1] = textureVHigh;', 'cursor->v.tc[1] = 0x47C0;')
                     .replace('cursor->v.tc[1] = 0x4000;', 'cursor->v.tc[1] = textureBase;')
@@ -92,7 +97,7 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 186)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 199)
         self.assertEqual(body[:29 * 4], target[:29 * 4])
         for code in (target, body):
             words = struct.unpack('>556I', code)
@@ -249,8 +254,8 @@ ARITY = {34: 5, 84: 11, 92: 6, 97: 3, 101: 3, 111: 4, 490: 3}
 
 def trace(code, retail, decisions, loop=False, visited=None):
     start = 325 if retail else 324
-    # Entry and white swap saved registers. Both bodies use t0 and t1 for phase and stride.
-    entry, white = (16, 17) if retail else (17, 16)
+    # Both bodies keep entry and white in s0 and s1, phase and stride in t0 and t1.
+    entry, white = 16, 17
     roles = (entry, white, 8, 9, 18, 19, 20, 21, 22, 23)
     r = {0: 0, 29: ('sp',) if loop else ('offset', ('sp',), 312)}
     stack = {}
