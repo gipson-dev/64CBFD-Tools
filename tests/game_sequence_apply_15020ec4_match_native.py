@@ -152,10 +152,17 @@ def main():
     for name in('SequenceCameraSetup49D30','SequenceAppliedValues49D30','SequenceApplyDescriptor49D30','SequenceLinkedObject49D30'):
         ms=re.findall(r'typedef struct\s*\{[^}]*\}\s*'+name+r';',source);assert len(ms)==1;defs.append(ms[0])
     header='#include <ultra64.h>\n#include "structs.h"\n#include <stddef.h>\n'+''.join(defs)+HEADER
+    # The earlier recovery fixture used the pre-camera-recovery prototype.
+    driver_body = DRIVER
+    if 'void func_15128CB0(struct108 *camera);' in source:
+        header = header.replace('s32 func_15128CB0(u8*);', 'void func_15128CB0(struct108*);')
+        driver_body = DRIVER.replace('s32 func_15128CB0(u8*a){return(s32)provider(',
+                                     'void func_15128CB0(struct108*a){(void)provider(')
+        assert driver_body != DRIVER
     (O/'native-sdk-v25.h').write_text(header);rootfile=O/'native-root-v25.c';rootfile.write_text('#include "native-sdk-v25.h"\n'+root.replace('void '+FN,'__attribute__((noinline,noclone)) void '+FN,1))
     caller=O/'native-caller-v25.c';caller.write_text('#include "native-sdk-v25.h"\n__attribute__((noinline,noclone)) void cbfd_channel_caller(s32 group,s32 indirect){void(*selected)(s32)=func_15020EC4;if(indirect)selected(group);else func_15020EC4(group);cbfd_channel_continue(group);}\n')
     indices='\n'.join('#define ARG_'+k.upper()+' '+str(i)for i,k in enumerate(Case().__dict__))+'\n#define CASE_FIELDS '+str(len(Case().__dict__))+'\n#define VECTOR_COUNT '+str(count)+'\n'
-    driver=O/'native-driver-v25.c';driver.write_text(indices+DRIVER.replace('VECTOR_PATH',(O/'native-vectors-v25.bin').relative_to(R).as_posix()))
+    driver=O/'native-driver-v25.c';driver.write_text(indices+driver_body.replace('VECTOR_PATH',os.path.relpath(O/'native-vectors-v25.bin', R)))
     profiles={};controls=[];saved={}
     for label,opt,lto in(('O0','-O0',False),('O2','-O2',True),('O3','-O3',True)):
         flags=native_command(opt)+['-fstrict-aliasing','-fno-tree-loop-distribute-patterns']+(['-flto','-Werror=lto-type-mismatch']if lto else[]);objects=[]
