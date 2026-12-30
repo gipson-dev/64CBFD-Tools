@@ -9,7 +9,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-trail-feed-15199C34-study'
 ENTRY = 0x15199C34
 CALLER = 0x15147740
-BOUND = '182a0a4c6e9ae298dade91ae10d42805e9ca077275547044c7f967c13fe68367'
+BOUND = '2e252a992e9e3952282c64226e7c9d57d8256e48fa7fdc68c140e7a142d1bef9'
 FIXTURE_SHA256 = '1313e662878c28fbf8b7c9a7efc217fad286bc61e2e65dbecee6f8fcb7a91420'
 
 
@@ -64,7 +64,7 @@ class TrailFeedStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 860 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 336)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 392)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfd50'))
 
@@ -225,10 +225,10 @@ class TrailFeedStudy(unittest.TestCase):
                     args = (read(a, 1), read(a+2, 5))
                 poison = b'\xA5' if body is trial else b'\x5A'
                 if pc == 0x15147DA0:
-                    self.assertEqual(tail[7] - sp, 384 if body is trial else 392)
+                    self.assertEqual(tail[7] - sp, 392)
                     self.assertEqual(read(tail[7]+30, 2), poison*2)
                 elif pc == 0x15130280:
-                    self.assertEqual(a - sp, 220 if body is trial else 232)
+                    self.assertEqual(a - sp, 228 if body is trial else 232)
                     self.assertEqual(read(a+28, 1) + read(a+92, 4) + read(a+102, 10), poison*15)
                 if body is not trial and pc != cleanup:
                     record(pc, args)
