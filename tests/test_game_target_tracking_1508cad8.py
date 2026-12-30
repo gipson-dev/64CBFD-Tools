@@ -26,7 +26,7 @@ def guards(raw, refs):
     out = list(w)
 
     def pos(i):
-        return i + (i > 300) + (i > 301) + (i > 746) - (373 <= i <= 427)
+        return i + (i > 300) + (i > 301) + (i > 746) - (388 <= i <= 427)
 
     for i, x in enumerate(w):
         op = x >> 26
@@ -36,34 +36,12 @@ def guards(raw, refs):
     # Preserve dx before the lateral adjustment and separate successive multiplies.
     extra = {300: 0x46000006 | (14 << 11) | (12 << 6), 301: 0, 746: w[827]}
     out[302:306] = [w[303] - (2 << 11), w[302] + (2 << 6), w[305], w[304] + (2 << 16)]
-    # Keep the wrapped error in f2 until the pitch calculation, avoiding a reload.
-    out[367] = 0x46000006 | (2 << 6)
-    out[371] -= 2 << 6
-    out[375] = 0
-    for i in range(373, len(w)):
-        x = out[i]
-        op = x >> 26
-        fmt = (x >> 21) & 31
-        fields = (
-            (16,)
-            if op in (49, 57)
-            else (
-                (11,)
-                if op == 17 and fmt in (0, 4)
-                else (6, 11, 16) if op == 17 and fmt in (16, 20) else ()
-            )
-        )
-        mapping = (
-            {4: 8, 8: 4, 6: 10, 10: 6, 2: 14}
-            if i <= 420
-            else {4: 8, 8: 4, 6: 10, 10: 6}
-        )
-        if i < 392:
-            mapping = {10: 4, 8: 2, 6: 10}
-        for k in fields:
-            r = (x >> k) & 31
-            out[i] += (mapping.get(r, r) - r) << k
-    out[372:428] = out[373:428] + [w[372] - (2 << 16)]
+    # Retail keeps the yaw correction in f2 until the pitch call.
+    # Use f14 for the vertical delta on both paths and at their join.
+    for i in (403, 416):
+        out[i] += (14 - 2) << 6
+    out[417] += (14 - 2) << 11
+    out[387:428] = out[388:428] + [w[387]]
     # Charge spill slot and tail-merged player load in the branch delay slot.
     for i in (682, 692):
         out[i] -= 8
@@ -80,7 +58,7 @@ def guards(raw, refs):
             if (i + (i > 300) + (i > 301) + (i > 746)) * 4 in dest
             else "-"
         )
-        if out[i] != x or i in extra or 372 <= i <= 427 and i * 4 in refs:
+        if out[i] != x or i in extra or 387 <= i <= 427 and i * 4 in refs:
             rel = ":".join(refs[i * 4][0]) if i * 4 in refs else "-"
             insert = f"0x{extra[i]:08X}" if i in extra else ""
             rows.append(
@@ -400,6 +378,6 @@ class TargetTracking(unittest.TestCase):
                     struct.unpack(">859I", code), struct.unpack(">862I", slot)
                 )
             ),
-            305,
+            307,
         )
         replay(slot, code, body, rom)
