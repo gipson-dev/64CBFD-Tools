@@ -193,37 +193,33 @@ extern void *D_800DBE80;
         self.assertEqual(len(self.raw), 167)
         with (ROOT/'conker/retail_word_patches.us.csv').open(newline='') as f:
             rows = [r for r in csv.DictReader(f) if r['function'] == NAME]
-        changes = [22, 24, 26, 140, 141, 142, 143, 144, 145, 146]
+        changes = [22, 24, 26]
         self.assertEqual([i for i, w in enumerate(self.raw) if w != self.gold[i]], changes)
-        pool_loads = [28, 35, 83]
-        self.assertEqual([int(r['offset'], 0) // 4 for r in rows], changes + pool_loads)
+        self.assertEqual([int(r['offset'], 0) // 4 for r in rows], changes)
         patched = bytearray(self.data)
-        for row in rows[:len(changes)]:
+        for row in rows:
             at = int(row['offset'], 0)
             self.assertEqual(row['filename'], 'generated_13D350')
             self.assertEqual(struct.unpack_from('>I', patched, at)[0], int(row['expected'], 0))
             reloc = ':'.join(self.refs[at][0]) if at in self.refs else '-'
             self.assertEqual((row['expected_relocations'], row['replacement_relocations']), (reloc, reloc))
             self.assertEqual((row['insert_after'], row['omit']), ('', 'false'))
-            struct.pack_into('>I', patched, at, int(row['replacement'], 0))
+            # Only the global buffer address moves from v1 to a0.
+            original = int(row['expected'], 0)
+            for shift in {22: (16,), 24: (21, 16), 26: (21,)}[at // 4]:
+                self.assertEqual((original >> shift) & 31, 3)
+                original += 1 << shift
+            self.assertEqual(int(row['replacement'], 0), original)
+            struct.pack_into('>I', patched, at, original)
         self.assertEqual(bound_blob(patched, self.refs, SYMBOLS), self.gold)
-        # The shared object places 66 switch entries and six floats before
-        # these constants. Retail also reserves one intervening float.
-        base = 0x800A2E00
-        prefix = (66 + 6) * 4
-        self.assertEqual(base + prefix + 4, POOL)
-        for row in rows[len(changes):]:
-            at = int(row['offset'], 0)
-            word = struct.unpack_from('>I', patched, at)[0] + prefix
-            self.assertEqual(row['filename'], 'generated_13D350')
-            self.assertEqual(':'.join(self.refs[at][0]), 'R_MIPS_LO16:.rodata')
-            for key in ('expected_relocations', 'replacement_relocations'):
-                self.assertEqual(row[key], 'R_MIPS_LO16:.rodata')
-            self.assertEqual((row['insert_after'], row['omit']), ('', 'false'))
-            self.assertEqual(int(row['expected'], 0), word)
-            self.assertEqual(int(row['replacement'], 0), word + 4)
-            struct.pack_into('>I', patched, at, word + 4)
-        self.assertEqual(bound_blob(patched, self.refs, {**SYMBOLS, '.rodata': base}), self.gold)
+        # The full unit now emits the retail pool offsets without load guards.
+        owner = ROOT / 'conker/build/src/game/generated_13D350.c.o'
+        code, refs = payload(owner, NAME)
+        for index, offset in ((28, 0x124), (35, 0x128), (83, 0x12C)):
+            at = 4 * index
+            self.assertEqual(refs[at], [('R_MIPS_LO16', 'jtbl_800A2E00_game')])
+            self.assertEqual(struct.unpack_from('>H', code, at + 2)[0], offset)
+        self.assertEqual(0x800A2E00 + 0x124, POOL)
         elf = (ROOT/'conker/build/conker.us.elf').read_bytes()
         for address, expected in ((ENTRY, self.rom), (POOL, CONSTANTS)):
             at = elf_slot_offset(elf, address, len(expected))
