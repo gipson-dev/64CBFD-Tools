@@ -95,7 +95,7 @@ static int run(void){for(u32 which=0;which<sizeof(cases)/sizeof(cases[0]);which+
 
 def main():
  prefix,body,suffix,count=make_source();variants={'selected':body,
- 'allocation-size':body.replace('owner[0x25] * 32 + 0xA0','owner[0x25] * 31 + 0xA0'),
+ 'allocation-size':body.replace('owner[0x25] * 32 + 0xA0','owner[0x25] * 31 + 0xA0').replace('(owner[0x25] * 2) * sizeof(Vtx) + 0xA0', 'owner[0x25] * 31 + 0xA0'),
  'count-gate':body.replace('owner + 0x2C) >= 2','owner + 0x2C) > 2'),
  'zero-fade-entry':body.replace('if (profile->flags & 2)','if ((profile->flags & 2) && profile->fadeInCount != 0)'),
  'fade-step':body.replace('factor += profile->fadeInStep','factor += profile->fadeOutStep'),

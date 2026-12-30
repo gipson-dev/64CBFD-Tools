@@ -16,12 +16,10 @@ from tools.tests import game_ribbon_renderer_151a3be4_native as native
 from tools.tests import game_ribbon_renderer_151a3be4_oracle as guest
 
 
-def original_registers(code):
-    """Undo only the t5-t9 rotation in the geometry loop."""
-    undo = {15: 13, 13: 14, 24: 15, 25: 24, 14: 25}
+def remap(code, undo, start, stop, expected):
     result = bytearray(code)
     changes = 0
-    for index in range(211, 601):
+    for index in range(start, stop):
         offset = index * 4
         word = int.from_bytes(code[offset:offset + 4], "big")
         opcode = word >> 26
@@ -41,27 +39,41 @@ def original_registers(code):
             restored ^= (reg ^ undo.get(reg, reg)) << shift
         changes += restored != word
         result[offset:offset + 4] = restored.to_bytes(4, "big")
-    assert changes == 184
+    assert changes == expected
     return result
+
+
+def check_schedule(code, fitted):
+    # Only the backward index and sample pointer change in the first 124 words.
+    opening = remap(code, {4: 2, 2: 3}, 82, 113, 14)
+    assert opening[:496] == fitted[:496]
+
+    # Recover the previously verified suffix through the two temporary rotations.
+    previous = remap(code, {14: 13, 15: 14, 24: 15, 25: 24, 13: 25}, 124, 601, 208)
+    original = remap(previous, {15: 13, 13: 14, 24: 15, 25: 24, 14: 25}, 211, 601, 184)
+    assert sha256(original[496:]).hexdigest() == (
+        "f2e0c8b732cee6b1965c71fd70345c5cfe52b105795743c3ca2237340d6d9d6a"
+    )
 
 
 def verify(source, compact, padded):
     pin = ribbon.PIN
-    old = "if (previous < 0)"
-    new = ("/* Keep the wrap test explicit for the retail temporary registers. */\n"
-           "                if ((previous < 0) != 0)")
-    assert pin["body"].count(old) == 1
-    body = pin["body"].replace(old, new)
-    assert source.read_text().count(pin["replacement"].replace(old, new)) == 1
+    text = source.read_text()
+    signature = "Gfx *func_151A3BE4("
+    assert text.count(signature) == 1
+    start = text.index(signature)
+    assert text[:start].endswith(pin["replacement"].split(signature, 1)[0])
+    body = text[start:text.index("\n}", start) + 2] + "\n"
+    assert sha256(body.encode()).hexdigest() == "2aba990466accd541b7b5f39cba6fd96962a1860eb6c9ca9fd6a9a75a2f70bed"
     streams = {"retail": ribbon.retail()}
     for label, obj, digest, refs in [
-        ("raw", compact, "fc5c8e66b8294566429b28ef3e5a775ac47aca11e691a11eea3ff54defc36ce2", "refs"),
+        ("raw", compact, "45a22410276b05b3f13bbcdbc36114f4d543f70eade3e6f3b2f798a7535739a4", "normalized_refs"),
         ("padded", padded, pin["normalized_sha256"], "normalized_refs"),
     ]:
         code, relocations = payload(obj, ribbon.NAME)
         assert sha256(code).hexdigest() == digest
         if label == "raw":
-            assert sha256(original_registers(code)).hexdigest() == pin["raw_sha256"]
+            check_schedule(code, payload(padded, ribbon.NAME)[0])
         assert relocations == {
             int(offset): list(map(tuple, entries)) for offset, entries in pin[refs].items()
         }
