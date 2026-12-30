@@ -181,7 +181,10 @@ def scene_schedule(raw, refs):
     perm(429, 432, [431, 429, 430])
     rename(84, 532, {23: 30, 30: 23})
     rename(504, 509, {2: 13})
-    rename(510, 724, nxt)
+    # The explicit transform test restores the retail temporary order after
+    # the branch. Only the later reload at word 627 still needs rotation.
+    rename(510, 548, nxt)
+    rename(627, 628, nxt)
     swap(538)
     # The asset base remains in the same stack slot on both layouts.
     for i in range(84, 532):
@@ -469,6 +472,7 @@ def native(rom, slot, body):
                 "record->other[j] = record->original[0];",
             ),
             ("func_15004BF0(0);", "func_15004BF0(1);"),
+            ("((record->transform & 1) == 1) != 0", "((record->transform & 1) == 1) == 0"),
             ("forceTransform = 1;", "forceTransform = 0;"),
         ]:
             assert field in candidate
@@ -581,6 +585,6 @@ class SceneLoader(unittest.TestCase):
                 changes += 1
             calls += len(a[0])
 
-        self.assertEqual(sum(x == y for x, y in zip(words, gold)), 509)
+        self.assertEqual(sum(x == y for x, y in zip(words, gold)), 563)
         self.assertEqual((calls, len(coverage), changes), (35124, 732, 408))
         native(rom, slot, body)
