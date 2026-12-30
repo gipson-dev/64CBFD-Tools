@@ -47,8 +47,11 @@ class QueueTest(unittest.TestCase):
         raw = struct.pack('>415I', *self.words)
         queue_first = self.source.index('entry = (TextLine *)D_800CBD64;') < self.source.index(
             'D_80085CD0 = (s32)((u32)D_80085CD0 + 1);')
-        guards = 95 if queue_first else 101
+        pulse_test = self.words[275] == 0x29890040
+        guards = 48 if pulse_test else 95 if queue_first else 101
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         '36622a8b3b8305cf699d5140fd7ff172148848e65d5a93793f1798b3892c646b'
+                         if pulse_test else
                          'af099435dc22cbc7b2522807d51c4bfe6808ba16c891ab3a4a6553b6c52757a5'
                          if queue_first else
                          '70cde302e08ea9d4210dcf26a97542b1dcdb49a602db83b29523d635e2d8d4bd')

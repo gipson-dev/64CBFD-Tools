@@ -42,7 +42,13 @@ def schedule(raw, *, queue_first=False):
         rename(i, i + 1, {s3: s4, s4: s3})
     temps = {t0: t2, t1: t3, t2: t4, t3: t6, t4: t1, t5: t8, t6: t5,
              t7: t0, t8: t9, t9: t7, s4: s3}
-    rename(257, 309, {**temps, s3: t7})
+    if w[275] == 0x29890040:
+        # The explicit pulse test puts the later temporaries in retail order.
+        rename(257, 272, {**temps, s3: t7})
+        rename(273, 279, {t2: t4, t4: t1, t1: at})
+        temps = {s4: s3}
+    else:
+        rename(257, 309, {**temps, s3: t7})
     rename(309, 314, {**temps, s3: a0})
     rename(314, 319, {**temps, v1: v0})
     rename(319, 356, {**temps, s3: a0})

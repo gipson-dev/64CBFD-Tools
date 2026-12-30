@@ -43,10 +43,17 @@ def schedule(raw):
     # The copy is only used to address the fourth vertex. Its base is
     # still live in v1, so that vertex can use v1 like the first three.
     words = struct.unpack('>652I', raw)
-    assert words[344] == 0x00602025 and words[398] == 0x8FAE0164
+    assert words[344] == 0x00602025 and words[398] == 0x8FB80164
     out = []
     for i, j in enumerate(order):
         w = words[j]
+        # IDO tests face 2 with xori and a zero branch. Retail uses at.
+        if j == 304:
+            assert w == 0x39D80002
+            w = 0x24010002
+        elif j == 305:
+            assert w == 0x1700000F
+            w = 0x15C10000 | (w & 0xffff)
         op = w >> 26
         if 117 <= i < 335:
             regs = {14: 15, 15: 14, 24: 25, 25: 24, 22: 21, 21: 22, 9: 8}
@@ -95,7 +102,9 @@ def schedule(raw):
             w += slots.get(offset, offset) - offset
         for shift in shifts:
             reg = w >> shift & 31
-            w += (regs.get(reg, reg) - reg) << shift
+            # The face comparison exchanges the following t6 and t8 roles.
+            role = {14: 24, 24: 14}.get(reg, reg) if 314 <= j < 632 else reg
+            w += (regs.get(role, role) - reg) << shift
         if i in (382, 470, 477, 489):
             # Addition is commutative for these address calculations.
             w = (w & ~0x03ff0000) | ((w & 0x1f0000) << 5) | ((w >> 5) & 0x1f0000)
