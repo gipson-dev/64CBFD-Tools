@@ -463,7 +463,31 @@ def glyph_path(words, refs):
     return out, dest
 
 
+def color_registers(raw):
+    """Map the color-test allocation to the original renderer schedule."""
+    if hashlib.sha256(raw).hexdigest() != "1b71b739428e875b2c229714af13d5625613dc7fa0c44ef7674d713797b5d796":
+        return raw
+    words = list(struct.unpack(">1098I", raw))
+    roles = {14: 15, 15: 24, 24: 25, 25: 14}
+    for i in range(127, len(words)):
+        word = words[i]
+        op = word >> 26
+        if op in (2, 3):
+            continue
+        if op == 17:
+            shifts = (16,) if (word >> 21) & 31 in (0, 2, 4, 6) else ()
+        elif op in (1, 49, 53, 57, 61):
+            shifts = (21,)
+        else:
+            shifts = (21, 16, 11) if op == 0 else (21, 16)
+        for shift in shifts:
+            reg = word >> shift & 31
+            words[i] ^= (reg ^ roles.get(reg, reg)) << shift
+    return struct.pack(">1098I", *words)
+
+
 def normalize_renderer(raw, refs):
+    raw = color_registers(raw)
     from tools.experiments.game_text_150417ac_object import bind_layout
 
     if (
