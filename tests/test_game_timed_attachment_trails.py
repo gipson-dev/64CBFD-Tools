@@ -199,8 +199,7 @@ class TimedAttachmentTrailTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, symbols), self.words)
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
-        self.assertEqual(sorted(int(r['offset'], 16)//4 for r in guards),
-                         [70, 71, 72, 73, 74])
+        self.assertEqual(guards, [])
         # Compare the fresh IDO stream with the fitted object before replay.
         obj = 'build/' + SOURCE + '.o'
         plan = subprocess.check_output(['make', '-Bn', obj], cwd=C, text=True)
@@ -210,12 +209,8 @@ class TimedAttachmentTrailTests(unittest.TestCase):
             path = Path(directory) / 'trails.o'
             subprocess.run([*command[:-2], path, command[-1]], cwd=C, check=True)
             raw, bindings = payload(path, NAME)
-        self.assertEqual(len(raw), len(data))
-        # Only the owner reload and point address move across the signed count.
-        for i in range(221):
-            j = {70: 73, 71: 70, 72: 71, 73: 74, 74: 72}.get(i, i)
-            self.assertEqual(raw[4*i:4*i+4], data[4*j:4*j+4], i)
-            self.assertEqual(bindings.get(4*i), refs.get(4*j), i)
+        self.assertEqual(raw, data)
+        self.assertEqual(bindings, refs)
         raw_words = bound_blob(raw, bindings, symbols)
         for case in g.cases():
             g.check(raw_words, case)
