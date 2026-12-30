@@ -41,18 +41,17 @@ class ScriptTargetSelectionTests(unittest.TestCase):
             'func_151239CC': 2, 'func_15124B18': 2, 'func_151254F4': 2,
         })
 
-    def test_guards_change_only_register_fields(self):
+    def test_target_registers_and_three_probe_exit(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_150B67E0']
-        fields = {
-            16: (94, 101, 137, 138, 151, 152, 178, 179, 182, 183, 186, 192, 193, 199, 201, 204, 215),
-            21: (98, 206, 222),
-            (21, 16): (95, 100, 180, 219, 221),
-            (21, 11): (185, 203),
-        }
+        fields = {16: (94, 101), 21: (98,), (21, 16): (95, 100)}
+        # IDO tests i < 3, retail branches while i != 3 after incrementing from zero.
+        loop = [(0x1FC, 0x2A190003, 0x24010003), (0x200, 0x5720FFED, 0x5601FFED)]
+        self.assertEqual([(int(r['offset'], 0), int(r['expected'], 0), int(r['replacement'], 0))
+                          for r in rows[-2:]], loop)
         shifts = {i: key if isinstance(key, tuple) else (key,)
                   for key, indices in fields.items() for i in indices}
-        self.assertEqual([int(r['offset'], 0) for r in rows], [4 * i for i in sorted(shifts)])
+        self.assertEqual([int(r['offset'], 0) for r in rows[:-2]], [4 * i for i in sorted(shifts)])
         for row in rows:
             offset = int(row['offset'], 0)
             index = offset // 4
@@ -61,6 +60,10 @@ class ScriptTargetSelectionTests(unittest.TestCase):
             self.assertEqual((row['omit'], row['insert_after'], row['insert_after_relocations']),
                              ('false', '', ''))
             self.assertEqual(struct.unpack_from('>I', self.raw, offset)[0], after)
+            if index in (127, 128):
+                self.assertNotIn(offset, self.refs)
+                self.assertEqual((row["expected_relocations"], row["replacement_relocations"]), ("-", "-"))
+                continue
             self.assertEqual((before ^ after) & ~sum(31 << s for s in shifts[index]), 0)
             for shift in shifts[index]:
                 self.assertNotEqual(before >> shift & 31, after >> shift & 31)
