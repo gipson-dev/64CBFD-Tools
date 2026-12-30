@@ -90,7 +90,9 @@ class TrackerMotionTests(unittest.TestCase):
         self.assertEqual(seen,set(range(ENTRY,ENTRY+1004,4))-{ENTRY+225*4})
 
     def test_native(self):
-        src=(ROOT/'conker/src/game/generated_1A5440.c').read_text()
+        self.check_native((ROOT/'conker/src/game/generated_1A5440.c').read_text())
+
+    def check_native(self,src):
         body=src[src.index('extern s32 D_80082FA0,'):src.index('\n}',src.index('void func_151787AC('))+2]
         header=r'''
 typedef int s32;
