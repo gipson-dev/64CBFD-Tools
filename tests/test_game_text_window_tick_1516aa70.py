@@ -17,61 +17,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 C = ROOT / "conker"
 ROM = C / "conker.us.bin"
-SOURCE = "src/game/generated_197C20.c"
+SOURCE = "src/game/translation_units/text_window_tick.c"
+OWNER = "src/game/generated_197C20.c"
 NAME = "func_1516AA70"
 
 
 import hashlib
-
-
-def guards(raw, refs):
-    # The compiler schedules the state store in the outgoing branch delay.
-    # Retail stores first, leaving a nop and advancing all later targets.
-    w = struct.unpack(">786I", raw)
-    assert w[658] >> 16 == 0x1000 and w[659] >> 26 == 40 and w[33] == 0
-    order = [*range(658), 659, 658, 33, *range(660, 786)]
-    out = [w[j] for j in order]
-    dest = {4 * i: refs[4 * j] for i, j in enumerate(order) if 4 * j in refs}
-    for i in (20, 30, 32, 40, 43, 91, 202, 280, 282, 342, 354, 356, 464, 551, 652, 654):
-        assert i + 1 + (out[i] & 65535) in (779, 782, 661)
-        out[i] += 1
-    # IDO places this jump table directly after the clamp scale literal.
-    assert (
-        dest[180] == [("R_MIPS_HI16", ".rodata")]
-        and dest[188] == [("R_MIPS_LO16", ".rodata")]
-        and out[47] & 65535 == 4
-    )
-    dest[180] = [("R_MIPS_HI16", "jtbl_800A6CD8")]
-    dest[188] = [("R_MIPS_LO16", "jtbl_800A6CD8")]
-    out[47] -= 4
-    # The three fading components share one conversion temporary.
-    for i in range(685, 724):
-        op = out[i] >> 26
-        shifts = (
-            [16]
-            if op in (17, 40) and (op == 40 or (out[i] >> 21 & 31) < 8)
-            else [21, 16, 11]
-            if op == 0
-            else []
-            if op == 17
-            else [21, 16]
-        )
-        for shift in shifts:
-            if out[i] >> shift & 31 == 2:
-                out[i] += (12 - 2) << shift
-    rows = []
-    j = 0
-    for i, x in enumerate(w):
-        before = ":".join(refs[4 * i][0]) if 4 * i in refs else "-"
-        after = ":".join(dest[4 * j][0]) if 4 * j in dest else "-"
-        extra = "0x00000000" if j == 659 else ""
-        if x != out[j] or before != after or extra:
-            rows.append(
-                f"generated_197C20,func_1516AA70,0x{i * 4:X},0x{x:08X},0x{out[j]:08X},{before},{after},Bind text state table and normalize advance delay and closing alpha temporary,{extra},{'-' if extra else ''},false"
-            )
-        j += 1 + bool(extra)
-    assert j == len(out)
-    return rows, out, dest
 
 
 def table_for(obj):
@@ -93,9 +44,9 @@ def table_for(obj):
             check=True,
         )
         data = Path(tmp + "/pool").read_bytes()
-    assert len(data) == 144 and data[:4] == struct.pack(">f", 0.01)
-    indices = [v - offset for v in struct.unpack_from(">32I", data, 4)]
-    assert all(v % 4 == 0 and 0 <= v < 786 * 4 for v in indices)
+    assert len(data) == 128 and offset == 0
+    indices = [v - offset for v in struct.unpack(">32I", data)]
+    assert all(v % 4 == 0 and 0 <= v < 787 * 4 for v in indices)
     return struct.pack(">32I", *(ENTRY + v for v in indices))
 
 
@@ -329,7 +280,7 @@ def compile_candidate(body, original=None):
     if original:
         text = text.replace(original, body, 1)
     make = subprocess.check_output(
-        ["make", "-n", "-W", SOURCE, "build/" + SOURCE + ".o"], cwd=C, text=True
+        ["make", "-n", "-W", SOURCE, "build/" + OWNER + ".o"], cwd=C, text=True
     )
     (args,) = [
         shlex.split(line)
@@ -355,21 +306,19 @@ def compile_candidate(body, original=None):
     symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
     assert symbols[NAME] == ENTRY
 
-    symbols[".rodata"] = 0x800A6CD4
+    symbols[".rodata"] = symbols["jtbl_800A6CD8"]
+    assert symbols[".rodata"] == 0x800A6CD8
     words = bound_blob(raw, refs, symbols, elf_order=True)
     if not original:
         from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 
-        rows, adjusted, reloc = guards(raw, refs)
-
         ledger = (C / "retail_word_patches.us.csv").read_text().splitlines()
-        assert [line for line in ledger if f",{NAME}," in line] == rows
-        adjusted = bound_blob(
-            struct.pack(">787I", *adjusted), reloc, symbols, elf_order=True
-        )
+        assert not any(f",{NAME}," in line for line in ledger)
         retail = ROM.read_bytes()[0x197F20:0x198B6C]
-        assert struct.pack(">787I", *adjusted) == retail
-        padded, bindings = payload(C / ("build/" + SOURCE + ".o"), NAME)
+        assert struct.pack(">787I", *words) == retail
+        assert refs[180] == [("R_MIPS_HI16", ".rodata")]
+        assert refs[188] == [("R_MIPS_LO16", ".rodata")]
+        padded, bindings = payload(C / ("build/" + OWNER + ".o"), NAME)
         assert (
             struct.pack(">787I", *bound_blob(padded, bindings, symbols, elf_order=True))
             == retail
@@ -402,13 +351,8 @@ class TextWindowTick(unittest.TestCase):
             start : text.index("\n}", text.index("void func_1516AA70(", start)) + 2
         ]
         code, other = compile_candidate(body)
-        self.assertEqual(
-            [
-                v + (4 if v >= ENTRY + 660 * 4 else 0)
-                for v in struct.unpack(">32I", other)
-            ],
-            list(struct.unpack(">32I", table)),
-        )
+        self.assertEqual(other, table)
+        self.assertEqual(code, slot)
         native(slot, body, table)
         coverage = set()
         calls = 0
@@ -417,13 +361,4 @@ class TextWindowTick(unittest.TestCase):
             b = replay(code, k, other)
             self.assertEqual(a, b, k)
             calls += len(a[0])
-        self.assertEqual(
-            sum(
-                x == y
-                for x, y in zip(
-                    struct.unpack(">786I", code), struct.unpack(">787I", slot)
-                )
-            ),
-            642,
-        )
         self.assertEqual((calls, len(coverage)), (3322, 669))

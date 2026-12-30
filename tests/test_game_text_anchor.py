@@ -108,7 +108,9 @@ class TextAnchorTests(unittest.TestCase):
         cls.words = struct.unpack_from(">285I", rom, 0x19A108)
         cls.pool = rom[0x24B87C:0x24B8A4]
         src = (c / "src/game/generated_197C20.c").read_text()
-        cls.fragment = src[src.rindex("typedef struct", 0, src.index("} TextAnchor;")):
+        metrics = src.rindex("typedef struct", 0, src.index("} TextMetrics;"))
+        end = src.index("\n", src.index("extern TextMetrics D_8009055C"))
+        cls.fragment = src[metrics:end+1] + src[src.rindex("typedef struct", 0, src.index("} TextAnchor;")):
                            src.index("\n}", src.index("void func_1516CC58("))+2]
 
     def test_latch(self):
