@@ -55,7 +55,7 @@ def check(source,conker):
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         (p/'probe.c').write_text(body+HARNESS)
-        for opt in ('-O0','-O2'):
+        for opt in ('-O0','-O2','-O3'):
             subprocess.run(['gcc','-m32','-msse2','-mfpmath=sse',opt,'-fno-strict-aliasing','-DF3DEX_GBI_2',
                 '-D_LANGUAGE_C','-D_FINALROM','-Iinclude','-Iinclude/2.0L','-Iinclude/2.0L/PR',
                 str(p/'probe.c'),'-nostdlib','-static','-ffreestanding','-fno-pie','-o',str(p/'probe')],cwd=conker,check=True)
@@ -92,14 +92,21 @@ def compile_raw(source, conker, dest):
                      'R_MIPS_26':(val>>2)&0x3ffffff}[kind]
             value, = struct.unpack_from('>I', body, off-pos)
             struct.pack_into('>I', body, off-pos, value+delta)
-        orig = (conker/'conker.us.bin').read_bytes()[0x147ce8:0x1483e0]
+        rom = (conker/'conker.us.bin').read_bytes()
+        # Preset 34 and both mesh dispatchers use the callback at +0x38.
+        assert struct.unpack_from('>I', rom, 0x22D8E8)[0] == 0x1511A838
+        for call in (0x15113EE8, 0x15113FC0):
+            start = call - 0x15000000 + 0x2D4B0 - 8
+            assert struct.unpack_from('>4I', rom, start) == (
+                0x8E190038, 0x02002025, 0x0320F809, 0)
+        orig = rom[0x147ce8:0x1483e0]
         import csv
         with (source.parents[2]/'retail_word_patches.us.csv').open() as f:
             guards = {int(r[2],16):(int(r[3],16),int(r[4],16)) for r in csv.reader(f)
                       if len(r)>4 and r[1]=='func_1511A838'}
         actual = {i:(x,y) for i in range(0,1784,4)
                   for x,y in [(int.from_bytes(b[i:i+4],'big') for b in (body,orig))] if x!=y}
-        assert len(guards)==65 and guards==actual
+        assert len(guards)==45 and guards==actual
         assert all(pos+i not in relocs for i in guards)
         dest.write_bytes(body)
 
