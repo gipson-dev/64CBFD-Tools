@@ -95,10 +95,10 @@ def schedule(raw):
             shifts = [21]
         if op in (2, 3):
             shifts = []
-        # Map stack slots for first, count, row, column, axis and both steps.
+        # Map stack slots for axis and both steps.
         if op in (35, 43) and w >> 21 & 31 == 29:
             offset = w & 65535
-            slots = {212: 216, 216: 220, 232: 236, 236: 240, 148: 152, 144: 156, 140: 160}
+            slots = {148: 152, 144: 156, 140: 160}
             w += slots.get(offset, offset) - offset
         for shift in shifts:
             reg = w >> shift & 31
