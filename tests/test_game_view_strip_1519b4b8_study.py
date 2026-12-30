@@ -11,7 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-view-strip-1519B4B8-study'
 ENTRY = 0x1519B4B8
 CALLER = 0x15147C4C
-BOUND = '9e2e0cb65bd984404abce52dc363ea1f91ae68e82d910098f286dca1c2171cba'
+BOUND = 'b72183265ce016ecceda83b0740186613cb11e023c3c50753264b609d07dbbce'
 
 
 def retail(rom, pc, size):
@@ -56,8 +56,11 @@ class ViewStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 601 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 277)
-        self.assertEqual(body[:103*4], target[:103*4])
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 299)
+        # Visibility, allocation and the first material calls are direct.
+        self.assertEqual(body[:157*4], target[:157*4])
+        for first, end in ((185, 199), (212, 217), (228, 237)):
+            self.assertEqual(body[first*4:end*4], target[first*4:end*4])
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfec8'))
             self.assertEqual([i for i, (word,) in enumerate(struct.iter_unpack('>I', code)) if word >> 26 == 3],
@@ -70,7 +73,7 @@ class ViewStripStudy(unittest.TestCase):
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         self.assertEqual(compare_paths(target, body), [125, 16])
         # Each case changes one gate, helper, floating operation, delay slot or restore.
-        for index, mask in ((24, 4), (84, 1), (90, 1), (91, 1), (100, 1), (114, 1), (121, 1),
+        for index, mask in ((24, 4), (84, 1), (90, 1), (91, 1), (100, 1), (110, 16), (114, 1), (121, 1),
                             (191, 1), (268, 14), (273, 1), (407, 14), (412, 1), (525, 14),
                             (530, 1), (585, 1), (586, 4), (589, 8)):
             changed = bytearray(body)
