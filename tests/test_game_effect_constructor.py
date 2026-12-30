@@ -245,7 +245,7 @@ u8 *func_15147A80(void *ptr, s32 size, s32 type, s32 a, s32 b, s32 c, s32 d, s32
     if(size!=344+(int)row->change*8 || type!=40 || a!=12 || b!=12 || c!=12 ||
        d || e || f || p!=priority || (u32)context!=0x81234567 ||
        request->lifetime!=300 || request->flags!=18 || request->kind!=14 ||
-       request->gap14 || request->count!=0xEF) bad=1;
+       request->field14 || request->count!=0xEF) bad=1;
     for(int j=0;j<3;j++) if(request->point.axis[j]!=j-5) bad=1;
     return row->mode>=2 ? (u8 *)&created : NULL;
 }
