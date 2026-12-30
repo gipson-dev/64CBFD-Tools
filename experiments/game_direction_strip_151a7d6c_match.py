@@ -1,4 +1,4 @@
-"""Pinned stack/register/scheduling normalization for the strip renderer.
+"""Pinned register and scheduling normalization for the strip renderer.
 
 This module proposes guards in the private build directory. It never installs
 source or alters the production guard manifest.
@@ -19,12 +19,7 @@ from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.tests.game_owner_pool import normalized_pools
 from tools import pad_generated_object as pad
 
-RAW_SHA256 = '2dbcf5d06e42583aeec00dd7a6ddb273a4888f04e5555c0d5fd1605678331280'
-# Disjoint source homes for cursor, vectors, camera, magnitude, sync, last,
-# and the projection parameter. Saved registers and incoming homes stay fixed.
-HOMES = {0xC4: 0xC0, 0xB8: 0xB4, 0xBC: 0xB8, 0xC0: 0xBC,
-         0xAC: 0xA8, 0xB0: 0xAC, 0xB4: 0xB0, 0x9C: 0x8C,
-         0x98: 0x88, 0x97: 0x87, 0x94: 0x84, 0x90: 0x78}
+RAW_SHA256 = '4214738c34d7a1e29e8e3d6bb85ccbd55b812d834818ae80f00f1d0088245b61'
 TEMPORARIES = {12: 15, 15: 12, 13: 24, 24: 13, 14: 25, 25: 14}
 
 
@@ -52,15 +47,11 @@ def normalize(raw, refs, expected_refs):
         raise ValueError('Strip renderer raw body or bindings changed')
     words = list(struct.unpack('>373I', raw))
     assert words[0] == 0x27BDFF38 and words[-1] == 0x27BD00C8
-    for i, word in enumerate(words):
-        if word >> 21 & 31 == 29 and word >> 26 in (9, 33, 35, 40, 41, 43, 49, 57):
-            offset = word & 65535
-            if offset in HOMES:
-                words[i] = (word & 0xFFFF0000) | HOMES[offset]
-    # The two ordinary-RAM render-table loads are independent. Preserve retail
-    # read order, then assign their closed temporary roles and commutative OR.
-    assert words[77:79] == [0x8C780018, 0x8C79001C]
-    words[77], words[78] = registers(words[78], {25: 13}), registers(words[77], {24: 14})
+    # The frame and stack accesses now match directly. The render-table
+    # loads are in retail order, with different temporary registers.
+    assert words[77:79] == [0x8C78001C, 0x8C790018]
+    words[77] = registers(words[77], {24: 13})
+    words[78] = registers(words[78], {25: 14})
     for i in (80, 81):
         words[i] = registers(words[i], {14: 25})
     assert words[85] == 0x03193025
@@ -103,7 +94,7 @@ def main():
                          replacement_relocations='-',
                          note='Preserve strip renderer private homes, closed register roles and independent retail schedule',
                          insert_after='', insert_after_relocations='', omit='false'))
-    assert len(rows) == 157
+    assert len(rows) == 134
     original = (conker / 'retail_word_patches.us.csv').read_bytes()
     existing = [r for r in csv.DictReader(io.StringIO(original.decode()))
                 if r['function'] == source.FUNCTION]

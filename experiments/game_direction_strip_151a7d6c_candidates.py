@@ -41,18 +41,19 @@ f32 sqrtf(f32);
 """
 SELECTED = """/* Render the active polyline as camera-facing textured quads. */
 Gfx *func_151A7D6C(Gfx *output, DirectionStripState151A7D6C *state, s16 view) {
+    DirectionStripState151A7D6C *loopOwner;
     Vtx *cursor;
     struct17 delta, closest, ray;
-
+    f32 offsetX, offsetY, offsetZ;
     struct17 *camera;
     f32 magnitude;
     u8 sync;
     s16 last;
-    f32 parameter;
-    f32 offsetX, offsetY, offsetZ, scale;
-    s16 first, next;
-    DirectionStripState151A7D6C *loopOwner;
     struct17 *left, *right;
+    f32 parameter;
+    f32 scale;
+    s16 first, next;
+
     loopOwner = state;
     if (state->flags & 2) {
         func_151D5D60(state->cache, view, state->bytes, &cursor, NULL);
@@ -66,7 +67,7 @@ Gfx *func_151A7D6C(Gfx *output, DirectionStripState151A7D6C *state, s16 view) {
             output = func_15142B7C(output, 0x200005, 0x1F0600);
             output = func_15142C10(output, state->color[0], state->color[1], state->color[2], state->color[3], &sync);
             output = func_1513F4E4(output, 0x19, &sync);
-            output = func_15142FBC(output, D_800D2C9C | 0x80000 | 0x2CA0, D_800A4AC8[7] | D_800A4AC8[6], &sync);
+            output = func_15142FBC(output, D_800D2C9C | 0x80000 | 0x2CA0, D_800A4AC8[6] | D_800A4AC8[7], &sync);
             delta.unk0 = state->vertices[0].outX - state->vertices[last].outX;
             delta.unk4 = state->vertices[0].outY - state->vertices[last].outY;
             delta.unk8 = state->vertices[0].outZ - state->vertices[last].outZ;
@@ -159,7 +160,12 @@ def main():
         assert DECLARATIONS+SELECTED.rstrip() in current,'Installed strip renderer changed'
         frozen=out/'production-baseline';record=json.loads((frozen/'fingerprints.json').read_text())
         data=(frozen/SOURCE).read_bytes();assert hashlib.sha256(data).hexdigest()==record['inputs'][SOURCE]
-        baseline=data.decode();candidate=current
+        # Other functions in this owner have since been recovered. Compare
+        # the same neighbors with and without the renderer, then check the
+        # fitted neighbors against the production object in the match test.
+        assert data.decode().count(PLACEHOLDER) == 1
+        baseline=current.replace(SELECTED.rstrip(), PLACEHOLDER)
+        candidate=current
     else:baseline=current;candidate=proposed(current)
     before,_=compile_owner(root,out,baseline,'baseline');after,diagnostics=compile_owner(root,out,candidate,'selected')
     assert not diagnostics

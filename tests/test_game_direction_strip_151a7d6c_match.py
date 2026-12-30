@@ -34,9 +34,9 @@ class DirectionStrip151A7D6CMatchTests(unittest.TestCase):
         report = json.loads((root / source.BUILD / 'selected-report.json').read_text())
         self.assertEqual((report['words'], report['frame'], report['exact_words'],
                           report['different_words'], report['neighbors']),
-                         (373, 200, 216, 157, 22))
+                         (373, 200, 239, 134, 22))
         self.assertEqual(report['raw_sha256'],
-                         '2dbcf5d06e42583aeec00dd7a6ddb273a4888f04e5555c0d5fd1605678331280')
+                         '4214738c34d7a1e29e8e3d6bb85ccbd55b812d834818ae80f00f1d0088245b61')
         self.assertEqual(report['installed'], installed)
         self.assertEqual(payload(root / source.BUILD / 'retail.o', source.FUNCTION)[1],
                          payload(root / source.BUILD / 'selected.o', source.FUNCTION)[1])
