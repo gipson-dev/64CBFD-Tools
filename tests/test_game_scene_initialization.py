@@ -9,6 +9,9 @@ ENTRY = 0x15007B3C
 
 class SceneInitializationTest(unittest.TestCase):
     def test_scene_initialization(self):
+        self.replay()
+
+    def replay(self, candidate=None):
         try:
             from unicorn import (
                 UC_HOOK_CODE, UC_ARCH_MIPS, UC_MODE_BIG_ENDIAN, UC_MODE_MIPS32, Uc,
@@ -30,6 +33,10 @@ class SceneInitializationTest(unittest.TestCase):
         pos = elf_slot_offset(elf, ENTRY, 1704)
         code = elf[pos : pos + 1704]
         self.assertEqual(code, rom.read_bytes()[0x34FEC:0x35694])
+        if candidate is not None:
+            self.assertEqual(len(candidate), len(code))
+            code = candidate
+        traces = []
         u = Uc(UC_ARCH_MIPS, UC_MODE_BIG_ENDIAN | UC_MODE_MIPS32)
         for base in (0, 0x10000000, 0x15000000):
             u.mem_map(base, 0x200000)
@@ -81,3 +88,5 @@ class SceneInitializationTest(unittest.TestCase):
                 self.assertEqual(u.mem_read(0xBE3E0, 1), bytes([6 if save else 9]))
                 self.assertEqual(u.mem_read(0xD2E43, 1), b"\x01")
                 self.assertEqual(sum(a == 0x151E81EC for a, _ in calls), int(scene == 29))
+                traces.append(tuple(pc for pc, _ in calls))
+        return traces
