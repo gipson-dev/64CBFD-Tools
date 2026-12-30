@@ -112,7 +112,7 @@ def streams():
  for name in('qualified-owner.o','replay-proposed-generic.o'):
   data,refs=payload(O/name,'func_1501474C');special={'memcpy':COPY,'sinf':SIN,'cosf':COS};syms={n:special[n]if n in special else int(n.rsplit('_',1)[1],16)for rows in refs.values()for _,n in rows};out.append(bound_blob(data,refs,syms))
  assert original==out[2];return out
-def cases():
+def cases(retail=None):
  for flag in range(256):yield Case(flag=flag,second=(flag<<24)|(flag<<16)|(flag<<8)|flag,outcome=flag&1)
  for i in range(6):
   for h in(-32768,-1,0,1,32767):
@@ -123,7 +123,7 @@ def cases():
  fs=(0,0x80000000,0x3f800000,0xbf800000,0x7f800000,0x7fc12345)
  for a,b in itertools.product(fs,fs):yield Case(sine=a,cosine=b)
  for a,b in itertools.product(fs,fs):yield Case(pre=a,post=b)
- retail=json.loads((O/'bindings.json').read_bytes())['retail_float_bits']
+ if retail is None:retail=json.loads((O/'bindings.json').read_bytes())['retail_float_bits']
  for angle in fs:yield Case(angle=angle,pre=retail['D_80096690'],post=retail['D_80096694'])
  for fault,outcome in itertools.product(range(1,14),(0,1)):yield Case(fault=fault,outcome=outcome)
 def finish(m):
