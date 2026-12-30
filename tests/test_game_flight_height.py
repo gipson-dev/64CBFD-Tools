@@ -135,7 +135,7 @@ void func_15059140(struct127 *p){}
 s32 func_150535F4(struct127 *p){return 0;}
 void func_1502178C(void *p,s32 a,s32 b){if(!a&&b==-1)ends++;}
 void func_150585F0(struct127 *p,float a){if(a==.05f)stuns++;}
-s32 func_15052760(struct127 *p,s16 a){if(a==-7)angles++;return 0;}
+void func_15052760(struct127 *p,s16 a){if(a==-7)angles++;}
 int run(void){
     struct127 *p=&actor;
     rows[1].y=-30;p->unk13F=1;p->unk76=-7;p->id=5;p->unk7A=0x5000;p->y_velocity=8;
