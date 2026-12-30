@@ -102,24 +102,16 @@ NAME = 'func_151DF574'
 
 
 def guard_rows(raw, refs):
-    # The two saved registers exchange roles after their prologue saves.
+    # Only the four static bytes need binding to the retail data section.
     rows = []
     for i, word in enumerate(struct.unpack('>625I', raw)):
-        new = word
-        op = word >> 26
-        if 11 <= i < 613 and op not in (2, 3):
-            for shift in ((21, 16, 11) if not op else (21, 16)):
-                if (word >> shift & 31) in (20, 21):
-                    new ^= 1 << shift
         rel = refs.get(4*i, [])
         old = ':'.join(rel[0]) if rel else '-'
         assert len(rel) <= 1
         bound = old.replace(':.data', ':D_8008FF24')
-        if new != word or old != bound:
-            note = ('Bind chapter selector local state to retail data' if old != bound
-                    else 'Exchange chapter selector saved registers s4 and s5')
-            rows.append(f'generated_20AE20,func_151DF574,0x{i*4:X},0x{word:08X},0x{new:08X},'
-                        f'{old},{bound},{note},,,false')
+        if old != bound:
+            rows.append(f'generated_20AE20,func_151DF574,0x{i*4:X},0x{word:08X},0x{word:08X},'
+                        f'{old},{bound},Bind chapter selector local state to retail data,,,false')
     return rows
 
 
@@ -134,7 +126,7 @@ def compile_candidate():
     make = subprocess.check_output(['make', '-n', '-W', SOURCE, 'build/'+SOURCE+'.o'],
                                    cwd=C, text=True)
     args, = [shlex.split(line) for line in make.splitlines()
-             if line.startswith('../ido/') and ' -c ' in line]
+             if line.startswith('../ido/') and f' -o build/{SOURCE}.o.compact ' in line]
     assert args[-3] == '-o' and '-O2' in args and '-g3' in args
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp)/'chapter.c'
@@ -144,14 +136,15 @@ def compile_candidate():
         raw, refs = payload(obj, NAME)
         data = Path(tmp)/'state.bin'
         subprocess.run(['mips-linux-gnu-objcopy', '-O', 'binary', '-j', '.data', obj, data], check=True)
-        assert data.read_bytes() == ROM.read_bytes()[0x2349E4:0x2349F4]
+        # Four state words, the neighboring four signed offsets and section padding.
+        assert data.read_bytes() == ROM.read_bytes()[0x2349E4:0x2349F8] + bytes(12)
     elf = (C/'build/conker.us.elf').read_bytes()
     symbols = {n: row[1] for _, n, row, _ in symbol_rows(elf) if n}
     assert symbols[NAME] == ENTRY
     assert symbols['D_8008FF24'] == 0x8008FF24
     symbols['.data'] = symbols['D_8008FF24']
     guards = [r for r in (C/'retail_word_patches.us.csv').read_text().splitlines() if f',{NAME},' in r]
-    assert guard_rows(raw, refs) == guards and len(guards) == 72
+    assert guard_rows(raw, refs) == guards and len(guards) == 44
     from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
     linked = elf_slot_offset(elf, ENTRY, 2500)
     retail = ROM.read_bytes()[0x20CA24:0x20D3E8]
@@ -159,15 +152,11 @@ def compile_candidate():
     padded, bindings = payload(C/('build/'+SOURCE+'.o'), NAME)
     assert struct.pack('>625I', *bound_blob(padded, bindings, symbols, elf_order=True)) == retail
     words = bound_blob(raw, refs, symbols, elf_order=True)
-    # Independently verify the closed register exchange on the bound instructions.
     compact = struct.pack('>625I', *words)
-    expected = bytearray(compact)
-    for line in guards:
-        _, _, offset, before, after, *_ = line.split(',')
-        at = int(offset, 16)
-        delta = int(before, 16) ^ int(after, 16)
-        struct.pack_into('>I', expected, at, words[at//4] ^ delta)
-    assert expected == retail
+    assert compact == retail
+    assert raw == padded
+    assert {i: [(kind, 'D_8008FF24' if sym == '.data' else sym) for kind, sym in pairs]
+            for i, pairs in refs.items()} == bindings
     return compact, body
 
 
@@ -199,7 +188,7 @@ class ChapterSelector(unittest.TestCase):
                 body = body.replace(decl, '')
             (folder/'chapter.h').write_text('\n'.join(locals_+[body]))
             fixture = FIX / 'chapter_151df574.c'
-            for opt in ('-O0', '-O2'):
+            for opt in ('-O0', '-O2', '-O3'):
                 exe = folder/'test'
                 subprocess.run(native_command(opt) + ['-Wno-unused-variable', '-fno-strict-aliasing',
                                                       '-I', tmp, '-Wa,-I,'+tmp, str(fixture), '-o', str(exe)],
