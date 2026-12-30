@@ -108,10 +108,15 @@ s32 D_80082FA0=1,D_800BE9E4=2;
 u8 cameras[768],*D_800BE628=cameras;
 float D_800D9C10[2][4][4],point[3]={0,0,200};
 int calls,starts,updates;
+Tracker151787AC *switch_target;
 int func_150A6360(u8 *p,float m[4][4],float x,float y,float z,float a,float b,float c){
     int i=calls++%2;
     if(p!=cameras+i*384||m!=D_800D9C10[i]||a!=100||b!=100||c!=2500) return 0;
     if(calls==3)point[2]=16;
+    if(calls==7){
+        switch_target->target.point=point;
+        switch_target->targetZ=-32768;
+    }
     return i;
 }
 u16 func_10010F88(int id,u16 a,s16 b,u8 c,int d,s16 x,s16 y,s16 z,s16 e,s16 f){
@@ -131,6 +136,13 @@ int run(void){
     t.audio=0;t.lift=101;
     func_151787AC(&t);
     if(t.oldZ!=16||t.size!=958||updates!=1||calls!=6)return 42;
+    /* Switch from a far fixed target to a nearby live point during visibility. */
+    Tracker151787AC other={0};
+    other.target.fixed.x=200;
+    other.size=1200;
+    switch_target=&other;
+    func_151787AC(&other);
+    if(other.x!=16||other.size!=1158||calls!=8)return 42;
     return 0;
 }
 __attribute__((force_align_arg_pointer)) void _start(void){
@@ -145,6 +157,11 @@ __attribute__((force_align_arg_pointer)) void _start(void){
                 return subprocess.run([exe],timeout=10).returncode
             for opt in ('-O0','-O2','-O3'):
                 self.assertEqual(run(body,opt),0)
+            # Disabling only the post-callback reload must fail the switch case.
+            gate='if ((t->targetZ == -32768) != 0)'
+            self.assertEqual(body.count(gate),2)
+            head,_,tail=body.rpartition(gate)
+            self.assertEqual(run(head+'if (t->size != 1200 && t->targetZ == -32768)'+tail,'-O2'),42)
             for old,new in [('dist >','dist >='),('16.0f /','15.0f /'),('0x4A2','0x4A1'),('y += t->lift','y += 0')]:
                 self.assertIn(old,body)
                 self.assertEqual(run(body.replace(old,new),'-O2'),42)

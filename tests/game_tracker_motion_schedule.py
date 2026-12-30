@@ -33,9 +33,9 @@ def verify(source, compact, padded):
     retail = struct.unpack_from(">251I", (root / "conker.us.bin").read_bytes(), 0x1A5C5C)
     raw, refs = tracker(compact)
     final, bindings = tracker(padded)
-    assert sha256(raw).hexdigest() == "273b4cf6f6b02a78f7ae6a6a33c802ac26d1290703c7f09f2621760765c81d84"
+    assert sha256(raw).hexdigest() == "0a5558147d5d8bb6b90be9d8d26361c0b4ecff5d15835c51bc41f7d321b9db03"
     assert refs == bindings and len(refs) == 15
-    assert sum(raw[i:i+4] != final[i:i+4] for i in range(0, len(raw), 4)) == 57
+    assert sum(raw[i:i+4] != final[i:i+4] for i in range(0, len(raw), 4)) == 44
     linked = bound_blob(final, bindings, symbols)
     assert tuple(linked) == retail
     # Word 225 is an unreachable duplicate load after an unconditional transfer.
@@ -43,7 +43,7 @@ def verify(source, compact, padded):
     for words in (retail, bound_blob(raw, refs, symbols), linked):
         assert replay(words) == (reachable, 630)
     TrackerMotionTests().check_native(source.read_text())
-    print("630 cases per stream, 3 native profiles and 4 negative controls passed")
+    print("630 cases per stream, 3 native profiles and 5 negative controls passed")
 
 
 if __name__ == "__main__":
