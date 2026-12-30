@@ -151,8 +151,7 @@ def expected(initial, pattern, transform_mutation, destination_mutation, phase):
     return memory, calls, tuple(translation)
 
 
-def controls():
-    body = match.SELECTED
+def controls(body):
     rows = {
         "wrong_angle": body.replace("transform->unk4", "transform->unk8", 1),
         "wrong_translation": body.replace("pad12[0]", "pad12[2]", 1),
@@ -160,14 +159,14 @@ def controls():
             "    matrix[3][2] = *(s16 *)&(*transformRef)->pad12[2];\n", "", 1),
         "wrong_input": body.replace("D_800A66B4[1]", "D_800A66B4[0]", 1),
         "wrong_output": body.replace(
-            "arg0->unk14->unk10 = point.unk4", "arg0->unk14->unk10 = point.unk0", 1),
+            "actor->unk14->unk10 = point.unk4", "actor->unk14->unk10 = point.unk0", 1),
         "wrong_return": body.replace("    return 1;", "    return 0;", 1),
     }
     captured = body.replace(
         "    struct17 point;", "    struct17 point;\n    struct226 *captured;", 1)
     captured = captured.replace(
-        "    transform = arg0->unk18;", "    captured = arg0->unk14;\n    transform = arg0->unk18;", 1)
-    rows["captured_destination"] = captured.replace("arg0->unk14->", "captured->")
+        "    transform = actor->unk18;", "    captured = actor->unk14;\n    transform = actor->unk18;", 1)
+    rows["captured_destination"] = captured.replace("actor->unk14->", "captured->")
     assert all(value != body for value in rows.values())
     return rows
 
@@ -227,6 +226,7 @@ class ActorPointTransformTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        cls.body = match.source_states((ROOT / match.SOURCE).read_text())[2]
         cls.out = ROOT / match.BUILD
         (cls.report, cls.before_owner, cls.after_owner,
          cls.before_elf, cls.after_elf) = match.prepare(ROOT)
@@ -242,14 +242,14 @@ class ActorPointTransformTests(unittest.TestCase):
         (cls.out / ("test-receipt-%d.json" % os.getpid())).write_text(
             json.dumps(cls.receipt, indent=2) + "\n")
 
-    def test_01_guarded_owner_image_registry_and_data_closure(self):
+    def test_01_direct_owner_image_registry_and_data_closure(self):
         self.assertEqual(self.words, self.retail)
         self.assertEqual((self.report["words"], self.report["natural_words"],
                           self.report["frame"], self.report["guards"],
                           self.report["insertions"], self.report["relocations"]),
-                         (63, 62, 136, 8, 1, 4))
+                         (63, 63, 136, 0, 0, 4))
         self.assertEqual(self.report["neighbors"], 77)
-        self.assertEqual(self.report["changed_bodies"], [match.FUNCTION])
+        self.assertEqual(self.report["changed_bodies"], [])
         self.assertEqual((self.report["strict_exclusions"],
                           self.report["game_data"]["different_bytes"]), (0, 0))
         self.receipt["closure"] = self.report
@@ -280,7 +280,7 @@ class ActorPointTransformTests(unittest.TestCase):
         }
 
     def test_03_native32_profiles_and_effective_controls(self):
-        variants = [match.SELECTED, *controls().values()]
+        variants = [self.body, *controls(self.body).values()]
         code = native_harness(variants)
         source = self.out / "native-actor-point-transform.c"
         source.write_text(code)
@@ -296,7 +296,7 @@ class ActorPointTransformTests(unittest.TestCase):
             reports.append({"profile": profile, "cases": 4096,
                             "UBSan_trap": True})
         self.receipt["native"] = {
-            "profiles": reports, "effective_controls": list(controls()),
+            "profiles": reports, "effective_controls": list(controls(self.body)),
             "canonical_32bit_pointers": True,
         }
 
@@ -316,9 +316,9 @@ class ActorPointTransformTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 match.check_image(before, bytes(damaged), retail)
         predecessor, installed = match.guard_manifests((ROOT / match.GUARDS).read_bytes())
-        self.assertEqual((match.digest(predecessor), match.digest(installed)),
-                         (match.INHERITED_GUARDS_SHA256,
-                          match.INSTALLED_GUARDS_SHA256))
+        self.assertEqual(installed, (ROOT / match.GUARDS).read_bytes())
+        with self.assertRaises(ValueError):
+            match.guard_manifests(predecessor)
         self.receipt["rejections"] = {
             "natural_payload_hash": True, "guard_manifest": True,
             "image_corruptions": 3, "strict_exclusions": 0,
