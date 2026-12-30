@@ -70,13 +70,13 @@ def check(source,conker):
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         (p/'probe.c').write_text(body+HARNESS)
-        for opt in ('-O0','-O2'):
+        for opt in ('-O0','-O2','-O3'):
             subprocess.run(['gcc','-m32','-msse2','-mfpmath=sse',opt,'-fno-strict-aliasing','-DF3DEX_GBI_2',
                 '-D_LANGUAGE_C','-D_FINALROM','-Iinclude','-Iinclude/2.0L','-Iinclude/2.0L/PR',
                 str(p/'probe.c'),'-nostdlib','-static','-ffreestanding','-fno-pie','-o',str(p/'probe')],cwd=conker,check=True)
             subprocess.run([str(p/'probe')],check=True)
 
-def compile_raw(source, conker, dest):
+def compile_raw(source, conker, dest, ledger=None):
     """Resolve the raw IDO owner without applying retail word guards."""
     import sys
     import struct
@@ -116,7 +116,24 @@ def compile_raw(source, conker, dest):
                 bindings[off-pos]=kind
             struct.pack_into('>I', body, off-pos, value+delta)
         assert len(bindings)==20
-        assert sum(body[i:i+4]!=orig[i:i+4] for i in range(0,1692,4))==70
+        # The update and render callbacks are eight bytes apart.
+        assert struct.unpack_from('>I4xI',rom,0x230EA4)==(0x1510DA84,0x1510E120)
+        import csv
+        with (ledger or conker/'retail_word_patches.us.csv').open() as stream:
+            rows = [row for row in csv.DictReader(stream) if row['function']=='func_1510DA84']
+        delta = [i for i in range(0,1692,4) if body[i:i+4]!=orig[i:i+4]]
+        assert len(delta)==56 and [int(row['offset'],0) for row in rows]==delta
+        for off,row in zip(delta,rows):
+            raw = struct.unpack_from('>I',text,pos+off)[0]
+            expected = int(row['expected'],0)
+            replacement = int(row['replacement'],0)
+            assert raw==expected
+            spec = '+'.join(k+':'+n for k,n in relocs.get(pos+off,[])) or '-'
+            assert row['expected_relocations']==row['replacement_relocations']==spec
+            assert not row['insert_after'] and row['omit']=='false'
+            # A register change at a literal load retains the same relocation.
+            bound = struct.unpack_from('>I',body,off)[0]
+            assert replacement + (bound-raw)==struct.unpack_from('>I',orig,off)[0]
         audit(p,orig,body)
         dest.write_bytes(body)
 
@@ -130,9 +147,8 @@ def audit(p,retail,raw):
         return [line.split('\t',2)[2] for line in text.splitlines() if line.count('\t')>=2]
     a,b=decode(retail),decode(raw)
     assert len(a)==len(b)==423
-    # The four speculative argument loads/address calculations use only
-    # local stack slots. The branch still exits to the same epilogue.
-    b[120:134] = b[122:128]+b[130:134]+[b[129],b[128],b[120],b[121]]
+    # The height rejection and slope setup must match without rescheduling.
+    assert b[120:134] == a[120:134]
     for i, ins in enumerate(b):
         if 8 <= i <= 39:
             ins=ins.replace('v1','v0')
