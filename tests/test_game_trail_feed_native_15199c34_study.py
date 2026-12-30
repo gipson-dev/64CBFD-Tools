@@ -29,7 +29,8 @@ typedef struct {
     s16 lifetime;
     u16 flags;
     s32 kind;
-    u8 gap14, count, gap16[2];
+    s8 field14;
+    u8 count, gap16[2];
     s32 gap18;
 } EffectRequest15196438;
 typedef struct {

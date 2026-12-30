@@ -9,7 +9,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-trail-feed-15199C34-study'
 ENTRY = 0x15199C34
 CALLER = 0x15147740
-BOUND = '6c1e9b35fa3d5051b2e9f283b52d06cb99eff723e0e68df6e86e7f2b9ec65387'
+BOUND = 'c376a49c8194c72ecea7158480bbd5bf53496e81d4e2d5329f057312ce6b92f3'
 FIXTURE_SHA256 = '1313e662878c28fbf8b7c9a7efc217fad286bc61e2e65dbecee6f8fcb7a91420'
 
 
@@ -53,12 +53,8 @@ def retail_schedule(body):
     words[291] = words[186]
     for i in (255, 256):
         words[i] ^= 1 << 16
-    for i in (352, 833):
-        words[i] |= 0xff00  # Only the low byte is stored.
-    # Reorder independent vector copies and exchange sprite parameter temporaries.
+    # Reorder independent vector copies for the two emitters.
     words[400:412] = [words[i] for i in (404, 401, 400, 407, 408, 409, 402, 403, 410, 411, 405, 406)]
-    for i in (642, 644):
-        words[i] ^= 3 << 16
     words[675:684] = [words[i] for i in (677, 676, 675, 680, 681, 682, 683, 678, 679)]
     words.insert(67, words[98])
     return struct.pack('>860I', *words)
@@ -100,7 +96,7 @@ class TrailFeedStudy(unittest.TestCase):
         target = retail(rom, ENTRY, 860 * 4)
         self.assertEqual(retail_schedule(body), target)
         aligned = target[:67 * 4] + target[68 * 4:]
-        self.assertEqual(sum(body[i:i+4] == aligned[i:i+4] for i in range(0, size, 4)), 771)
+        self.assertEqual(sum(body[i:i+4] == aligned[i:i+4] for i in range(0, size, 4)), 775)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfd50'))
 
