@@ -101,17 +101,11 @@ def mask_schedule(raw, refs):
     assert words[76] == 0x44804000
     insert = {29: 0, 67: words[76]}
 
-    # The clipping bounds and center array occupy different local frame slots.
-    assert words[0] & 65535 == 65536-312 and words[-1] & 65535 == 312
-    words[0] += 8
-    words[-1] -= 8
-    slots = {256: 242, 258: 244, 262: 248, 232: 216, 236: 220}
-    for i, w in enumerate(words):
-        if (w >> 21 & 31) == 29 and (w >> 26) in (33, 35, 41, 43, 49, 57):
-            off = w & 65535
-            assert off not in slots.values()
-            if off in slots:
-                words[i] += slots[off] - off
+    # IDO emits the retail frame, clip bounds and sight center directly.
+    assert words[0] == 0x27BDFED0 and words[-1] == 0x27BD0130
+    for i, offset in ((161, 0xF4), (187, 0xF2), (188, 0xF8),
+                      (421, 0xDC), (422, 0xD8)):
+        assert (words[i] >> 21) & 31 == 29 and words[i] & 0xFFFF == offset
 
     # Swap the horizontal and vertical endpoint pairs only for the outer bands.
     for dst, use in ((198, 200), (220, 222), (242, 244), (247, 249),
@@ -124,8 +118,7 @@ def mask_schedule(raw, refs):
         words[i] += shift
         words[j] += shift
 
-    # Loads of the sight center, followed by the repeated bracket schedule.
-    reorder(384, [1, 0, 5, 6, 3, 4, 2])
+    # Schedule the repeated sight brackets.
     reorder(410, [1, 0, 3, 2, 5, 4, 7, 6])
     for start in range(421, 554, 22):
         reorder(start+5, [1, 0, 2, 3, 6, 5, 7, 4, 9, 10, 8, 13, 11, 12])
@@ -180,6 +173,7 @@ def compile_candidate(body, original=None):
     if not original:
         from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
         rows, _ = mask_schedule(raw, refs)
+        assert len(rows) == 111
         ledger = (C/'retail_word_patches.us.csv').read_text().splitlines()
         assert [line for line in ledger if f',{NAME},' in line] == rows
         assert not any(',func_151814FC,' in line and 'Bind overlay literals' in line for line in ledger)
