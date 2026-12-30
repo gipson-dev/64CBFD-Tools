@@ -12,7 +12,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-horizontal-strip-1519D9F4-study'
 ENTRY = 0x1519D9F4
 CALLER = 0x15147C4C
-BOUND = 'd64e7330c46aa06a99629c11e847e5a7eaa1c8122cba5a30678cd00e74698933'
+BOUND = 'b7011ffff8423d02667461a219f94134104e2046918e8b1fd6a1a7fcb30b1f28'
 
 
 def retail(rom, pc, size):
@@ -57,7 +57,7 @@ class HorizontalStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 512 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 296)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 326)
         self.assertEqual(body[:15 * 4], target[:15 * 4])
         calls = [19, 107, 117, 121, 126, 136, 434]
         for code in (target, body):
@@ -226,6 +226,7 @@ ARITY = {19: 5, 107: 11, 117: 6, 121: 3, 126: 3, 136: 4, 434: 3}
 
 def trace(code, retail, decisions, loop=False, visited=None):
     # Compare arbitrary entries to the two fade loops, material setup and drawing.
+    # The strip loop now keeps t2 and t3 in retail order. The width floats still swap.
     # Pair live registers by role. The likely back edge replays the first position load.
     start = 325 if retail else 326
     common = (16, 17, 18, 19) if retail else (16, 17, 19, 18)
@@ -233,7 +234,7 @@ def trace(code, retail, decisions, loop=False, visited=None):
         37: common + (8, 7) + ((2, 3, 4) if retail else (2, 6, 5)),
         69: common + (8, 7) + ((2, 6, 5) if retail else (4, 6, 5)),
         93: common + (8, 7),
-        start: common + (8, 9, 12, 13, 7) + ((10, 11, 34, 44) if retail else (11, 10, 44, 34)),
+        start: common + (8, 9, 12, 13, 7) + ((10, 11, 34, 44) if retail else (10, 11, 44, 34)),
     }
     base = (16, 52, 56, 60, 64, 68, 149, 196, 208)
 
