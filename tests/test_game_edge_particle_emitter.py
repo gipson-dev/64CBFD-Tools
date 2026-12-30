@@ -1,5 +1,6 @@
 """Exercise the edge emitter against its linked slot and a native SDK32 build."""
 import csv
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -217,11 +218,27 @@ class EdgeParticleEmitterTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, symbols), self.words)
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
-        self.assertEqual(len(guards), 1)
-        row = guards[0]
-        self.assertEqual(int(row['offset'], 0), 87*4)
-        self.assertEqual(int(row['expected'], 0), 0xC6B20030)
-        self.assertEqual(int(row['replacement'], 0), self.words[87])
+        self.assertEqual(guards, [])
+        # Verify the compiler output before padding or ledger processing.
+        plan = subprocess.check_output(
+            ['make', '-n', '-W', SOURCE, 'build/' + SOURCE + '.o'], cwd=C, text=True
+        )
+        (cmd,) = [shlex.split(line) for line in plan.splitlines()
+                  if line.startswith('../ido/') and f' -o build/{SOURCE}.o.compact ' in line]
+        self.assertEqual(cmd[-1], SOURCE)
+        with tempfile.TemporaryDirectory() as temp:
+            obj = Path(temp) / 'emitter.o'
+            subprocess.run([*cmd[:-2], obj, SOURCE], cwd=C, check=True)
+            raw, reloc = payload(obj, NAME)
+            pool = Path(temp) / 'pool.bin'
+            subprocess.run(['mips-linux-gnu-objcopy', '-O', 'binary', '-j', '.rodata', obj, pool],
+                           check=True)
+            self.assertEqual(pool.read_bytes()[:36], struct.pack('>9I', *g.LITERALS[5:]))
+        self.assertEqual(raw, data)
+        self.assertEqual(len(reloc), 41)
+        symbols['.rodata'] = symbols['D_8009F874']
+        self.assertEqual(bound_blob(raw, reloc, symbols, elf_order=True), self.words)
+        self.assertEqual(self.words[87], 0xC6920008)
         self.assertNotIn(87*4, refs)
         self.assertEqual(linked(g.ZERO, 12), bytes(12))
         self.assertEqual(linked(g.SAMPLE, 468), self.rom[0xDDF10:0xDE0E4])
