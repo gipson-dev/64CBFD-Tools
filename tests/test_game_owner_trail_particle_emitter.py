@@ -9,6 +9,7 @@ from pathlib import Path
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
+from tools.tests.particle_emitter_object import compile_emitter
 from tools.tests import game_randomized_map_particle_emitter_150ec6b0_native as native
 from tools.tests import game_owner_trail_particle_emitter as g
 
@@ -212,8 +213,15 @@ class OwnerTrailParticleEmitterTests(unittest.TestCase):
         self.assertEqual(bound_blob(data, refs, symbols), self.words)
         with (C / 'retail_word_patches.us.csv').open() as ledger:
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
-        self.assertEqual(len(guards), 19)
-        self.assertFalse(any(r['insert_after'] for r in guards))
+        self.assertEqual(guards, [])
+        # Verify the compiler output before padding or ledger processing.
+        raw, reloc, pool = compile_emitter(C, SOURCE, NAME)
+        self.assertEqual(pool[:40], struct.pack('>10I', *g.LITERALS))
+        self.assertEqual(raw, data)
+        self.assertEqual(len(reloc), 37)
+        symbols['.rodata'] = symbols['D_800A0A3C']
+        self.assertEqual(bound_blob(raw, reloc, symbols, elf_order=True), self.words)
+        self.assertEqual(symbols[".rodata"], g.POOL)
         self.assertEqual(linked(0x150D5440, 136), self.rom[0x1028F0:0x102978])
         self.assertEqual(linked(g.ZERO, 12), bytes(12))
 

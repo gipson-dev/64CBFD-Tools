@@ -1,6 +1,5 @@
 """Exercise the edge emitter against its linked slot and a native SDK32 build."""
 import csv
-import shlex
 import struct
 import subprocess
 import tempfile
@@ -10,6 +9,7 @@ from pathlib import Path
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
+from tools.tests.particle_emitter_object import compile_emitter
 from tools.tests import game_randomized_map_particle_emitter_150ec6b0_native as native
 from tools.tests import game_edge_particle_emitter as g
 
@@ -220,20 +220,8 @@ class EdgeParticleEmitterTests(unittest.TestCase):
             guards = [r for r in csv.DictReader(ledger) if r['function'] == NAME]
         self.assertEqual(guards, [])
         # Verify the compiler output before padding or ledger processing.
-        plan = subprocess.check_output(
-            ['make', '-n', '-W', SOURCE, 'build/' + SOURCE + '.o'], cwd=C, text=True
-        )
-        (cmd,) = [shlex.split(line) for line in plan.splitlines()
-                  if line.startswith('../ido/') and f' -o build/{SOURCE}.o.compact ' in line]
-        self.assertEqual(cmd[-1], SOURCE)
-        with tempfile.TemporaryDirectory() as temp:
-            obj = Path(temp) / 'emitter.o'
-            subprocess.run([*cmd[:-2], obj, SOURCE], cwd=C, check=True)
-            raw, reloc = payload(obj, NAME)
-            pool = Path(temp) / 'pool.bin'
-            subprocess.run(['mips-linux-gnu-objcopy', '-O', 'binary', '-j', '.rodata', obj, pool],
-                           check=True)
-            self.assertEqual(pool.read_bytes()[:36], struct.pack('>9I', *g.LITERALS[5:]))
+        raw, reloc, pool = compile_emitter(C, SOURCE, NAME)
+        self.assertEqual(pool[:36], struct.pack('>9I', *g.LITERALS[5:]))
         self.assertEqual(raw, data)
         self.assertEqual(len(reloc), 41)
         symbols['.rodata'] = symbols['D_8009F874']
