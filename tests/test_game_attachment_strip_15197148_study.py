@@ -9,10 +9,10 @@ from tools.tests.strip_mips import execute
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-attachment-strip-15197148-study'
+OUT = CONKER / 'build/game-attachment-strip-15197148-schedule'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = '089c68bce317deacdcd85c91be9185f54d26243d393553c74ec2344dad5759e1'
+BOUND = '3ecc036ce75d4b35c42badf4ead496290d8822448fe190199f987ac086500e14'
 
 
 def retail(rom, pc, size):
@@ -25,7 +25,6 @@ class AttachmentStripStudy(unittest.TestCase):
         from tools.experiments.game_remaining_donor_candidates import compile_owner
         from tools.experiments.game_actor_state_tick_integration import same_functions, elf_slot_offset
         from tools.pad_generated_object import parse_object
-        from tools.tests.test_game_trail_update_1519a9a4_study import before_trail
 
         elf = (CONKER / 'build/conker.us.elf').read_bytes()
         rom = (CONKER / 'conker.us.bin').read_bytes()
@@ -36,23 +35,23 @@ class AttachmentStripStudy(unittest.TestCase):
             self.assertEqual(elf[start:start + len(expected)], expected)
         OUT.mkdir(exist_ok=True)
         source = (CONKER / 'src/game/generated_1C2C60.c').read_text()
-        source = before_trail(source)
-        stub = 's32 func_15197148() {\n    return 0;\n}'
-        # IDO changes the later selector 12 schedule when selector 2 is removed.
-        # Replay the original adoption order and check both transitions separately.
-        view = 'func_1519B4B8'
-        begin = source.index('extern u8 D_800BE616, *D_800BE628')
-        end = source.index('\n}', source.index('Gfx *func_1519B4B8(', begin)) + 2
-        prior = source[:begin] + 's32 func_1519B4B8() {\n    return 0;\n}' + source[end:]
-        first = prior.rindex('typedef struct {', 0, prior.index('} EffectTexture15197148;'))
-        last = prior.index('\n}', prior.index('Gfx *func_15197148(', first)) + 2
-        control, _ = compile_owner(ROOT, OUT, prior[:first] + stub + prior[last:], 'control')
-        intermediate, _ = compile_owner(ROOT, OUT, prior, 'intermediate')
-        obj, _ = compile_owner(ROOT, OUT, source, 'trial')
+        # Compare this register change in the complete current owner. Removing
+        # later callbacks also changes register allocation in unrelated routines.
         name = 'func_15197148'
+        marker = ('                /* Keep the wrap test explicit for IDO register allocation. */\n'
+                  '                if ((index < 0) != 0) index = owner[0x25] - 1;')
+        self.assertEqual(source.count(marker), 1)
+        prior = source.replace(marker, '                if (index < 0) index = owner[0x25] - 1;')
+        control, _ = compile_owner(ROOT, OUT, prior, 'control')
+        obj, _ = compile_owner(ROOT, OUT, source, 'trial')
         text, functions, relocs = parse_object(obj)
-        self.assertEqual(same_functions(control, intermediate, (name,)), 68)
-        self.assertEqual(same_functions(intermediate, obj, (view,)), 68)
+        self.assertEqual(same_functions(control, obj, (name,)), 68)
+        old, symbols, links = parse_object(control)
+        self.assertEqual(symbols, functions)
+        self.assertEqual(links, relocs)
+        pos = symbols[name]['value']
+        self.assertEqual(hashlib.sha256(old[pos:pos + 2224]).hexdigest(),
+                         'd216fdd1be41eb610c09c78a482153c7c550f65fab44adaf35eeb84cd1f1e54a')
         start = functions[name]['value']
         size = functions[name]['size']
         self.assertEqual(size, 556 * 4)
@@ -67,7 +66,7 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 157)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 163)
         self.assertEqual(body[:29 * 4], target[:29 * 4])
         for code in (target, body):
             words = struct.unpack('>556I', code)
