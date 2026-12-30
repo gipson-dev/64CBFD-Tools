@@ -26,8 +26,8 @@ class FramebufferLensTests(unittest.TestCase):
             self.assertEqual(self.linked(0x151CB110, 908), rom.read(908))
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.reader(ledger) if 'func_151CB110' in r]
-        self.assertEqual(len(rows), 33)
-        self.assertEqual(len({int(r[2], 16) for r in rows}), 33)
+        self.assertEqual(len(rows), 25)
+        self.assertEqual(len({int(r[2], 16) for r in rows}), 25)
 
     def test_draw_callback(self):
         self.assertEqual(self.linked(0x8008B0DC, 4), struct.pack('>I', 0x151CB110))
