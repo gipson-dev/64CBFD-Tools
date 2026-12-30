@@ -1,11 +1,12 @@
 """SDK32 private candidate screen with deterministic helper and control fixtures."""
 import itertools,json,subprocess
 from tools.experiments import game_attachment_1518a094_match as p
-import guest_screen as g
+from tools.tests import game_attachment_1518a094_oracle as g
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_row_destination_fill import START
-def main():
- selected=p.body((p.out/"selected-source.c").read_text(),p.NAME)
+def main(source=None, out=None):
+ if out is None:out=p.out
+ selected=p.body((out/"selected-source.c").read_text() if source is None else source,p.NAME)
  controls={
   "identity":("context[0x1D] != resource[0x3B]","context[0x1D] == resource[0x3B]"),
   "lookup":("func_15083E90(context[0x1D])","func_15083E90(context[0x1C])"),
@@ -15,6 +16,7 @@ def main():
   "setflag":("|= 2;","|= 4;"),
   "clearflag":("&= ~4;","&= ~8;"),
   "emptyflag":("&= ~2;","&= ~4;")}
+ if "if (!enabled)" in selected:controls["enabled"]=("if (!enabled)","if (enabled)")
  rows=[]
  for i,v in enumerate(itertools.product((0,1),(0,1),(0,1),(0,1),(-1,0,1),(0,1),(0,1),(0,1),(0,1,2,3))):
   c=g.Case(*v,phase=0,seed=i%3);initial=g.fixture(c);expected,calls,value=g.reference(c,initial);events=[]
@@ -55,7 +57,7 @@ def main():
  static int run(void){if(check(test_selected))return 10;
  """.replace("CASE_COUNT",str(len(rows)))
  for i,name in enumerate(controls):code+="if(!check(test_"+name+"))return "+str(20+i)+";\n"
- code+="return 0;}\n"+START.replace("void _start(void)","__attribute__((force_align_arg_pointer)) void _start(void)");src=p.out/"z000-native.c";src.write_text(code);reports={}
+ code+="return 0;}\n"+START.replace("void _start(void)","__attribute__((force_align_arg_pointer)) void _start(void)");src=out/"z000-native.c";src.write_text(code);reports={}
  for opt in ("-O0","-O2","-O3"):
-  exe=p.out/("z000-native"+opt);v=subprocess.run(native_command(opt)+[str(src),"-o",str(exe)],cwd=p.root,capture_output=True,text=True);assert v.returncode==0 and not v.stdout and not v.stderr,(opt,v.stdout,v.stderr);v=subprocess.run([str(exe)],capture_output=True);assert v.returncode==0,(opt,v.returncode,v.stderr);reports[opt]=dict(cases=len(rows),negative_controls=len(controls),UBSan=True)
- report=dict(profiles=reports,negative_subtypes_excluded_from_native=True,helpers_modeled=True,source_installed=False,byte_exact=False);(p.out/"z000-native.json").write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report),flush=True);return report
+  exe=out/("z000-native"+opt);v=subprocess.run(native_command(opt)+[str(src),"-o",str(exe)],cwd=p.root,capture_output=True,text=True);assert v.returncode==0 and not v.stdout and not v.stderr,(opt,v.stdout,v.stderr);v=subprocess.run([str(exe)],capture_output=True);assert v.returncode==0,(opt,v.returncode,v.stderr);reports[opt]=dict(cases=len(rows),negative_controls=len(controls),UBSan=True)
+ report=dict(profiles=reports,negative_subtypes_excluded_from_native=True,helpers_modeled=True,source_installed=source is not None,byte_exact=False);(out/"z000-native.json").write_text(json.dumps(report,indent=2)+"\n");print(json.dumps(report),flush=True);return report
