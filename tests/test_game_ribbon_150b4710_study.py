@@ -11,7 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-ribbon-150b4710-study'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = '604984f24af0b9a6794a1a19f2ab33623f58005ca8e872630a26ee5876816ed6'
+BOUND = 'bbaeb2a6996e5f8d963372ddea04e463e2f66655f5a1f74a6b91e5cf02a4a4a4'
 
 
 def retail(rom, pc, size):
@@ -56,7 +56,7 @@ class RibbonStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 273)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 295)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
@@ -94,6 +94,11 @@ class RibbonStudy(unittest.TestCase):
         floats = {2: 12, 12: 14, 14: 16, 16: 2}
         for i in (*range(238, 282), *range(379, 419)):
             raw[i] = re.sub(r'\$f(2|12|14|16)\b', lambda m: '$f' + str(floats[int(m[1])]), raw[i])
+        # Separate byte factors move the saved a3 slot across the helper call.
+        for i, op in ((521, 'sw'), (526, 'lw')):
+            self.assertEqual(raw[i], op + '\ta3,152(sp)')
+            self.assertEqual(target[i], op + '\ta3,156(sp)')
+            raw[i] = raw[i].replace('152(sp)', '156(sp)')
         self.assertEqual(raw[153:], target[153:])
 
     def test_z_dispatch(self):
