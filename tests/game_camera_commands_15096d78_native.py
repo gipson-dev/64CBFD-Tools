@@ -56,13 +56,13 @@ def check(source,conker):
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         (p/'probe.c').write_text(body+HARNESS)
-        for opt in ('-O0','-O2'):
+        for opt in ('-O0','-O2','-O3'):
             subprocess.run(['gcc','-m32','-mstackrealign','-mpreferred-stack-boundary=2','-msse2','-mfpmath=sse',opt,'-fno-strict-aliasing','-DF3DEX_GBI_2',
                 '-D_LANGUAGE_C','-D_FINALROM','-Iinclude','-Iinclude/2.0L','-Iinclude/2.0L/PR',
                 str(p/'probe.c'),'-nostdlib','-static','-ffreestanding','-fno-pie','-o',str(p/'probe')],cwd=conker,check=True)
             subprocess.run([str(p/'probe')],check=True)
 
-def compile_raw(source, conker, dest):
+def compile_raw(source, conker, dest, ledger=None):
     """Resolve the raw IDO owner without applying retail word guards."""
     import sys
     import struct
@@ -104,20 +104,12 @@ def compile_raw(source, conker, dest):
                 bindings[off-pos]=kind
             struct.pack_into('>I', body, off-pos, value+delta)
         assert set(bindings)=={108,116}
-        # Restore independent instruction order and the temporary pointer register.
-        words=list(struct.unpack('>521I',body))
-        order=list(range(521))
-        order[173:187]=[182,186,175,173,174,176,177,178,179,180,181,183,184,185]
-        order[229],order[230],order[232]=230,232,229
-        order[451:454],order[455]=[452,453,455],451
-        assert sorted(order)==list(range(521))
-        adjusted=[words[i] for i in order]
-        for i in [226,227,228,230,237,239,241,245,441,442,448,449,451,453]:
-            for shift in ({226:[16],227:[21,16],237:[16],239:[21,16],441:[16],
-                           442:[21,16],448:[16,11]}.get(i,[21])):
-                assert (adjusted[i]>>shift)&31==3
-                adjusted[i]-=1<<shift
-        assert struct.pack('>521I',*adjusted)==orig
+        # Slot 8 in the camera script table dispatches this handler.
+        assert struct.unpack_from('>I',rom,0x22CFB4)[0]==0x15096D78
+        import csv
+        with (ledger or conker/'retail_word_patches.us.csv').open() as stream:
+            assert not any(r['function']=='func_15096D78' for r in csv.DictReader(stream))
+        assert body==orig
         dest.write_bytes(body)
 
 
