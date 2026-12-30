@@ -12,10 +12,26 @@ def host_bytes(m,p,n,fields):
     return list(b)
 
 def main():
-    target_packet.prepare()
+    installed = target_packet.prepare()
+    source = R / target_packet.MANIFEST['source'] if installed else O / 'qualified-source.c'
+    replay_source(source, O, installed)
+
+
+def replay_source(source_path, output, installed):
+    """Run the same ABI and mutation checks on a specified source revision."""
+    previous = g.fixture
+    try:
+        with tempfile.TemporaryDirectory(prefix='cbfd-spawn-') as tmp:
+            return _replay(source_path, output, installed, Path(tmp))
+    finally:
+        g.fixture = previous
+
+
+def _replay(source_path, O, installed, runroot):
+    N = O / 'replay-native'
     N.mkdir(exist_ok=True);prior=target_packet.TOOLROOT/'tests/fixtures'
     for n in('native_runtime.h','native_runtime.c','map.s'):shutil.copyfile(prior/('game_record_actor_spawn_150130b4_'+n),N/n)
-    source_path=R/target_packet.MANIFEST['source']if target_packet.installed()else O/'qualified-source.c';s=source_path.read_text();lo,hi=function_span(s,'func_150130B4');body=s[lo:hi];declarations=s.split('/* Generated placeholder declarations. */')[0]
+    s=source_path.read_text();lo,hi=function_span(s,'func_150130B4');body=s[lo:hi];declarations=s.split('/* Generated placeholder declarations. */')[0]
     header='#ifndef N123_TYPES\n#define N123_TYPES\n'+declarations+'\n#include "libc/string.h"\ns32 func_150130B4(DispatchRecord40490 *);\nvoid *traced_memcpy(void *,const void *,size_t);\n#endif\n'
     (N/'types.h').write_text(header);prefix='#include "types.h"\n#define memcpy traced_memcpy\n';(N/'target.c').write_text(prefix+body+'\n')
     lo,hi=function_span(s,'func_15013000');(N/'caller.c').write_text('#include "types.h"\n'+s[lo:hi]+'\ns32 call_target(DispatchRecord40490 *p){return func_150130B4(p);}\n')
@@ -46,7 +62,6 @@ def main():
     for row in rows:out+=brace([row[n]for n in names])+',\n'
     (N/'cases.h').write_text(out+'};\n');(O/'replay-native-cases.json').write_text(json.dumps(dict(cases=len(rows),excludes='output aliases and undefined stack bytes'),indent=2)+'\n')
     flags=['gcc','-m32','-msse2','-mfpmath=sse','-fexcess-precision=standard','-ffp-contract=off','-std=gnu11','-ffreestanding','-nostdlib','-static','-fno-pie','-no-pie','-fno-stack-protector','-D_LANGUAGE_C','-D_FINALROM','-DF3DEX_GBI_2','-D_MIPS_SZLONG=32','-I','conker/include','-I','conker/include/2.0L','-I','conker/include/2.0L/PR','-I',str(N),'-fstrict-aliasing','-fno-builtin','-flto','-Werror=lto-type-mismatch','-fsanitize=undefined','-fsanitize-undefined-trap-on-error']
-    runroot=Path(tempfile.mkdtemp(prefix='cbfd-n123-native-'))
     def run(label,source,opt='-O2',expected=0):
         exe=N/(label+'.exe');args=flags+[opt,str(source),str(N/'caller.c'),str(target_packet.TOOLROOT/'tests/fixtures'/('game_record_actor_spawn_150130b4_native_harness.c')),str(N/'native_runtime.c'),str(N/'map.s'),str(N/'bindings.s'),'-o',str(exe)]
         q=subprocess.run(args,cwd=R,capture_output=True,text=True);(N/(label+'-build.txt')).write_text(q.stdout+q.stderr);assert q.returncode==0,q.stderr
@@ -54,8 +69,8 @@ def main():
         (N/(label+'-run.txt')).write_text(q.stdout+q.stderr);print(json.dumps(dict(label=label,exit=q.returncode,output=q.stdout.strip())),flush=True);assert q.returncode==expected,(label,q.returncode,q.stdout,q.stderr)
         return dict(label=label,command=args,exit=q.returncode)
     profiles=[run(opt,N/'target.c','-'+opt)for opt in('O0','O2','O3')];controls=[]
-    for label,old,new in [('missing-flag','((u8 *)record)[0x16] |= 4;',';'),('wrong-size','&packet, 0x60','&packet, 0x5C'),('wrong-follow-index','kind - 13','kind - 12'),('wrong-case19-mask','~2','~0'),('wrong-color-shift','>> 16;','>> 8;'),('wrong-return','return 1;','return 0;'),('wrong-absolute','fabsf(D_8009663C)','D_8009663C')]:
+    for label,old,new in [('missing-flag','((u8 *)record)[0x16] |= 4;',';'),('wrong-size','&packet, 0x60','&packet, 0x5C'),('wrong-follow-index','kind - 13','kind - 12'),('wrong-case19-mask','~2','~0'),('wrong-color-shift','>> 16','>> 8'),('wrong-return','return 1;','return 0;'),('wrong-absolute','fabsf(D_8009663C)','D_8009663C')]:
         assert old in body,label;p=N/(label+'.c');p.write_text(prefix+body.replace(old,new)+'\n');controls.append(run(label,p,expected=42))
-    q=dict(cases_per_wrapper_profile=len(rows),wrappers=['direct_typed_call','existing_C_dispatcher'],executions=6*len(rows),profiles=profiles,controls=controls,SDK32=True,separate_caller_target_provider_TUs=True,strict_aliasing_LTO_trapping_UBSan=True,binary32_SSE=True,all45_initialized_source_and74_descriptor_bytes_compared=True,all256_selectors_and_unsigned_table_parameter_addition=True,native_unwritten_and_4_20_28_source_overread_bytes_excluded_guest_checks_complete=True,source_SHA256=hashlib.sha256(source_path.read_bytes()).hexdigest(),source_installed=target_packet.installed(),matching_credit=0)
+    q=dict(cases_per_wrapper_profile=len(rows),wrappers=['direct_typed_call','existing_C_dispatcher'],executions=6*len(rows),profiles=profiles,controls=controls,SDK32=True,separate_caller_target_provider_TUs=True,strict_aliasing_LTO_trapping_UBSan=True,binary32_SSE=True,all45_initialized_source_and74_descriptor_bytes_compared=True,all256_selectors_and_unsigned_table_parameter_addition=True,native_unwritten_and_4_20_28_source_overread_bytes_excluded_guest_checks_complete=True,source_SHA256=hashlib.sha256(source_path.read_bytes()).hexdigest(),source_installed=installed,matching_credit=0)
     (O/'replay-native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps({k:v for k,v in q.items()if k not in('profiles','controls')}),flush=True)
 if __name__=='__main__':main()
