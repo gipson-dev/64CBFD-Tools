@@ -183,7 +183,6 @@ def schedule(raw):
     order[151:162] = [152, 153, 155, 156, 158, 159, 161, 151, 154, 160, 157]
     # Copy the sound position before sampling the independent RNG.
     order[217:227] = [219, 221, 222, 223, 224, 226, 217, 218, 225, 220]
-    order[247:269] = [*range(249, 266), 247, 266, 267, 268, 248]
     order[282:298] = [282, 283, 284, 291, 286, 285, 294, 289, 290, 287, 288, 293, 292, 297, 296, 295]
     def fp(i, *regs):
         fields = (16,) if len(regs) == 1 else (6, 11, 16)
@@ -282,7 +281,7 @@ def make_candidate(source, *, check_raw=True):
             body, bindings = payload(stage / (target + ".compact"), name)
             with (stage / "retail_word_patches.us.csv").open(newline="") as ledger:
                 rows = [row[2:7] for row in csv.reader(ledger) if row[1:2] == [name]]
-            if len(rows) != 58 or rows != list(guards(body, bindings)):
+            if len(rows) != 36 or rows != list(guards(body, bindings)):
                 raise AssertionError("Unexpected slot effect guard fields")
             sites = [i for i, rows in bindings.items() if any(n == ".rodata" for _, n in rows)]
             if sorted(sites) != [1992, 2036, 2040, 2044]:
@@ -293,12 +292,14 @@ def make_candidate(source, *, check_raw=True):
             before = struct.pack(">566I", *bound_blob(body, bindings, symbols, elf_order=True))
             if (
                 hashlib.sha256(before).hexdigest()
-                != "b19e0cc56f14e1e7a5c5fd5b6944c8a5639aaad4db036ff0afe4cb6e210714bf"
+                != "5ecd64052a01eed57492fce6d304d8b4221f51ff5bbb5bf849d55fdfc64e5f15"
             ):
                 raise AssertionError("Unexpected unpatched slot effect code")
             rom = ROM.read_bytes()
             if rom[0x245B08:0x245B10] != struct.pack(">ff", 1093, 1548):
                 raise AssertionError("Unexpected US scale constants")
+            if before[247*4:269*4] != rom[0x110BE8 + 247*4:0x110BE8 + 269*4]:
+                raise AssertionError("Probe copy differs before guards")
             if before[481*4:] != rom[0x110BE8 + 481*4:0x1114C0]:
                 raise AssertionError("Secondary emission loop differs before guards")
             compare(rom, before)
