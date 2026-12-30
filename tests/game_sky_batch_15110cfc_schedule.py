@@ -4,7 +4,6 @@ import struct
 
 def origins():
     order = list(range(652))
-    order[117], order[119] = 119, 117
     # Reorder independent coordinate stores at the end of each axis case.
     order[183], order[186] = 186, 183
     order[201:207] = [203, 201, 202, 204, 206, 205]
