@@ -9,9 +9,11 @@ from tools.tests.test_game_projected_packet_draw import native_command
 def mutations(b):
  default='D_80098D50'if 'func_15045880'in b else'D_80098D54'
  saved=b.replace('    s32 selected;','    s32 inputBefore;\n    s32 selected;').replace('    selected = -1;','    selected = -1;\n    inputBefore = input[0];').replace('(s32)position[2], input[0],','(s32)position[2], inputBefore,')
+ index = 'candidateIndex' if 'D_800D3300[candidateIndex].fixedHeight' in b else 'i'
+ fixed = f'D_800D3300[{index}].fixedHeight *'
  result={
  'wrong-default':b.replace('result->height = '+default+';','result->height = 0.0f;'),
- 'unsigned-fixed':b.replace('D_800D3300[i].fixedHeight *','(u32)D_800D3300[i].fixedHeight *'),
+ 'unsigned-fixed':b.replace(fixed, '(u32)' + fixed),
  'wrong-scale':b.replace('1.0f / 256.0f','1.0f / 128.0f'),
  'last-tie-wins':b.replace('height < result->height','height <= result->height').replace('result->height < height','result->height <= height'),
  'scaled-byte-offset':b.replace('+ vertexOffset)', '+ vertexOffset * 16)'),
@@ -46,8 +48,9 @@ def expected(c):
  for(t,args),o in zip(calls,obs):
   a=list(args);a[1 if t==guest.CONTEXT else 3]-=guest.SYMS['D_800D37E0'];trace +=[int(t==guest.SCAN),*a,*snapshots(o)]
  return digest(values(m,c)),digest(trace),len(calls),r
-def program(parts):
- source=(out/'final-owner.c').read_text();types='\n'.join(re.search(r'typedef struct '+name+r' \{[\s\S]*?\} '+name+';',source)[0]for name in('QueryVertex71820','QueryTriangle71820','HeightCandidate71820','HeightResult71820','HeightEntity71820'))
+def program(parts, directory=None):
+ directory = out if directory is None else directory
+ source=(directory/'final-owner.c').read_text();types='\n'.join(re.search(r'typedef struct '+name+r' \{[\s\S]*?\} '+name+';',source)[0]for name in('QueryVertex71820','QueryTriangle71820','HeightCandidate71820','HeightResult71820','HeightEntity71820'))
  rows=[];fmt=lambda v:'0x%Xu'%(v&0xFFFFFFFF)
  for c in cases():
   fields=[*map(fmt,(c.kind,*c.position,c.threshold)),'{'+','.join(map(fmt,c.heights))+'}',*map(fmt,(c.count,c.flags,c.entity_flags,int(c.metadata),c.first_triangle,c.base_index,c.byte_offset,c.input_word,c.mutation,*expected(c)))];rows.append('{'+','.join(fields)+'}')
@@ -102,11 +105,12 @@ __attribute__((force_align_arg_pointer)) void _start(void){int r=run();if(r)__as
 '''
  controls='\n'.join('if(!check('+(name.replace('-','_')+'_0'if kind==0 else'candidate_0')+','+(name.replace('-','_')+'_1'if kind==1 else'candidate_1')+')){failure[0]='+str(i*2+kind)+';failure[1]=99;return 2;}'for i,name in enumerate(mutations(parts[0]))for kind in range(2))
  return text.replace('TYPES',types).replace('ROWS',',\n'.join(rows)).replace('FUNCTIONS','\n'.join(functions)).replace('CONTROLS',controls)
-def main():
- source=(out/'final-owner.c').read_text();parts=[body(source,f)for f in guest.FUNCTIONS];p=out/'native.c';p.write_text(program(parts));profiles={}
+def main(directory=None):
+ directory = out if directory is None else directory
+ source=(directory/'final-owner.c').read_text();parts=[body(source,f)for f in guest.FUNCTIONS];p=directory/'native.c';p.write_text(program(parts,directory));profiles={}
  for opt in('-O0','-O2','-O3'):
-  exe=out/('native'+opt);r=subprocess.run(native_command(opt)+['-fmax-errors=3','-fno-diagnostics-show-caret','-fno-strict-aliasing','-Wno-unused-variable',str(p),'-o',str(exe)],cwd=root,capture_output=True,text=True);assert not r.returncode and not r.stdout and not r.stderr,r.stdout+r.stderr
+  exe=directory/('native'+opt);r=subprocess.run(native_command(opt)+['-fmax-errors=3','-fno-diagnostics-show-caret','-fno-strict-aliasing','-Wno-unused-variable',str(p),'-o',str(exe)],cwd=root,capture_output=True,text=True);assert not r.returncode and not r.stdout and not r.stderr,r.stdout+r.stderr
   r=subprocess.run([str(exe)],capture_output=True,timeout=60);assert r.returncode==0 and not r.stdout and not r.stderr,(opt,r.returncode,struct.unpack('<II',r.stderr)if len(r.stderr)==8 else r.stderr);profiles[opt]=dict(exit=0,UBSan=True,cases=len(cases()),effective_controls=24)
  report=dict(profiles=profiles,SDK32_layout=True,all_result_entity_and_candidate_fields=True,retained_bytes_and_canaries=True,unsigned_first_triangle_65535=True,negative_in_array_metadata_indices=True,helpers_are_bounded_providers=True,guest_frame_and_physical_aliases_excluded=True)
- (out/'native.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True);return report
+ (directory/'native.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report),flush=True);return report
 if __name__=='__main__':main()
