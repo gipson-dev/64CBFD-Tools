@@ -11,7 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-view-strip-1519B4B8-study'
 ENTRY = 0x1519B4B8
 CALLER = 0x15147C4C
-BOUND = 'b72183265ce016ecceda83b0740186613cb11e023c3c50753264b609d07dbbce'
+BOUND = '18758b89f9e46014f447e57da8c200a125999f6daff718836b173bce0da3cfe1'
 
 
 def retail(rom, pc, size):
@@ -56,10 +56,11 @@ class ViewStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 601 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 299)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 352)
         # Visibility, allocation and the first material calls are direct.
         self.assertEqual(body[:157*4], target[:157*4])
-        for first, end in ((185, 199), (212, 217), (228, 237)):
+        for first, end in ((185, 204), (210, 217), (228, 237), (314, 318),
+                           (329, 334), (451, 455), (517, 523), (575, 579)):
             self.assertEqual(body[first*4:end*4], target[first*4:end*4])
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfec8'))
