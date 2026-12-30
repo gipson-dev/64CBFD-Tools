@@ -182,6 +182,7 @@ class PointEmitterTests(unittest.TestCase):
         self.fixture = r'''
 #include <ultra64.h>
 #include "structs.h"
+#include "game/angular_trail.h"
 void *memcpy(void *, const void *, u32);
 s32 func_150ADA20(void);
 struct17 D_800A5480;
@@ -214,7 +215,7 @@ void func_1504715C(HeightResult71820 *h, HeightActor71820 *actor) {
     surface=h;
     h->height=6;
 }
-void func_15153F18(void *angles, void *settings, s32 h, s32 channel, s32 context) {
+void func_15153F18(void *angles, void *settings, s32 h, u32 channel, s32 context) {
     TrailA520 *t=angles;
     if (++step!=3 || settings!=&t->point || h!=(s32)surface || channel!=231 || context!=-7 ||
         t->point.unk0!=selected || t->angles[2]!=-40 || t->radiusRange!=4 ||
