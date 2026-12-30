@@ -202,9 +202,28 @@ def schedule(w):
         yield a
 
 
+def schedule_input(raw):
+    """Map the reverse-X comparison profile back to the original IDO roles."""
+    if hashlib.sha256(raw).hexdigest() != "82b4c085540db64be846fe31ff6bcb7299af112fb41184f5ea3eb89eab7b86b2":
+        return raw
+    words = list(struct.unpack(">1286I", raw))
+    # step + 1 != 0 and step != -1 have the same branch target.
+    words[216] = 0x2401FFFF  # li at, -1
+    words[218] = 0x1501000D  # bne t0, at, +13
+    # After the comparison, IDO rotates t6, t7, t8 and t9.
+    roles = {14: 24, 15: 25, 24: 15, 25: 14}
+    for i in range(223, len(words)):
+        for shift in fields(words[i]):
+            reg = (words[i] >> shift) & 31
+            if reg in roles:
+                words[i] ^= (reg ^ roles[reg]) << shift
+    return struct.pack(">1286I", *words)
+
+
 def rows(raw, refs):
+    canonical = schedule_input(raw)
     if (
-        hashlib.sha256(raw).hexdigest()
+        hashlib.sha256(canonical).hexdigest()
         != "83df1876f05a1bd2ba89ee824b5ddbc7553d238f8298329de07e9e581693e2a7"
         or hashlib.sha256(repr(sorted(refs.items())).encode()).hexdigest()
         != "450f823fec563fb8d92936bf5fe454d0d3c15ef1215b12e2e344a31d4da61e63"
@@ -217,7 +236,7 @@ def rows(raw, refs):
         return ":".join(r[0]) if r else "-"
 
     w = struct.unpack(">1286I", raw)
-    for i, (j, b) in enumerate(zip(order(), schedule(w))):
+    for i, (j, b) in enumerate(zip(order(), schedule(struct.unpack(">1286I", canonical)))):
         if w[i] == b and rel(i) == rel(j):
             continue
         reason = (
