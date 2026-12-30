@@ -93,10 +93,8 @@ def run(words,c,initial=None,quotient=0xffffffff,cut=None):
  try:m.run()
  except BreakBoundary:assert m.break_code==7
  return m
-def main():
- target_packet.prepare()
- retail=objects.original();raw=objects.bound(O/'selected-owner.o');assert len(raw)==len(retail)==92
- rows=[replace(c,phase=i%2*8)for i,c in enumerate(cases.corpus())];coverage=[set(),set()];faults=0;normal=traps=0
+def compare_streams(retail,raw):
+ rows=[replace(c,phase=i%2*8)for i,c in enumerate(cases.corpus())];coverage=[set(),set()];normal=traps=0
  for i,c in enumerate(rows):
   initial=fixture(c);wanted,calls,trap=reference(initial,c);models=[run(ws,c,initial)for ws in(retail,raw)]
   for k,m in enumerate(models):
@@ -116,6 +114,14 @@ def main():
   assert models[0].memory==models[1].memory and models[0].trace==models[1].trace and models[0].events==models[1].events
   assert models[0].trace[-2][0]=='W'and models[0].trace[-1][0]=='W'and models[0].trace[-2][2]==models[0].trace[-1][2]==2
   zero_cases+=1
+ assert coverage[0]==coverage[1]==set(range(92)),[sorted(set(range(92))-s)for s in coverage]
+ return normal,traps,zero_cases
+
+def main():
+ target_packet.prepare()
+ retail=objects.original();raw=objects.bound(O/'selected-owner.o');assert len(raw)==len(retail)==92
+ normal,traps,zero_cases=compare_streams(retail,raw)
+ faults=0
  for pattern,mutation,phase,zero in itertools.product((0,1,3),(0,1,7),(0,8),(False,True)):
   c=cases.Case(17,pattern,mutation,zero,phase);total=run(retail,c).all_accesses
   for cut in range(total):
@@ -128,7 +134,6 @@ def main():
     stopped.append(m)
    a,b=stopped;assert a.memory==b.memory and a.trace==b.trace and a.events==b.events and a.calls==b.calls,('fault prefix',c,cut)
    faults+=1
- assert coverage[0]==coverage[1]==set(range(92)),[sorted(set(range(92))-s)for s in coverage]
- q=dict(normal_cases=normal,incidental_zero_cases=traps,explicit_zero_cases=zero_cases,streams=2,executions=2*(len(rows)+zero_cases),all92_words_executed=True,complete_normal_memory_equal=True,ordered_memory_accesses_equal=True,ABI_callee_saved_registers_preserved=True,void_return_residual_GPR_not_claimed_equal=True,fault_prefix_pairs=faults,fault_prefix_complete_memory_calls_and_trace_equal=True,fault_prefix_literal_GPR_or_EPC_equal_claimed=False,undefined_zero_quotients_tested=[0,1,0x7fffffff,0x80000000,0xffffffff],both_output_stores_before_BREAK7=True,native_zero_divisor_not_claimed_defined=True,hardware_zero_result_not_assumed=True,source_installed=target_packet.installed(),matching_credit=0)
+ q=dict(normal_cases=normal,incidental_zero_cases=traps,explicit_zero_cases=zero_cases,streams=2,executions=2*(normal+traps+zero_cases),all92_words_executed=True,complete_normal_memory_equal=True,ordered_memory_accesses_equal=True,ABI_callee_saved_registers_preserved=True,void_return_residual_GPR_not_claimed_equal=True,fault_prefix_pairs=faults,fault_prefix_complete_memory_calls_and_trace_equal=True,fault_prefix_literal_GPR_or_EPC_equal_claimed=False,undefined_zero_quotients_tested=[0,1,0x7fffffff,0x80000000,0xffffffff],both_output_stores_before_BREAK7=True,native_zero_divisor_not_claimed_defined=True,hardware_zero_result_not_assumed=True,source_installed=target_packet.installed(),matching_credit=0)
  (O/'guest.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True)
 if __name__=='__main__':main()

@@ -6,9 +6,14 @@ R=target_packet.ROOT;O=target_packet.OUT
 from tools.tests import game_resource_slot_initializer_1500ac14_reference as cases
 from tools.experiments.game_remaining_donor_candidates import function_span
 from tools.tests.test_game_projected_packet_draw import native_command
-def main():
- target_packet.prepare()
- source=(O/'selected-source.c').read_text();lo,hi=function_span(source,'func_1500AC14');body=source[lo:hi]
+def main(source=None, O=O):
+ if source is None:
+  target_packet.prepare()
+  source=(O/'selected-source.c').read_text()
+  installed=target_packet.installed()
+ else:
+  installed=source==(R/'conker/src/game_36680.c').read_text()
+ lo,hi=function_span(source,'func_1500AC14');body=source[lo:hi]
  channel=next(line for line in source.splitlines()if line.startswith('typedef struct { u8 flags, value;'))
  dimension=next(line for line in source.splitlines()if line.startswith('typedef struct { u16 first, second;'))
  header='#include <ultra64.h>\n#include <stdarg.h>\n#include "resource_slots.h"\n'+channel+'\n'+dimension+'''
@@ -73,7 +78,7 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){u32 i,result=
  'lost-pending-clear':body.replace('slot->pending = NULL;',''),
  'lost-state-clear':body.replace('slot->state = 0;',''),
  'wrong-disabled-ID':body.replace('if (id == 255)','if (id == 65535)'),
- 'lost-force-59':body.replace('D_800BE478[index] != 0 || id == 59','D_800BE478[index] != 0'),
+ 'lost-force-59':body.replace(' || (id == 59) != 0','').replace(' || id == 59',''),
  'round-down-size':body.replace('(divisor + 15U) & ~15U','divisor & ~15U'),
  'aligned-zero-test':body.replace('if (divisor == 0 || value == 0)','if (slot->alignedSize == 0 || value == 0)'),
  'signed-span':body.replace('value = D_80095CE0[id].span;','value = (s16)D_80095CE0[id].span;'),
@@ -82,6 +87,6 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){u32 i,result=
  'stale-descriptor':body.replace('    u32 value;','    u32 value;\n    u32 priorSpan;').replace('            value = func_1502B020','            priorSpan = D_80095CE0[id].span;\n            value = func_1502B020').replace('value = D_80095CE0[id].span;','value = priorSpan;')}
  negatives=[]
  for label,changed in controls.items():assert changed!=body;negatives.append(run('control-'+label,changed,'-O2',42))
- q=dict(cases_per_profile=len(rows),profiles=profiles,effective_controls=negatives,SDK32_layout=True,strict_aliasing_trapping_UBSan_LTO_types=True,full_object_bytes=dict(slots=240,presets=60,enables=30,output=60,descriptors=655360),synthetic_descriptor_capacity=65536,retail_descriptor_capacity_claimed=False,provider_mutation_modes=8,provider_four_argument_words_checked=True,stable_aligned_size_out_pointer=True,actual_provider_definition_link_pending=True,native_zero_divisor_excluded=True,source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_installed=target_packet.installed(),matching_credit=0,compiler_warnings=0)
+ q=dict(cases_per_profile=len(rows),profiles=profiles,effective_controls=negatives,SDK32_layout=True,strict_aliasing_trapping_UBSan_LTO_types=True,full_object_bytes=dict(slots=240,presets=60,enables=30,output=60,descriptors=655360),synthetic_descriptor_capacity=65536,retail_descriptor_capacity_claimed=False,provider_mutation_modes=8,provider_four_argument_words_checked=True,stable_aligned_size_out_pointer=True,actual_provider_definition_link_pending=True,native_zero_divisor_excluded=True,source_sha256=hashlib.sha256(source.encode()).hexdigest(),source_installed=installed,matching_credit=0,compiler_warnings=0)
  (O/'native.json').write_text(json.dumps(q,indent=2)+'\n');print(json.dumps(q),flush=True)
 if __name__=='__main__':main()
