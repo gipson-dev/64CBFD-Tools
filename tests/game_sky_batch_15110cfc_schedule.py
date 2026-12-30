@@ -6,12 +6,9 @@ def origins():
     order = list(range(652))
     order[117], order[119] = 119, 117
     # Reorder independent coordinate stores at the end of each axis case.
-    order[183:190] = [186, 183, 185, 184, 187, 189, 188]
+    order[183], order[186] = 186, 183
     order[201:207] = [203, 201, 202, 204, 206, 205]
-    order[212:218] = [214, 215, 213, 217, 216, 212]
-    order[220:222] = [221, 220]
-    order[244:251] = [249, 250, 245, 246, 248, 244, 247]
-    order[254:256] = [255, 254]
+    order[246], order[247], order[250] = 247, 250, 246
     # Convert the two unsigned tile dimensions before computing the quad
     # address and the face offset. Initialize all triangle indices here.
     order[335:400] = [
@@ -60,10 +57,8 @@ def schedule(raw):
             # Axis dispatch, followed by separate X, Y and Z coordinate blocks.
             if i < 142:
                 regs = {2: 24 if i == 120 or i == 122 else 15, 14: 25, 24: 14}
-            if i in (195, 199):
-                regs[24] = 15
             if i in (227, 229, 231, 233):
-                regs.update({14: 24, 25: 14})
+                regs.update({15: 24, 25: 14})
         elif 335 <= i <= 402:
             regs = {7: 6, 6: 4, 21: 22, 8: 7}
             if i <= 340:

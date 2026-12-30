@@ -53,10 +53,10 @@ class SkyBatchTest(unittest.TestCase):
 
     def test_schedule_and_calls(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         'd04bb9138fc2cc77dce12ade3334d5f8ef8a08b42a8d346dff40a313cad5eb2f')
+                         '81d2d164ae2ce5c2911e5ded4aff05b4b62db59276bb6f118a7cc6beccafbc34')
         self.assertEqual(schedule(self.raw)[0], self.gold)
         ledger = (self.project / 'retail_word_patches.us.csv').read_text()
-        self.assertEqual(ledger.count(',' + FN + ','), 297)
+        self.assertEqual(ledger.count(',' + FN + ','), 283)
         for pc, size in ((ENTRY, 2608), (RENDER, 2604), (0x150A6210, 324)):
             off = elf_slot_offset(self.elf, pc, size)
             start = pc - 0x15000000 + 0x2D4B0
