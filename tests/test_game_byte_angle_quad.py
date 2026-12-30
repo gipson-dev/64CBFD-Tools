@@ -162,12 +162,12 @@ class ByteAngleQuadTests(unittest.TestCase):
 
     def test_guards(self):
         self.assertEqual([int(r['offset'], 0) // 4 for r in self.guards],
-                         [54, 116, 119, 122, 123, 124, 125, 126, 127])
+                         [54, 116, 119])
         self.assertEqual(self.raw[54], 0x46124102)
         self.assertEqual(self.code[54], 0x46089102)
         self.assertEqual((self.raw[116], self.raw[119]), (0xA3AA003E, 0x93A4003E))
         self.assertEqual((self.code[116], self.code[119]), (0xAFAA0038, 0x8FA40038))
-        self.assertEqual(self.raw[122:128], self.code[123:128] + self.code[122:123])
+        self.assertEqual(self.raw[122:128], self.code[122:128])
         for r in self.guards:
             self.assertEqual((r['expected_relocations'], r['replacement_relocations']), ('-', '-'))
             self.assertEqual((r['insert_after'], r['omit']), ('', 'false'))
