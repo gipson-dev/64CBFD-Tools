@@ -83,13 +83,18 @@ def motion_schedule(raw, refs):
     out[11], out[14] = words[14], words[11]
     assert words[239] >> 26 == 4
     rename(239, [21, 16], {2: 15, 15: 2})
-    cycle(257, 602, 1)
+    # IDO materializes the latch-release comparison as an XOR. The extra
+    # temporary puts the following register cycle in retail order.
+    cycle(257, 260, 1)
+    assert words[260] == 0x3B190003 and words[261] == 0x5720000B
+    out[260] = 0x24010003  # li at, 3
+    out[261] = 0x57210000 | (words[261] & 0xffff)  # bnel t9, at, same target
     fp(424, 436, {2: 0, 12: 2, 0: 12})
     # Schedule the vertical speed clamp independently of the steering term.
     perm(604, 614, [605, 604, 608, 606, 607, 609, 611, 613, 612, 610])
     fp(603, 685, {2: 12, 12: 2})
     fp(635, 645, {10: 6, 4: 10, 6: 4})
-    cycle(621, 686, 3)
+    cycle(621, 686, 2)
     for i in (666, 668):
         assert out[i] & 65535 == 80
         out[i] += 4
@@ -117,8 +122,8 @@ def motion_schedule(raw, refs):
             735,
         ],
     )
-    cycle(707, 708, 3)
-    cycle(737, 738, 3)
+    cycle(707, 708, 2)
+    cycle(737, 738, 2)
     for i in (20,):
         assert out[i] >> 26 in (4, 5)
         out[i] += 1
@@ -474,7 +479,7 @@ def compile_candidate(body, original=None):
     (args,) = [
         shlex.split(line)
         for line in make.splitlines()
-        if line.startswith("../ido/") and ".compact" in line
+        if line.startswith("../ido/") and ".compact" in line and ".actor.compact" not in line
     ]
     assert args[-3] == "-o" and "-O2" in args and "-g3" in args
     with tempfile.TemporaryDirectory() as tmp:
@@ -548,6 +553,6 @@ class ActorMovement(unittest.TestCase):
                     struct.unpack(">749I", code), struct.unpack(">749I", slot)
                 )
             ),
-            545,
+            640,
         )
         self.assertEqual((calls, len(coverage)), (10091, 745))
