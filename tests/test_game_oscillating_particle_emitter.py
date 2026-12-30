@@ -169,7 +169,8 @@ def execute(source, path, opt, root=ROOT):
     body = source[source.index('typedef struct {'):end]
     end = source.index('} RandomEffectPayload150D278C;') + len('} RandomEffectPayload150D278C;')
     body += source[source.rindex('typedef struct {', 0, end):end]
-    body += source[source.index('typedef struct {\n    u8 style, mode;'):source.index('s32 func_150D2D6C(')]
+    end = source.index('\n}', source.index('void func_150D2924(')) + 2
+    body += source[source.index('typedef struct {\n    u8 style, mode;'):end] + '\n'
     preamble = '#include <ultra64.h>\nextern f32 D_800BE9A4;\nf32 func_150ADA68(void);\nvoid *memcpy(void *, const void *, u32);\n'
     src.write_text(preamble + body + HARNESS + native.START)
     cmd = native.native_command(opt)+['-fstrict-aliasing','-mstackrealign','-mincoming-stack-boundary=2',str(src),'-o',str(exe)]
