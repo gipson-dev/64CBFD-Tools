@@ -3,6 +3,9 @@ import csv
 import hashlib
 from pathlib import Path
 import struct
+import shlex
+import subprocess
+import tempfile
 import unittest
 
 from tools.pad_generated_object import parse_object
@@ -101,6 +104,30 @@ class PairedEmitterTests(unittest.TestCase):
             self.assertEqual(self.raw[i], self.raw[source])
             self.assertEqual(self.retail[i], self.retail[source])
 
+    def test_compiler_input(self):
+        from tools.experiments.game_paired_ground_constructor_match import payload
+
+        root = Path(__file__).resolve().parents[2] / 'conker'
+        owner = 'build/src/game/generated_128D70.c.o'
+        if not (root / owner).exists():
+            self.skipTest('Requires the production Game object')
+        plan = subprocess.check_output(['make', '-Bn', owner], cwd=root, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if '/cc -c ' in line and f' -o {owner}.compact ' in line]
+        with tempfile.TemporaryDirectory(dir=root / 'build') as tmp:
+            obj = Path(tmp) / 'emitter.o'
+            subprocess.run([*cmd[:-2], obj.relative_to(root), cmd[-1]], cwd=root, check=True)
+            raw, bindings = payload(obj, SYMBOL)
+        fitted, refs = payload(root / owner, SYMBOL)
+        self.assertEqual(bindings, refs)
+        self.assertEqual(len(raw), len(fitted))
+        offsets = [i for i in range(0, len(raw), 4) if raw[i:i+4] != fitted[i:i+4]]
+        with (root / 'retail_word_patches.us.csv').open(newline='') as stream:
+            rows = [r for r in csv.DictReader(stream) if r['function'] == SYMBOL]
+        self.assertEqual(offsets, [int(row['offset'], 0) for row in rows])
+        for i, row in zip(offsets, rows):
+            self.assertEqual(struct.unpack_from('>I', raw, i)[0], int(row['expected'], 0))
+
     def test_schedule_and_bindings(self):
         root = Path(__file__).resolve().parents[2] / 'conker'
         obj = root / 'build/src/game/generated_128D70.c.o'
@@ -116,7 +143,7 @@ class PairedEmitterTests(unittest.TestCase):
         self.raw = self.retail.copy()
         with (root / 'retail_word_patches.us.csv').open(newline='') as stream:
             rows = [r for r in csv.DictReader(stream) if r['function'] == SYMBOL]
-        self.assertEqual(len(rows), 335)
+        self.assertEqual(len(rows), 280)
         for row in rows:
             offset = int(row['offset'], 0)
             self.assertEqual(offset % 4, 0)
@@ -129,7 +156,7 @@ class PairedEmitterTests(unittest.TestCase):
             self.raw[offset // 4] = int(row['expected'], 0)
         # Independently recorded from the unpadded IDO object.
         self.assertEqual(hashlib.sha256(struct.pack('>682I', *self.raw)).hexdigest(),
-                         '688534be3cc9df2e6fcbc59d93665d2aa09695856a66d7ad0a2e789b31116cf4')
+                         'b9c9e3a93684b5eab8ba35d3a796aaf5b3bf09e23d2dd4d0f070eaaacb3edd07')
 
         # Move lbu a3,451(sp) past the projection into the branch delay slot.
         self.assertEqual(self.raw[216], 0x93A701C3)
@@ -143,5 +170,5 @@ class PairedEmitterTests(unittest.TestCase):
                 self.assertEqual(word >> 21 & 31, 29)
                 self.assertLess(word & 65535, 448)
         self.raw[216:253] = self.raw[217:251] + [self.raw[252], self.raw[251], self.raw[216]]
-        self.assertEqual(sum(a != b for a, b in zip(self.raw, self.retail)), 309)
+        self.assertEqual(sum(a != b for a, b in zip(self.raw, self.retail)), 250)
         self.check_paths()
