@@ -12,7 +12,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-trail-update-1519A9A4-study'
 ENTRY = 0x1519A9A4
 CALLER = 0x15147740
-BOUND = '7d9707bae13c430aafcff55e212134a62f7409e78f6a39d129787072a99935f3'
+BOUND = '60b748e869605a6030809f34bb535de0162470efea1e15b65aba89af86774175'
 FIXTURE_SHA256 = '264bb09ee9f7f4dd7d93824bf5701994e77f0cd56f4c7cd1cbe797dfe478b05b'
 
 
@@ -203,7 +203,7 @@ class TrailUpdateStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 709 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 374)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 393)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfdf0'))
 
@@ -222,7 +222,7 @@ class TrailUpdateStudy(unittest.TestCase):
         # the taken-only delay slot of bc1fl. The other exit falls through.
         trial = struct.unpack('>709I', body)
         original = struct.unpack('>709I', target)
-        self.assertEqual(trial[127:133], original[127:133])
+        self.assertEqual(trial[:133], original[:133])
         self.assertEqual(trial[135:137], original[135:137])
         self.assertEqual(trial[138:145], original[138:145])
         self.assertEqual(trial[146:180], original[146:180])
@@ -241,7 +241,10 @@ class TrailUpdateStudy(unittest.TestCase):
         self.assertEqual(trial[251], original[250])
         self.assertEqual(trial[252:255], original[254:257])
         self.assertEqual(trial[254], original[253])
-        self.assertEqual(trial[376:432], original[376:432])
+        self.assertEqual(trial[374:432], original[374:432])
+        # The two request words and the motion profile reads now line up.
+        for start, end in ((437, 440), (442, 444), (446, 448), (449, 453), (454, 458)):
+            self.assertEqual(trial[start:end], original[start:end])
         (OUT / 'bound.bin').write_bytes(body)
 
     def test_z_dispatch(self):
