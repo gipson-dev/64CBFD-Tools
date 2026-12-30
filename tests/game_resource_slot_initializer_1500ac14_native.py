@@ -6,6 +6,27 @@ R=target_packet.ROOT;O=target_packet.OUT
 from tools.tests import game_resource_slot_initializer_1500ac14_reference as cases
 from tools.experiments.game_remaining_donor_candidates import function_span
 from tools.tests.test_game_projected_packet_draw import native_command
+def indexed_controls(body):
+ """Mutate the indexed initializer while keeping the historical pointer tests below."""
+ slot='D_800DDA90[index]'
+ span='span = D_80095CE0[id].span;'
+ load=slot+'.address = func_1502B020'
+ stale=body.replace('    u32 span;', '    u32 span, priorSpan;')
+ stale=stale.replace(load, 'priorSpan = D_80095CE0[id].span;\n            '+load)
+ return {
+  'lost-pending-clear':body.replace(slot+'.pending = NULL;', ''),
+  'lost-state-clear':body.replace(slot+'.state = 0;', ''),
+  'wrong-disabled-ID':body.replace('id != 255', 'id != 65535'),
+  'lost-force-59':body.replace(' || D_800BE4A0[index].id == 59', ''),
+  'round-down-size':body.replace('(size + 15U) & ~15U', 'size & ~15U'),
+  'aligned-zero-test':body.replace('size == 0 ||', slot+'.alignedSize == 0 ||'),
+  'signed-span':body.replace(span, 'span = (s16)D_80095CE0[id].span;'),
+  'wrong-second-divisor':body.replace('<< 6) / 5', '<< 6) / 4'),
+  'lost-halfword-bias':body.replace('<< 6) / 5) - 1;', '<< 6) / 5);'),
+  'stale-descriptor':stale.replace(span, 'span = priorSpan;'),
+ }
+
+
 def main(source=None, O=O):
  if source is None:
   target_packet.prepare()
@@ -74,7 +95,7 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){u32 i,result=
   q=subprocess.run(flags+[str(file),str(O/'native-provider.c'),str(O/'native-driver.c'),'-o',str(binary)],cwd=R,capture_output=True,text=True);(O/(label+'-build.txt')).write_text(q.stdout+q.stderr);assert q.returncode==0 and not(q.stdout or q.stderr),(label,q.stderr)
   q=subprocess.run([str(binary)],capture_output=True,timeout=60);assert q.returncode==expected,(label,q.returncode,expected);print(json.dumps(dict(check=label,exit=q.returncode)),flush=True);return dict(name=label,exit=q.returncode)
  profiles=[run('native-'+opt[1:],body,opt,0)for opt in('-O0','-O2','-O3')]
- controls={
+ controls=indexed_controls(body) if "D_800DDA90[index].address" in body else {
  'lost-pending-clear':body.replace('slot->pending = NULL;',''),
  'lost-state-clear':body.replace('slot->state = 0;',''),
  'wrong-disabled-ID':body.replace('if (id == 255)','if (id == 65535)'),
