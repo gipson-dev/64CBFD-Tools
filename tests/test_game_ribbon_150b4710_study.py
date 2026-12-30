@@ -11,6 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-ribbon-150b4710-study'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
+MASKED = '3e977ccccf0d6628594db74349a55688d157565510a97bcb5d0c03612c1b9671'
 BOUND = '778eed0fadecec789fd0641077c2f6ae68dad457a709835942de54ce4972047a'
 
 
@@ -54,9 +55,10 @@ class RibbonStudy(unittest.TestCase):
                        'R_MIPS_26': (addr >> 2) & 0x3FFFFFF}[kind]
                 word, = struct.unpack_from('>I', body, offset - start)
                 struct.pack_into('>I', body, offset - start, word + add)
-        self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
+        digest = hashlib.sha256(body).hexdigest()
+        self.assertIn(digest, (BOUND, MASKED))
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 354)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 382 if digest == MASKED else 354)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
@@ -64,7 +66,7 @@ class RibbonStudy(unittest.TestCase):
         # The sync byte now uses the retail temporary. Only three temporary
         # lifetimes in the opening still differ, each with a single consumer.
         self.assertEqual(body[46*4:50*4], target[46*4:50*4])
-        for index in (275, 286, 405, 409, 412):
+        for index in (275, 405, 409, 412):
             self.assertEqual(body[index*4:index*4+4], target[index*4:index*4+4])
         (OUT / 'bound.bin').write_bytes(body)
         (OUT / 'retail.bin').write_bytes(target)
@@ -80,6 +82,21 @@ class RibbonStudy(unittest.TestCase):
         raw = instructions('bound.bin')
         target = instructions('retail.bin')
         self.assertEqual((len(raw), len(target)), (596, 596))
+        if hashlib.sha256((OUT / 'bound.bin').read_bytes()).hexdigest() == MASKED:
+            # IDO hoists the high V coordinate across the first two position
+            # stores. Undo the move and its t3 lifetime before comparing.
+            self.assertEqual(raw[285], 'li\tt3,17344')
+            self.assertEqual(raw[311], 'sh\tt3,10(t9)')
+            raw[285:301] = [raw[286], raw[288], raw[287], *raw[289:301],
+                            raw[285].replace('t3', 't7')]
+            # The angle loaded at 306 is consumed at 308 in the original t4.
+            # Only the destination of that shift participates in the rename.
+            self.assertEqual(raw[308], 'sll\tt8,t4,0x6')
+            raw[308] = raw[308].replace('t8', 't6')
+            inverse = dict(zip('3456789', '7594863'))
+            for i in (307, *range(309, 580)):
+                raw[i] = re.sub(r'\bt([3-9])\b', lambda m: 't' + inverse[m[1]], raw[i])
+        self.assertEqual(raw[286], target[286])
         for start, end, actual, expected in ((62, 64, 't5', 't6'),
                                              (69, 72, 't7', 't5'),
                                              (147, 148, 't7', 't3')):
@@ -108,6 +125,32 @@ class RibbonStudy(unittest.TestCase):
             raw[i] = raw[i].replace('152(sp)', '156(sp)')
         self.assertEqual(raw[153:], target[153:])
 
+    def test_native_edge(self):
+        """Check both starting vertices at every phase, with and without a live head."""
+        import tempfile
+        fixture = Path(__file__).with_name('fixtures') / 'ribbon_edge_150b4710.c'
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            (tmp / 'string.h').write_text('void *memcpy(void *, const void *, unsigned int);\n')
+            (tmp / 'math.h').write_text('float sqrtf(float);\n')
+            text = (CONKER / 'src/game/generated_E1280.c').read_text()
+            owner = tmp / 'generated_E1280.c'
+            owner.write_text(text)
+            exe = tmp / 'edge'
+            for opt in ('-O0', '-O2', '-O3', 'wrong-phase'):
+                negative = opt == 'wrong-phase'
+                if negative:
+                    start = text.index('Gfx *func_150B4710(')
+                    owner.write_text(text[:start] + text[start:].replace('entry->angle << 6', 'entry->angle << 5', 1))
+                subprocess.run([
+                    'gcc', '-m32', '-O2' if negative else opt, '-ffunction-sections',
+                    '-fdata-sections', '-fno-strict-aliasing', '-Wl,--gc-sections',
+                    '-DF3DEX_GBI_2', '-D_LANGUAGE_C', '-D_FINALROM', '-Iinclude',
+                    '-Iinclude/2.0L', '-Iinclude/2.0L/PR', '-I' + folder,
+                    '-nostdlib', '-static', '-fno-pie', '-ffreestanding',
+                    str(fixture), '-o', str(exe)], cwd=CONKER, check=True, capture_output=True)
+                self.assertEqual(subprocess.run([exe], timeout=10).returncode, int(negative), opt)
+
     def test_z_dispatch(self):
         try:
             import unicorn as uc
@@ -116,7 +159,7 @@ class RibbonStudy(unittest.TestCase):
             self.skipTest('Requires Unicorn MIPS')
         rom = (CONKER / 'conker.us.bin').read_bytes()
         trial = (OUT / 'bound.bin').read_bytes()
-        self.assertEqual(hashlib.sha256(trial).hexdigest(), BOUND)
+        self.assertIn(hashlib.sha256(trial).hexdigest(), (BOUND, MASKED))
         self.assertEqual(rom[0x22ED80:0x22ED84], struct.pack('>I', ENTRY))
         actor, samples, vertices, dl, eye, profile = 0x12000, 0x13000, 0x14000, 0x15000, 0x16000, 0x18000
         helpers = (0x151462C8, 0x151D5D60, 0x15142E24, 0x15142B7C, 0x1513F4E4,
