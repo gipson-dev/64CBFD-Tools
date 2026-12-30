@@ -11,7 +11,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-ribbon-150b4710-study'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = '260b3c2b7df8340872b75064b3cae5096b7ee6924887fc641d76598801aaf278'
+BOUND = 'cf6d89eb7b678de88d7379cac9b278bdc0c50e35ac5934481d6fa166e4d85e38'
 
 
 def retail(rom, pc, size):
@@ -56,16 +56,14 @@ class RibbonStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 307)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 350)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
             self.assertEqual(struct.unpack_from('>H', body, 4 * index + 2)[0], offset)
-        # Both schedules store 1 to the sync byte at sp+193. Only the
-        # temporary holding that value differs between the two streams.
-        for stream, temp in ((body, 13), (target, 14)):
-            self.assertEqual(struct.unpack_from('>I', stream, 46 * 4)[0], 0x24000001 | (temp << 16))
-            self.assertEqual(struct.unpack_from('>I', stream, 49 * 4)[0], 0xA3A000C1 | (temp << 16))
+        # The sync byte now uses the retail temporary. Only three temporary
+        # lifetimes in the opening still differ, each with a single consumer.
+        self.assertEqual(body[46*4:50*4], target[46*4:50*4])
         for index in (275, 286, 405, 409, 412):
             self.assertEqual(body[index*4:index*4+4], target[index*4:index*4+4])
         (OUT / 'bound.bin').write_bytes(body)
@@ -82,8 +80,15 @@ class RibbonStudy(unittest.TestCase):
         raw = instructions('bound.bin')
         target = instructions('retail.bin')
         self.assertEqual((len(raw), len(target)), (596, 596))
+        for start, end, actual, expected in ((62, 64, 't5', 't6'),
+                                             (69, 72, 't7', 't5'),
+                                             (147, 148, 't7', 't3')):
+            for i in (start, end):
+                self.assertIn(actual, raw[i])
+                raw[i] = raw[i].replace(actual, expected)
+        self.assertEqual(raw[:153], target[:153])
         for i in range(153, 596):
-            raw[i] = re.sub(r'\bt[3-9]\b', lambda m: 't' + str((int(m[0][1]) + 1) % 7 + 3), raw[i])
+            raw[i] = re.sub(r'\bt[3-9]\b', lambda m: 't' + str(int(m[0][1]) % 7 + 3), raw[i])
         # Independent angle load and address add, then two pairs of zero assignments.
         for i, j in ((210, 211), (270, 273), (407, 410)):
             raw[i], raw[j] = raw[j], raw[i]
