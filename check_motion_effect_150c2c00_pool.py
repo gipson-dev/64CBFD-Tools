@@ -12,11 +12,14 @@ else:
 
 NAME='func_150C2C00'
 
-# Literal values and relocation sites are identical for both schedules.
+# Literal values and relocation sites are identical across schedules.
+DIRECT_SHA256 = 'f8e89e12835462b479ed279995798afdf55068e3991b0afb0e5792d1ed38c56b'
 MOTION_XZ_SHA256 = '7a3ccd50d8b269c96a947751eafa04baab45a85b02bdb12401d4e69439051ce0'
 
 
-def verify(path, *, motion_xz=False):
+def verify(path, *, motion_xz=False, direct=False):
+    if direct and motion_xz:
+        raise ValueError('Select only one motion schedule')
     path=Path(path);data=path.read_bytes();header=ELF_HEADER.unpack_from(data)
     if header[0][:6]!=b'\x7fELF\x01\x02' or header[1]!=1 or header[2]!=8:
         raise ValueError('Expected a big-endian MIPS ELF32 relocatable object')
@@ -33,6 +36,8 @@ def verify(path, *, motion_xz=False):
     if NAME not in functions:raise ValueError('Motion function missing from owner')
     fn=functions[NAME];raw=text[fn['value']:fn['value']+fn['size']]
     expected = MOTION_XZ_SHA256 if motion_xz else manifest['raw_body_sha256']
+    if direct:
+        expected = DIRECT_SHA256
     if len(raw)!=972 or hashlib.sha256(raw).hexdigest()!=expected:
         raise ValueError('Motion compiler body changed; update qualification first')
     refs={str(at-fn['value']):[list(x) for x in values] for at,values in relocations.items() if fn['value']<=at<fn['value']+fn['size']}
@@ -43,11 +48,14 @@ def verify(path, *, motion_xz=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--motion-xz', action='store_true',
+    schedule = parser.add_mutually_exclusive_group()
+    schedule.add_argument('--direct', action='store_true',
+                          help='Require the guard-free motion schedule')
+    schedule.add_argument('--motion-xz', action='store_true',
                         help='Require the nine-guard planar motion schedule')
     parser.add_argument('object', type=Path)
     args = parser.parse_args()
-    try:report=verify(args.object, motion_xz=args.motion_xz)
+    try:report=verify(args.object, motion_xz=args.motion_xz, direct=args.direct)
     except (ValueError,OSError) as exc:parser.exit(1,'Motion literal binding check failed: '+str(exc)+'\n')
     print(json.dumps(report))
 
