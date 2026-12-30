@@ -132,7 +132,7 @@ def vertex(w):
 
 def panel(words):
     w = list(words)
-    for i in [198, 202, 211, 222, 234, 258, 283, 319, 331, 334, 627, 311, 371]:
+    for i in [198, 202, 211, 222, 231, 258, 283, 319, 331, 334, 627, 311, 371]:
         assert w[i] >> 26 in (35, 43) and (w[i] >> 21) & 31 == 29
         assert w[i] & 65535 == (104 if i in (311, 371) else 108)
         w[i] += 4 if i in (311, 371) else 8
@@ -173,6 +173,26 @@ def panel(words):
 
 
 def schedule(w, refs):
+    # Map the compiler's temporaries to the roles used by the panel,
+    # vertex and fan models. The vertex budget comparison extends the
+    # lifetime of t8 on entry and t7 on the back edge.
+    w = list(w)
+    outer = {15: 14, 24: 15, 25: 24, 14: 25}
+    inner = {25: 15, 15: 24, 24: 25}
+    for i in range(187, 688):
+        if i in (188, 189, 190) or w[i] >> 26 in (3, 17, 40, 57):
+            continue
+        roles = inner if 437 <= i < 584 else outer
+        if i in (433, 434):
+            roles = {14: 25, 24: 1}
+        elif i in (580, 581):
+            roles = {15: 1}
+        w[i] = rename(w[i], roles)
+    # IDO uses xori followed by beql against zero for the 0x62 ID.
+    # Retail loads the ID constant into at and compares directly.
+    assert w[189:191] == [0x3B2E0062, 0x51C00004]
+    w[189] = (9 << 26) | (1 << 16) | (w[189] & 0xFFFF)
+    w[190] = rename(w[190], {14: 25, 0: 1})
     out = panel(w)
     dest = dict(refs)
     for i in list(dest):
@@ -390,15 +410,15 @@ def schedule(w, refs):
     emit(226, 228)
     emit(227, 220)
     emit(228, 230, target=232)
-    emit(229, 232)
-    emit(230, 233, target=627)
+    emit(229, 233)
+    emit(230, 232, target=627)
     emit(231, 218)
-    emit(232, 231, {14: 25})
-    emit(233, 235, {14: 25})
-    emit(234, 236)
-    emit(235, 237)
-    emit(236, 238, {14: 25}, 622)
-    emit(237, 239)
+    emit(232, 236, {14: 25})
+    emit(233, 237, {14: 25})
+    emit(234, 234)
+    emit(235, 235)
+    emit(236, 239, {14: 25}, 622)
+    emit(237, 238)
     emit(238, 240)
     emit(239, 241, target=622)
     budget(240)
@@ -691,7 +711,7 @@ def compile_candidate(body, original=None):
     (args,) = [
         shlex.split(line)
         for line in make.splitlines()
-        if line.startswith("../ido/") and ".paired.compact" not in line
+        if line.startswith("../ido/") and f" -o build/{SOURCE}.o.compact " in line
     ]
     assert args[-3] == "-o" and "-O2" in args and "-g3" in args
     with tempfile.TemporaryDirectory() as tmp:
@@ -749,8 +769,19 @@ class ShadowPass(unittest.TestCase):
             + len("#undef SHADOW_VIEWPORT")
         ]
         direct = compile_candidate(body)
+        self.assertEqual(
+            sum(direct[i:i+4] == slot[i:i+4] for i in range(0, len(slot), 4)), 232
+        )
         negative = compile_candidate(body.replace(">> 10;", ">> 16;"), body)
         self.assertNotEqual(replay(slot, 3), replay(negative, 3))
+        # Seed 15 distinguishes the actor ID exception. Seed 5 reaches
+        # both budget tests and catches a changed total register.
+        for index, mask, seed in ((189, 1, 15), (433, 1 << 21, 5), (580, 1 << 21, 5)):
+            with self.subTest(word=index):
+                changed = bytearray(direct)
+                word, = struct.unpack_from(">I", direct, index * 4)
+                struct.pack_into(">I", changed, index * 4, word ^ mask)
+                self.assertNotEqual(replay(slot, seed), replay(bytes(changed), seed))
         capture = bytearray()
         refs = []
         coverage = set()
@@ -783,7 +814,7 @@ class ShadowPass(unittest.TestCase):
             (folder / "scenes272.bin").write_bytes(capture)
             (folder / "candidate.h").write_text(body)
             fixture = Path(__file__).parent / "fixtures/shadow_pass_15186794.c"
-            for opt in ("-O0", "-O2"):
+            for opt in ("-O0", "-O2", "-O3"):
                 exe = folder / "test"
                 subprocess.run(
                     native_command(opt)
