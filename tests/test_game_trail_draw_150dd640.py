@@ -1,4 +1,5 @@
 """Compare trail vertices and commands with US MIPS and native graphics commands."""
+import csv
 import hashlib
 from pathlib import Path
 import shlex
@@ -19,12 +20,15 @@ def schedule(raw):
     words = struct.unpack('>548I', raw)
     order = list(range(548))
     order[321], order[322] = 322, 321
-    mapping = {13: 24, 14: 25, 15: 13, 24: 14, 25: 15}
+    setup = {13: 24, 14: 25, 15: 13, 24: 14, 25: 15}
+    # After the ring wrap comparison, t5 and t7 already match retail.
+    strip = {14: 24, 24: 25, 25: 14}
     out = []
     for i, j in enumerate(order):
         w = words[j]
         op = w >> 26
         if i >= 96:
+            mapping = setup if i < 162 else strip
             fields = (21, 16, 11) if op == 0 else (21, 16)
             if op in (2, 3):
                 fields = ()
@@ -286,12 +290,35 @@ class TrailDrawTest(unittest.TestCase):
                            cwd=C, check=True, capture_output=True)
             raw, refs = payload(obj, FN)
         symbols = {n: r[1] for _, n, r, _ in symbol_rows(cls.elf) if n}
+        cls.compact, cls.refs = raw, refs
         cls.raw = struct.pack('>548I', *bound_blob(raw, refs, symbols))
 
 
+    def test_guard_ledger(self):
+        adjusted, order = schedule(self.compact)
+        fitted, bindings = payload(C / 'build/src/game/generated_108E90.c.o', FN)
+        self.assertEqual(adjusted, fitted)
+        self.assertEqual(len(self.refs), 17)
+        self.assertEqual(self.refs, bindings)
+        self.assertEqual([order[i] for i in (321, 322)], [322, 321])
+        with (C / 'retail_word_patches.us.csv').open() as stream:
+            rows = [row for row in csv.DictReader(stream) if row['function'] == FN]
+        offsets = [i for i in range(0, len(fitted), 4)
+                   if self.compact[i:i+4] != adjusted[i:i+4]]
+        self.assertEqual(len(offsets), 212)
+        self.assertEqual([int(row['offset'], 0) for row in rows], offsets)
+        for i, row in zip(offsets, rows):
+            ref = '|'.join(':'.join(pair) for pair in self.refs.get(i, ())) or '-'
+            self.assertEqual(row['expected_relocations'], ref)
+            self.assertEqual(row['replacement_relocations'], ref)
+            self.assertEqual(int(row['expected'], 0), struct.unpack_from('>I', self.compact, i)[0])
+            self.assertEqual(int(row['replacement'], 0), struct.unpack_from('>I', adjusted, i)[0])
+            self.assertEqual(row['omit'], 'false')
+            self.assertFalse(row['insert_after'] or row['insert_after_relocations'])
+
     def test_schedule_and_callback(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         'a7d50472c80a5f6cb308c6cc338eeb5e9563109f159588eb5bea80d46f88c822')
+                         '1d92542253ab61f15189c4d9afb3159dd263a6d0f29cb383817ae54b19a34947')
         self.assertEqual(schedule(self.raw)[0], self.gold)
         start = elf_slot_offset(self.elf, ENTRY, 2192)
         self.assertEqual(self.elf[start:start + 2192], self.gold)
