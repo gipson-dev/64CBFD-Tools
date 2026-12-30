@@ -54,6 +54,15 @@ def guards(raw, refs):
     out[526:616] = w[527:617]
     dest = {at - 4 if 527 * 4 <= at < 617 * 4 else at: v for at, v in refs.items()}
     target(605, 1125)
+    # Retail fetches the button word before the other two independent
+    # stack loads and masks it before clamping zoom. The lower bound
+    # branch still joins the first button test after this rotation.
+    assert [out[i] for i in (546, 548, 549, 569)] == [
+        0x8FA800CC, 0x8FA900B4, 0x8FAB0098, 0x316D0010,
+    ]
+    out[546], out[548], out[549] = out[549], out[546], out[548]
+    out[551:570] = [out[569], *out[551:569]]
+    target(556, 570)
     for i in (545, 557):
         field(i, 11, 12, 14)
     field(552, 16, 12, 14)
@@ -210,7 +219,7 @@ def native(body, inputs, want):
         (t / "test.c").write_bytes(
             (ROOT / "tools/tests/fixtures/aim_camera_15126378.c").read_bytes()
         )
-        for opt in ["-O0", "-O2"]:
+        for opt in ["-O0", "-O2", "-O3"]:
             cmd = native_command(opt) + [
                 "-fno-strict-aliasing",
                 "-fno-math-errno",
@@ -523,29 +532,13 @@ def compile_candidate(body):
     (args,) = [
         shlex.split(line)
         for line in make.splitlines()
-        if line.startswith("../ido/") and line.endswith(" build/" + SOURCE)
+        if line.startswith("../ido/") and f" -o build/{SOURCE}.o.compact " in line
     ]
-    assert args[-3] == "-o" and "-O2" in args and "-g3" in args
+    assert args[-1] == SOURCE and "-O2" in args and "-g3" in args
     with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "aim.c"
-        obj = src.with_suffix(".o")
-        src.write_bytes(
-            subprocess.check_output(
-                [
-                    "python3",
-                    "../tools/asm-processor/asm_processor.py",
-                    "-O2",
-                    "-g3",
-                    SOURCE,
-                ],
-                cwd=C,
-            )
-        )
+        obj = Path(tmp) / "aim.o"
         subprocess.run(
-            args[:-3] + ["-o", str(obj), str(src)],
-            cwd=C,
-            check=True,
-            capture_output=True,
+            [*args[:-2], obj, SOURCE], cwd=C, check=True, capture_output=True
         )
         raw, refs = payload(obj, NAME)
         pool = Path(tmp) / "pool.bin"
@@ -614,7 +607,7 @@ class AimCamera(unittest.TestCase):
                     struct.unpack(">1130I", candidate), struct.unpack(">1130I", slot)
                 )
             ),
-            851,
+            868,
         )
         syms = {
             n: r[1]
