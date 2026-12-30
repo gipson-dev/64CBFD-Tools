@@ -102,7 +102,8 @@ class TextWindowTests(unittest.TestCase):
         import tempfile
         from tools.tests.test_game_projected_packet_draw import native_command
         source = (ROOT / 'conker/src/game/generated_197C20.c').read_text()
-        body = source[:source.index('s32 func_1516AA70(')]
+        start = source.index('TextWindow *func_1516A7B0(')
+        body = source[:source.index('\n}', start) + 2]
         harness = r"""
 static TextWindow window;
 static TextRequest request;
@@ -155,8 +156,8 @@ static int check(void) {
         }
         if (p != &window || j != n || calls != n+2 || request.count != n) return 3;
         if (p->bank != bank || p->direct != (bank == 2) || p->duration != (bank == 2 ? 65535 : 32767)) return 4;
-        if (p->request != &request || p->text != text || !p->active || p->scale || p->elapsed ||
-            p->phase || p->state || p->done || p->step || p->flags != (13 | (i & 2))) return 5;
+        if (p->request != &request || p->text != text || p->state != 1 || p->scale || p->elapsed ||
+            p->initialized || p->textAlpha || p->done || p->step || p->flags != (13 | (i & 2))) return 5;
         if (request.source.flags != (0x1234800Du | (i & 2)) || request.player != player ||
             request.mode != 171 || request.value != 0x87654321 || D_800CC4B3[player * 812] != 1) return 6;
         float margin = i & 2 ? 25 : 18;
