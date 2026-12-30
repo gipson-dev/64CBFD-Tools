@@ -125,6 +125,36 @@ class ConnectedDispatch(dispatch.DispatchOracle):
         return super().hook(target)
 
 
+def native_fixture(body):
+    return '''typedef unsigned char u8;typedef unsigned short u16;
+typedef unsigned int u32;typedef int s32;typedef float f32;
+static f32 D_800D9B1C,D_800D9B20,D_800D2CA8[4][16];
+static u16 D_800DD2E8,D_800DD2EC;
+static f32 D_80096DE8=0.001f,D_80096DEC=0.001f,D_80096DF0=0.001f,D_80096DF4=0.001f;
+static int calls;static f32 last[4];
+void func_150A7A00(f32 *matrix,f32 x,f32 y,f32 z,f32 *outX,f32 *outY,f32 *outZ,f32 *outW) {
+    int i; calls++;
+    for(i=0;i<4;i++) {
+        f32 a=matrix[i]*x,b=matrix[4+i]*y,c=matrix[8+i]*z,d=matrix[12+i];
+        last[i]=(a+b)+(c+d);
+    }
+    *outX=last[0];*outY=last[1];*outZ=last[2];*outW=last[3];
+}
+''' + body + '''
+static s32 expected(f32 first,f32 second,u16 a,u16 b,f32 w) {
+    f32 low,high,step,p,q,factor,one=1.0f,zero=0.0f;
+    low=first!=zero ? one/first : 0.001f;
+    high=second!=zero ? one/second : 0.001f;
+    step=(low-high)*0.001f;p=(f32)a*step+high;q=(f32)b*step+high;
+    w=w!=zero ? one/w : 0.001f;
+    if(w<zero || q<=w) factor=zero;
+    else if(w<=p) factor=one;
+    else factor=(w-q)/(p-q);
+    return (s32)((one-factor)*255.0f);
+}
+'''
+
+
 class GameActorAlphaShadingMatchTests(unittest.TestCase):
     assemble = classmethod(attachment.GameActorAttachmentUpdateMatchTests.assemble.__func__)
     write_rows = classmethod(attachment.GameActorAttachmentUpdateMatchTests.write_rows.__func__)
@@ -195,33 +225,7 @@ class GameActorAlphaShadingMatchTests(unittest.TestCase):
         cls.directory = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.directory.cleanup)
         cls.path = Path(cls.directory.name)
-        cls.fixture = '''typedef unsigned char u8;typedef unsigned short u16;
-typedef unsigned int u32;typedef int s32;typedef float f32;
-static f32 D_800D9B1C,D_800D9B20,D_800D2CA8[4][16];
-static u16 D_800DD2E8,D_800DD2EC;
-static f32 D_80096DE8=0.001f,D_80096DEC=0.001f,D_80096DF0=0.001f,D_80096DF4=0.001f;
-static int calls;static f32 last[4];
-void func_150A7A00(f32 *matrix,f32 x,f32 y,f32 z,f32 *outX,f32 *outY,f32 *outZ,f32 *outW) {
-    int i; calls++;
-    for(i=0;i<4;i++) {
-        f32 a=matrix[i]*x,b=matrix[4+i]*y,c=matrix[8+i]*z,d=matrix[12+i];
-        last[i]=(a+b)+(c+d);
-    }
-    *outX=last[0];*outY=last[1];*outZ=last[2];*outW=last[3];
-}
-''' + screen.SELECTED + '''
-static s32 expected(f32 first,f32 second,u16 a,u16 b,f32 w) {
-    f32 low,high,step,p,q,factor,one=1.0f,zero=0.0f;
-    low=first!=zero ? one/first : 0.001f;
-    high=second!=zero ? one/second : 0.001f;
-    step=(low-high)*0.001f;p=(f32)a*step+high;q=(f32)b*step+high;
-    w=w!=zero ? one/w : 0.001f;
-    if(w<zero || q<=w) factor=zero;
-    else if(w<=p) factor=one;
-    else factor=(w-q)/(p-q);
-    return (s32)((one-factor)*255.0f);
-}
-'''
+        cls.fixture = native_fixture(screen.SELECTED)
 
     @classmethod
     def link(cls, name, symbols):
