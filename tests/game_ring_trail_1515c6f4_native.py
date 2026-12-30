@@ -85,6 +85,40 @@ def check(source, conker):
                 str(p/'probe.c'),'-nostdlib','-static','-ffreestanding','-fno-pie','-o',str(p/'probe')],cwd=conker,check=True)
             subprocess.run([str(p/'probe')],check=True)
 
+def direct_words(code):
+    """Undo only the two temporary rotations introduced by the vertex masks."""
+    import hashlib
+    import struct
+    previous = 'd9c685fe58bf5abf83e5ee1098638752e1dbac9c6671b887088503b5e4d49df8'
+    if hashlib.sha256(code).hexdigest() == previous:
+        return 324
+    assert hashlib.sha256(code).hexdigest() == 'c4f28cc449d8584af2e384dcf39ef50818971b675338d9b37df5ddaa3eaa89bd'
+    words = list(struct.unpack('>554I', code))
+    temps = (14, 15, 24, 25)
+    for i in range(445, 534):
+        # The first rotation ends after the third color store. The second
+        # covers the alpha store through the loop backedge.
+        word = words[i]
+        op = word >> 26
+        if op == 0:
+            fields = (21, 16, 11)
+        elif op == 0x11:  # MFC1 writes a GPR. Arithmetic uses FPRs only.
+            fields = (16,) if (word >> 21) & 31 == 0 else ()
+        elif op in (1, 0x31):
+            fields = (21,)
+        else:
+            assert op in (9, 0x15, 0x20, 0x23, 0x24, 0x28, 0x29, 0x2b)
+            fields = (21, 16)
+        for shift in fields:
+            reg = (word >> shift) & 31
+            if reg in temps:
+                original = temps[(temps.index(reg) - (1 if i < 455 else 2)) % 4]
+                word = (word & ~(31 << shift)) | (original << shift)
+        words[i] = word
+    assert hashlib.sha256(struct.pack('>554I', *words)).hexdigest() == previous
+    return 365
+
+
 def compile_raw(source, conker, dest):
     """Resolve the raw IDO owner without applying retail word guards."""
     import sys
@@ -107,6 +141,7 @@ def compile_raw(source, conker, dest):
         pos = fn['value']
         assert fn['size'] == 2216
         body = bytearray(text[pos:pos+2216])
+        expected = direct_words(body)
         for off, entries in relocs.items():
             if not pos <= off < pos+2216:
                 continue
@@ -117,7 +152,7 @@ def compile_raw(source, conker, dest):
             value, = struct.unpack_from('>I', body, off-pos)
             struct.pack_into('>I', body, off-pos, value+delta)
         orig = (conker/'conker.us.bin').read_bytes()[0x189ba4:0x18a44c]
-        assert sum(body[i:i+4] == orig[i:i+4] for i in range(0,2216,4)) == 324
+        assert sum(body[i:i+4] == orig[i:i+4] for i in range(0,2216,4)) == expected
         dest.write_bytes(body)
 
 if __name__ == '__main__':
