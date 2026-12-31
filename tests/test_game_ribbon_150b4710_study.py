@@ -8,10 +8,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-ribbon-150b4710-fade-index'
+OUT = CONKER / 'build/game-ribbon-150b4710-wrap'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = '20fee918996baf87bf526f15e7ac63206bd584cbe4e402f34d95e5399f7bb5a8'
+BOUND = 'e7193c1cfea73816ddef610671d275543086ec94b9e48051c291e5807428a9ff'
 
 
 def retail(rom, pc, size):
@@ -57,7 +57,7 @@ class RibbonStudy(unittest.TestCase):
         digest = hashlib.sha256(body).hexdigest()
         self.assertEqual(digest, BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 390)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 397)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
@@ -81,6 +81,11 @@ class RibbonStudy(unittest.TestCase):
         raw = instructions('bound.bin')
         target = instructions('retail.bin')
         self.assertEqual((len(raw), len(target)), (596, 596))
+        # Map the temporary registers back to the schedule checked below.
+        # The two initial sample paths use different register assignments.
+        for start, stop, order in ((166, 195, '9345678'), (195, 596, '7839546')):
+            for i in range(start, stop):
+                raw[i] = re.sub(r'\bt([3-9])\b', lambda m: 't' + order[int(m[1])-3], raw[i])
         # IDO hoists the high V coordinate across the first two position
         # stores. Undo the move and its t3 lifetime before comparing.
         self.assertEqual(raw[285], 'li\tt3,17344')
