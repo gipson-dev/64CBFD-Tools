@@ -30,8 +30,6 @@ def schedule(raw):
         w = words[j]
         op = w >> 26
         gp = (21, 16, 11) if op == 0 else (21, 16)
-        if 20 <= i <= 24:
-            w = rename(w, {25: 15, 15: 11, 11: 25}, gp)
         if 98 <= i <= 103 and i not in (100, 103):
             w = rename(w, {25: 11, 11: 25}, gp)
         if i in (106, 114, 214, 217):
@@ -42,9 +40,6 @@ def schedule(raw):
             w -= 0x20001
         if i in (151, 158, 164):
             w = 0
-        if i in (260, 261, 277, 278, 279, 280, 285, 290, 291, 294, 299, 300, 315,
-                 327, 328, 329, 491, 517, 518, 530, 543, 553, 554):
-            w -= 4
         if i in (107, 112, 114, 116, 217, 218):
             floats = {4: 10, 10: 4}
         elif 115 <= i <= 214:
@@ -320,7 +315,9 @@ class ParticleDrawTest(unittest.TestCase):
 
     def test_schedule_and_callbacks(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         '42262f6d45218996ac44843856e7788757a7690019be3284121a52045b32ed5f')
+                         '57371460301983f930bcae3922d4dbde2956d1f9d6795ea8b4719ec09d3156c6')
+        # Material extraction and rectangle stack slots now match IDO directly.
+        self.assertEqual(self.raw[20*4:25*4], self.gold[20*4:25*4])
         self.assertEqual(schedule(self.raw)[0], self.gold)
         start = elf_slot_offset(self.elf, ENTRY, 2272)
         self.assertEqual(self.elf[start:start+2272], self.gold)
