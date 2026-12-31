@@ -16,8 +16,14 @@ class GameType64TimerTests(unittest.TestCase):
     def test_01_padders_and_guards(self):
         first, second = match.pad_both(self.state)
         self.assertEqual(match.payload(first),match.payload(second))
-        self.assertEqual(len(match.MANIFEST['guard_rows']),76)
-        self.assertEqual(sum(bool(row['insert_after']) for row in match.MANIFEST['guard_rows']),2)
+        self.assertEqual(len(match.MANIFEST['guard_rows']),7)
+        self.assertEqual(sum(bool(row['insert_after']) for row in match.MANIFEST['guard_rows']),0)
+        omitted = [int(row['offset'], 0) for row in match.MANIFEST['guard_rows'] if row['omit']=='true']
+        self.assertEqual(omitted, [46 * 4])
+        refs = self.state['raw_refs']
+        self.assertNotIn(omitted[0], refs)
+        self.assertEqual({off - 4 * (off > omitted[0]): rel for off, rel in refs.items()},
+                         self.state['retail_refs'])
 
     def test_02_guest_normal_and_signed_boundaries(self):
         cases=[]
@@ -54,10 +60,9 @@ class GameType64TimerTests(unittest.TestCase):
         with self.state['guard'].open(newline='') as stream:fields=csv.DictReader(stream).fieldnames
         for i,row in enumerate(rows):
             for kind in (0,1):
-                if kind==1 and row['expected_relocations'] in ('','-'):continue
                 changed=[dict(r) for r in rows]
                 if kind==0:changed[i]['expected']=hex(int(row['expected'],0)^1)
-                else:changed[i]['expected_relocations']='-'
+                else:changed[i]['expected_relocations']='R_MIPS_HI16:D_800BEA08'
                 buf=io.StringIO(newline='');writer=csv.DictWriter(buf,fieldnames=fields,lineterminator='\n');writer.writeheader();writer.writerows(changed)
                 path=match.OUT/'invalid-guards.csv';path.write_text(buf.getvalue())
                 with self.assertRaises(ValueError):
@@ -66,7 +71,7 @@ class GameType64TimerTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     match.pad_generated_object.emit_padded_assembly(self.state['raw_obj'],self.state['target'],filename=match.OWNER,word_patches_path=path)
                 counts[2+kind]+=1
-        self.assertEqual(counts,[76,6,76,6])
+        self.assertEqual(counts,[7,7,7,7])
 
     def test_05_rebased_links(self):
         objects=(*match.pad_both(self.state),self.state['retail_obj']);links=0;results={}
@@ -153,9 +158,9 @@ class GameType64TimerTests(unittest.TestCase):
         self.assertEqual(count,44)
 
     def test_09_wrong_replacements_are_detected(self):
-        rows=match.MANIFEST['guard_rows'];fields=list(rows[0]);inserts=[i for i,r in enumerate(rows) if r['insert_after']]
-        controls=[(0,'replacement'),(len(rows)//2,'replacement'),(len(rows)-1,'replacement')]+[(i,'insert_after') for i in inserts]
-        self.assertEqual(len(controls),5)
+        rows=match.MANIFEST['guard_rows'];fields=list(rows[0])
+        controls=[(i,'replacement') for i,r in enumerate(rows) if r['omit']!='true']
+        self.assertEqual(len(controls),6)
         for index,key in controls:
             broken=[dict(r) for r in rows];broken[index][key]=hex(int(broken[index][key],0)^1)
             buf=io.StringIO(newline='');writer=csv.DictWriter(buf,fieldnames=fields,lineterminator='\n');writer.writeheader();writer.writerows(broken)

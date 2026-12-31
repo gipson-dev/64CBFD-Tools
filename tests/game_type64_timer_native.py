@@ -43,7 +43,7 @@ def main():
     static u32 id(void *p){return p==REC?1:p==OWNER?2:p==OTHER?3:p==ACTOR?4:p==ALT?5:p==ALT_ACTOR?6:99;}
     static void event(u32 k,u32 a,u32 b,u32 c,u32 d,u32 e){if(count<8)observed[count]=(struct Event){k,a,b,c,d,e};count++;}
     void func_100176C4(void){event(1,0,0,0,0,0);if(mutation){*(u8**)(REC+0x10)=ALT;*(u8**)(REC+0x14)=ALT;}}
-    void func_10010F30(s32 a,u16 b,u8 c,s16 d,u8 e){event(2,(u32)a,b,c,(u32)d,e);}
+    u16 func_10010F30(s32 a,u16 b,u8 c,s16 d,u8 e){event(2,(u32)a,b,c,(u32)d,e);return 0;}
     void func_1000E2F4(s32 a){event(3,(u32)a,0,0,0,0);}
     void func_151254F4(struct108 *a,s32 b){event(4,id(a),(u32)b,0,0,0);if(mutation)*(u8**)(OWNER+0x318)=ALT_ACTOR;}
     void func_151D66F0(s32 a,s32 b){event(5,(u32)a,(u32)b,0,0,0);}
@@ -70,8 +70,8 @@ def main():
       assert candidate.count('height >= 19.0f')==1
       candidate=candidate.replace('height >= 19.0f','height > 19.0f')
      if variant=='signed-overflow':
-      candidate=candidate.replace('(s32)((u32)record[0x1B] + (u32)D_800BEA08 * 10U)','record[0x1B] + D_800BEA08 * 10')
-      candidate=candidate.replace('(s32)((u32)record[0x1B] - (u32)D_800BEA08 * 10U)','record[0x1B] - D_800BEA08 * 10')
+      candidate=candidate.replace('(s32)((u32)value + (u32)D_800BEA08 * 10U)','value + D_800BEA08 * 10')
+      candidate=candidate.replace('(s32)((u32)value - (u32)D_800BEA08 * 10U)','value - D_800BEA08 * 10')
       candidate=candidate.replace('(s32)((u32)value * 210U)','value * 210')
       candidate=candidate.replace('(u16)((u32)*(u16 *)(record + 0x18) - (u32)D_800BE9E4)','*(u16 *)(record + 0x18) - D_800BE9E4')
       candidate=candidate.replace('(u16)((u32)*(u16 *)(record + 0x18) - (u32)D_800BEA08)','*(u16 *)(record + 0x18) - D_800BEA08')
