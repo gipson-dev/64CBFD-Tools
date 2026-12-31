@@ -190,10 +190,10 @@ def make_candidate(source, *, check_raw=False):
                 raise AssertionError('Unexpected horizontal tolerance binding')
             for i in (884, 888):
                 bindings[i] = [(bindings[i][0][0], 'D_800A51F8')]
-            if len(rows) != 412 or rows != list(guards(body, bindings)):
+            if len(rows) != 398 or rows != list(guards(body, bindings)):
                 raise AssertionError('Unexpected billboard guard fields')
             before = struct.pack('>576I', *bound_blob(body, bindings, symbols, elf_order=True))
-            if hashlib.sha256(before).hexdigest() != '9cc8235a9adc29dac2d31e781ed3d54aa9c60a349dff6f805fe27057f1ee7959':
+            if hashlib.sha256(before).hexdigest() != '213474bfd8575b56a2f39c1f5985ec8b6f6cf347d2e774e00c5434bc9c43a2ad':
                 raise AssertionError('Unexpected unpatched billboard code')
             compare(ROM.read_bytes(), before)
         words = bound_blob(raw, refs, symbols, elf_order=True)

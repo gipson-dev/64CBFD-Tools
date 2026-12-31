@@ -351,6 +351,10 @@ def schedule(raw):
         540,
     ]
     assert len(order) == 576
+    # IDO now forms sideX before upZ. Map those independent geometry
+    # instructions to the source indices used by the corner schedule.
+    axes = (431, 429, 424, 432, 426, 425, 434, 427, 428, 435, 430, 433, 437, 436)
+    order = [axes[i - 424] if 424 <= i < 438 else i for i in order]
     out = [w[i] for i in order]
     w = out
     # physical stack slots by lifetime
@@ -393,6 +397,11 @@ def schedule(raw):
     rename(range(348, 541), {14: 12, 11: 10, 15: 14, 10: 11, 13: 24, 24: 13, 12: 15, 4: 5})
     # The second zero feeds the independent equality comparison in f8.
     out[201] += 4 << 11
+    # The changed axis lifetimes rotate the scratch FPRs in the
+    # visibility checks, projection, and final opacity calculation.
+    rename(range(55, 186), f={6: 10, 10: 6})
+    rename([192, 195, 224, *range(251, 309)], f={4: 6, 6: 4})
+    rename(range(541, 552), f={10: 4, 4: 6, 6: 10})
     return out, order
 
 
