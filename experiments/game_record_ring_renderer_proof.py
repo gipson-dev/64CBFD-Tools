@@ -40,7 +40,10 @@ def factor_order(words):
     expected = (0x15E00003, 0x4600540D, 0x10000006, 0x240300FF,
         0x8683001C, 0x0003C880, 0x0323C823, 0x0019C880, 0x332300FF)
     start = 0x278 // 4
-    if tuple(words[start:start + 9]) != expected:
+    # The wrapped-index source keeps the opacity factor in a0 instead of v1.
+    wrapped = (0x15E00003, 0x4600540D, 0x10000006, 0x240400FF,
+        0x8684001C, 0x0004C880, 0x0324C823, 0x0019C880, 0x332400FF)
+    if tuple(words[start:start + 9]) not in (expected, wrapped):
         raise ValueError('stale complete factor block')
     result = list(words)
     source = words[start:start + 9]
@@ -96,6 +99,8 @@ class Proof:
         symbols = screen.SYMBOLS if symbols is None else symbols
         self.arities = {symbols[name]: count for name, count in CALL_ARITIES}
         check_save_window(self.raw, self.target)
+        saves = (self.raw[0x14 // 4], self.raw[0x34 // 4])
+        self.retail_saves = saves == (0xAFB20050, 0xAFB30054)
         for index, (a, b) in enumerate(zip(self.raw, self.target)):
             if index * 4 in (0x14, 0x34):
                 continue
@@ -137,6 +142,8 @@ class Proof:
         if pc in (0x14, 0x34):
             expected = {0x14: (0xAFB30054, 0xAFB20050),
                 0x34: (0xAFB20050, 0xAFB30054)}[pc]
+            if self.retail_saves:
+                expected = (expected[1], expected[1])
             if (a, b) != expected:
                 raise ValueError('stale saved-register schedule')
             self.require(state, 29, 61, pc, 'saved frame base', checking)
@@ -299,7 +306,16 @@ class Proof:
             for _, delay, call in self.edges(pc):
                 self.edge_step(pc, state, delay, call, True)
         missing = [i * 4 for i in range(405) if i * 4 not in self.visited]
-        if any(self.raw[pc // 4] != self.target[pc // 4] for pc in missing):
+        # The branch-likely at word 88 loads the head in its delay slot
+        # and lands at 107. The other arm jumps over the duplicate at 106.
+        duplicate = (missing == [0x1A8] and self.retail_saves
+            and self.raw[106] == self.raw[89] == 0x8284002E
+            and self.target[106] == self.target[89] == 0x8283002E
+            and all(w[88] >> 26 == 20 and w[88] & 0xFFFF == 18
+                    and w[104] == 0x10000018 for w in (self.raw, self.target)))
+        if self.retail_saves and not duplicate:
+            raise ValueError('stale duplicate head load')
+        if not self.retail_saves and any(self.raw[pc // 4] != self.target[pc // 4] for pc in missing):
             raise ValueError('unqualified changed unreachable word')
         return dict(fixed_point_iterations=iterations, reachable_nodes=len(states),
             checked_words=len(self.visited), obligations=len(self.obligations),
