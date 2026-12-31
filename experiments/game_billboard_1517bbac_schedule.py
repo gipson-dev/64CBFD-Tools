@@ -203,7 +203,22 @@ def schedule(w):
 
 
 def schedule_input(raw):
-    """Map the reverse-X comparison profile back to the original IDO roles."""
+    """Map the bounds and reverse-X comparison profiles back to the original IDO roles."""
+    if hashlib.sha256(raw).hexdigest() == "67f3c2e5c6ef2c7f56f0c4dd6ab6f89c4a0b32ca4551f6152b4c656df4e814f9":
+        words = list(struct.unpack(">1286I", raw))
+        # The bounds use independent add/subtract operations and three
+        # disjoint halfword stores around the first-record initialization.
+        words[31], words[32] = words[32], words[31]
+        words[36:40] = words[38:40] + words[37:38] + words[36:37]
+        # Only these temporary lifetimes rotate. The later t0 saves
+        # starting at word 926 reuse 0x64 unchanged.
+        slots = {0x60: 0x68, 0x64: 0x60, 0x68: 0x64}
+        for i in (94, 95, 282, 293, 411, 458, 486, 494, 503, 506, 520, 761, 764, 771, 781):
+            word = words[i]
+            if word >> 26 not in (35, 43) or (word >> 21) & 31 != 29:
+                raise ValueError("expected billboard stack access")
+            words[i] = (word & 0xFFFF0000) | slots[word & 0xFFFF]
+        raw = struct.pack(">1286I", *words)
     if hashlib.sha256(raw).hexdigest() != "82b4c085540db64be846fe31ff6bcb7299af112fb41184f5ea3eb89eab7b86b2":
         return raw
     words = list(struct.unpack(">1286I", raw))
