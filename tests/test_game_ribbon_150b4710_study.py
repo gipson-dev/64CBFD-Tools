@@ -8,10 +8,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-ribbon-150b4710-depth'
+OUT = CONKER / 'build/game-ribbon-150b4710-fade-index'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = 'f0f2100afb2afe9bee6626a9e1c530662f7e62f8ad50cf34c613d79d64daa071'
+BOUND = '20fee918996baf87bf526f15e7ac63206bd584cbe4e402f34d95e5399f7bb5a8'
 
 
 def retail(rom, pc, size):
@@ -57,7 +57,7 @@ class RibbonStudy(unittest.TestCase):
         digest = hashlib.sha256(body).hexdigest()
         self.assertEqual(digest, BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 388)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 390)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
@@ -119,11 +119,9 @@ class RibbonStudy(unittest.TestCase):
             self.assertTrue(raw[i].startswith('addu\t') and raw[i].endswith(',s2'))
             op, left, right = raw[i].split(',')
             raw[i] = ','.join((op, right, left))
-        # Separate byte factors move the saved a3 slot across the helper call.
+        # The saved a3 slot now matches without adjusting the disassembly.
         for i, op in ((521, 'sw'), (526, 'lw')):
-            self.assertEqual(raw[i], op + '\ta3,152(sp)')
-            self.assertEqual(target[i], op + '\ta3,156(sp)')
-            raw[i] = raw[i].replace('152(sp)', '156(sp)')
+            self.assertEqual(raw[i], op + '\ta3,156(sp)')
         self.assertEqual(raw[153:], target[153:])
 
     def test_native_edge(self):
