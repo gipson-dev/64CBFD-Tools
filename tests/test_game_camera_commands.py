@@ -4,6 +4,7 @@ from pathlib import Path
 import platform
 import random
 import struct
+import shlex
 import shutil
 import subprocess
 import sys
@@ -61,6 +62,27 @@ def sample(k):
 @unittest.skipUnless(sys.platform.startswith("linux") and platform.machine() in ("x86_64", "i686")
                      and shutil.which("gcc"), "requires Linux x86 GCC and 32-bit execution")
 class CameraCommands(unittest.TestCase):
+    def test_command_id_schedule(self):
+        from tools.experiments.game_paired_ground_constructor_match import payload
+
+        game = Path(__file__).resolve().parents[2] / "conker"
+        target = "build/src/game/generated_15BD90.c.o"
+        plan = subprocess.check_output(["make", "--no-print-directory", "-Bn", target],
+                                       cwd=game, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if "/cc -c " in line and " -o " + target + ".compact " in line]
+        with tempfile.TemporaryDirectory(dir=game / "build") as folder:
+            obj = Path(folder) / "commands.o"
+            subprocess.run([*cmd[:-2], obj.relative_to(game), cmd[-1]], cwd=game, check=True)
+            raw, refs = payload(obj, "func_1512E8E0")
+        self.assertEqual((len(raw), len(refs)), (5408, 87))
+        # ID comparison through the final store before the event reset call.
+        # The branch-likely delay slot loads the command kind only on equality.
+        offset = 0x2D4B0 + 0x12E8E0
+        rom = (game / "conker.us.bin").read_bytes()
+        self.assertFalse(any(84 <= pc < 124 for pc in refs))
+        self.assertEqual(raw[84:124], rom[offset+84:offset+124])
+
     def test_camera_commands(self):
         root = Path(__file__).resolve().parents[2]
         text = (root / "conker/src/game/generated_15BD90.c").read_text()
