@@ -7,7 +7,7 @@ from tools.tests.test_game_queued_segment_writer import STACK
 ENTRY, ACTOR, SURFACE, POOL = (0x1514B364, 0x21000, 0x22000, 0x800A5834)
 PROBE, BURST, RANDOM, SPRAY, SECONDARY, FLASH = (0x15046C80, 0x15152B38, 0x150ADA20, 0x15152F70, 0x1514B034, 0x1513D668)
 
-def replay():
+def replay(code=None):
 
     class Probe(AreaOracle):
 
@@ -56,7 +56,8 @@ def replay():
             self.r[2] = val
     rom = (C / 'conker.us.bin').read_bytes()
     pool = rom[0x24A2F4:0x24A320]
-    words = struct.unpack_from('>312I', rom, 0x178814)
+    words = (struct.unpack_from('>312I', rom, 0x178814) if code is None
+             else struct.unpack('>312I', code))
     seen = set()
     logs = []
     for i in range(128):
