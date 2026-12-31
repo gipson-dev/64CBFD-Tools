@@ -4,6 +4,7 @@ from pathlib import Path
 import struct
 import unittest
 
+from tools.tests.test_game_paired_schedules import PairedScheduleMixin
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 from tools.experiments.game_paired_ground_constructor_match import payload
 
@@ -24,36 +25,34 @@ def scheduled(words):
             out[index] ^= (old ^ mapping.get(old, old)) << shift
 
     for i in range(24, 36):
-        rename(i, {12: 11, 13: 12})
+        rename(i, {14: 11, 15: 12})
     for i in (51, 52, 54, 57, 78, 88, 94):
-        rename(i, {6: 3, 24: 14, 15: 13})
+        rename(i, {6: 3, 10: 14, 25: 13})
     for i in range(202, 207):
-        rename(i, {25: 15, 9: 25, 8: 24})
+        rename(i, {11: 15, 13: 25, 12: 24})
 
-    # The four translation pointers have non-overlapping uses after scheduling.
-    rows = [97, 99, 106, 107]
+    # Both schedules compute the sample address in the branch delay slot.
+    rename(97, {9: 4, 10: 14})
+    for i in (141, 142, 148, 151, 156, 159):
+        rename(i, {9: 4})
+
+    # Retail reuses v0 for each row after its last load. Only the three
+    # later address calculations move, preserving all memory operations.
+    rows = [98, 100, 107, 108]
     for i in rows:
         rename(i, {6: 3, 3: 2, 4: 2, 5: 2})
-    for i in range(98, 140):
+    for i in range(99, 119):
         if words[i] >> 26 == 49:
             rename(i, {3: 2, 4: 2, 5: 2})
-    rename(140, {2: 4, 24: 14})
-    for i in (141, 142, 148, 151, 156, 159):
-        rename(i, {2: 4})
-
-    # In both paths the sample address is needed before interpolation. Move
-    # it into the delay slot and skip the first row address on later passes.
-    assert words[96] >> 26 == 5 and 97 + (words[96] & 65535) == 140
-    out[96] += 1
-    order = [140] + [i for i in range(97, 140) if i not in rows]
+    order = [i for i in range(98, 119) if i not in rows]
     for dest, src in zip((98, 104, 111, 118), rows):
-        order.insert(dest - 97, src)
-    assert sorted(order) == list(range(97, 141))
-    out[97:141] = [out[i] for i in order]
+        order.insert(dest - 98, src)
+    assert sorted(order) == list(range(98, 119))
+    out[98:119] = [out[i] for i in order]
     return out
 
 
-class ChainMatricesTests(unittest.TestCase):
+class ChainMatricesTests(PairedScheduleMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[2] / 'conker'
@@ -97,5 +96,11 @@ class ChainMatricesTests(unittest.TestCase):
                 self.assertNotEqual(expected, replacement)
                 self.assertEqual(padded[offset // 4], replacement)
                 compiler[offset // 4] = expected
-        self.assertEqual(len(offsets), 68)
+        self.assertEqual(len(offsets), 51)
         self.assertEqual(scheduled(compiler), padded)
+
+    def test_chain_profile(self):
+        default, selected = self.compare_profiles(
+            "src/game/generated_68C70.c", "func_1503CB98", "-Wo,-nordstore", 900, (5, 5, 5))
+        self.assertEqual(len(default), 68)
+        self.assertEqual(len(selected), 51)
