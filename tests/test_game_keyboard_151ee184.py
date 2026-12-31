@@ -178,8 +178,12 @@ def keyboard_schedule(raw, refs):
     assert 152 + (words[151] & 65535) == 472
     new[151] += (16 << 26) + 1
     move(152, 472)
-    for dst, src in ((256, 258), (257, 256), (258, 257)):
-        move(dst, src)
+    # IDO now finishes the sound ID before reloading the input buffer.
+    assert words[256] == 0x26D600C3
+    assert [w >> 16 for w in words[257:259]] == [0x3C05, 0x8CA5]
+    assert bindings[256] == '-'
+    assert bindings[257] == 'R_MIPS_HI16:D_800E0C7C'
+    assert bindings[258] == 'R_MIPS_LO16:D_800E0C7C'
     # a1 is the copy of a0 made on entry and each loop iteration.
     assert words[279] == words[294] == 0x00802825
     for i in (282, 295, 305):
@@ -217,11 +221,13 @@ def compile_candidate(body, original=None):
     words = bound_blob(raw, refs, symbols, elf_order=True)
     if not original:
         from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+        assert raw[1024:1036] == bytes.fromhex("26d600c3 3c050000 8ca50000")
         rows, _ = keyboard_schedule(raw, refs)
         ledger = (C/'retail_word_patches.us.csv').read_text().splitlines()
         assert [line for line in ledger if f',{NAME},' in line] == rows
         _, adjusted = keyboard_schedule(struct.pack('>665I', *words), refs)
         retail = ROM.read_bytes()[0x21B634:0x21C098]
+        assert struct.pack('>3I', *words[256:259]) == retail[1024:1036]
         assert struct.pack('>665I', *adjusted) == retail
         padded, bindings = payload(C/('build/'+SOURCE+'.o'), NAME)
         assert struct.pack('>665I', *bound_blob(padded, bindings, symbols, elf_order=True)) == retail
