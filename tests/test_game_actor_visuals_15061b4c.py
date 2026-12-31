@@ -16,16 +16,14 @@ def schedule(raw):
     words = struct.unpack('>554I', raw)
     order = list(range(554))
     order[23:26] = [24, 25, 23]
-    order[236:265] = [240, 236, 237, 243, 239, 238, 241, 242,
-                      *range(245, 263), 264, 263, 244]
+    # The model load and the constant rate copy are independent. Keep
+    # the copy store in the branch delay slot on either outcome.
+    order[236:241] = [238, 236, 240, 239, 237]
     order[482], order[484] = 484, 482
     assert sorted(order) == list(range(554))
     out = []
     for i, j in enumerate(order):
         w = words[j]
-        if i == 239:
-            # The branch moves four words earlier and keeps the same destination.
-            w += 4
         if i == 224:
             w ^= (((w >> 21) ^ (w >> 16)) & 31) * 0x210000
         out.append(w)
@@ -265,14 +263,15 @@ class ActorVisualTest(unittest.TestCase):
 
     def test_schedule_and_callers(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         'cd25200e2713bb408d12ed865c7a18c9e6b93d3db247ee1ab7141aa970abc686')
+                         '236957bcba0e9b9db82ea5bb344d050263e709c1d012e73ceb592dea590c20b9')
+        self.assertEqual(self.raw[241*4:265*4], self.gold[241*4:265*4])
         adjusted, order = schedule(self.raw)
         self.assertEqual(adjusted, self.gold)
         self.assertEqual(self.raw[:4], bytes.fromhex('27bdff48'))  # 184-byte frame
         expected = {i for i, j in enumerate(order) if i != j} | {224}
         with (C / 'retail_word_patches.us.csv').open() as stream:
             rows = [row for row in csv.DictReader(stream) if row['function'] == FN]
-        self.assertEqual(len(rows), 34)
+        self.assertEqual(len(rows), 10)
         self.assertEqual([int(row['offset'], 0) for row in rows], sorted(4*i for i in expected))
         start = elf_slot_offset(self.elf, ENTRY, 2216)
         self.assertEqual(self.elf[start:start+2216], self.gold)
