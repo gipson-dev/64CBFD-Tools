@@ -23,12 +23,21 @@ def schedule(raw):
     setup = {13: 24, 14: 25, 15: 13, 24: 14, 25: 15}
     # After the ring wrap comparison, t5 and t7 already match retail.
     strip = {14: 24, 24: 25, 25: 14}
+    # IDO writes red before the transverse texture coordinate. Retail
+    # computes the halfword address first and reuses its cursor for red.
+    # The other cursor reload then supplies the green store at word 364.
+    order[357:364] = [359, 360, 361, 362, 363, 358, 357]
+    texture = {15: 24, 14: 25, 13: 15, 25: 13}
     out = []
     for i, j in enumerate(order):
         w = words[j]
         op = w >> 26
-        if i >= 96:
+        if 96 <= i < 364:
             mapping = setup if i < 162 else strip
+            if 357 <= i <= 361:
+                mapping = texture
+            elif i in (362, 363):
+                mapping = {24: 25 if i == 362 else 14}
             fields = (21, 16, 11) if op == 0 else (21, 16)
             if op in (2, 3):
                 fields = ()
@@ -305,7 +314,7 @@ class TrailDrawTest(unittest.TestCase):
             rows = [row for row in csv.DictReader(stream) if row['function'] == FN]
         offsets = [i for i in range(0, len(fitted), 4)
                    if self.compact[i:i+4] != adjusted[i:i+4]]
-        self.assertEqual(len(offsets), 212)
+        self.assertEqual(len(offsets), 129)
         self.assertEqual([int(row['offset'], 0) for row in rows], offsets)
         for i, row in zip(offsets, rows):
             ref = '|'.join(':'.join(pair) for pair in self.refs.get(i, ())) or '-'
@@ -318,7 +327,7 @@ class TrailDrawTest(unittest.TestCase):
 
     def test_schedule_and_callback(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         '1d92542253ab61f15189c4d9afb3159dd263a6d0f29cb383817ae54b19a34947')
+                         '8addd27548e8b04e7c5e3e62875ad96024f1b3a588f34b146f2c794bffc026b7')
         self.assertEqual(schedule(self.raw)[0], self.gold)
         start = elf_slot_offset(self.elf, ENTRY, 2192)
         self.assertEqual(self.elf[start:start + 2192], self.gold)
@@ -342,7 +351,7 @@ class TrailDrawTest(unittest.TestCase):
             self.assertEqual(rows[i][:15] + rows[i][16:31] + rows[i][32:],
                              alternate[i][:15] + alternate[i][16:31] + alternate[i][32:])
         expected = b''.join(rows)
-        for opt in ('-O0', '-O2'):
+        for opt in ('-O0', '-O2', '-O3'):
             self.assertEqual(native(self.source, opt), expected)
         for old, new in [('16384;', '8192;'), ('p->variant == 2', 'p->variant == 1'),
                          ('previous = index;', 'previous = actor->head;')]:
