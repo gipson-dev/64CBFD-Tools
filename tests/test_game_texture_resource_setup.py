@@ -134,6 +134,11 @@ class GameTextureResourceSetupTests(unittest.TestCase):
         cls.types=('typedef unsigned char u8; typedef signed char s8; typedef unsigned short u16; '
                    'typedef short s16; typedef int s32; typedef unsigned int u32;\n'
                    '#define NULL ((void *)0)\n')
+        # Compile the attachment helpers with their production command layout.
+        end = cls.attach_source.index('} ResourceCommand;')
+        start = cls.attach_source.rindex('typedef struct {', 0, end)
+        macro = cls.attach_source.index('#define RESOURCE_COMMAND_AT', end)
+        cls.types += cls.attach_source[start:cls.attach_source.index('\n', macro)+1]
         cls.declarations=r'''
 extern u16 D_80091D20[], D_800B87A0[];
 extern u32 D_800B0E58[], D_8003809C;
@@ -460,7 +465,7 @@ for(phase=0;phase<4;phase++) {
         self.assertEqual(len(setup), 75)
         self.assertEqual([int(row['offset'], 0) for row in setup if row['insert_after']], [0x1EC])
         patches = [row for row in rows if row['function'] == 'func_1510D0EC']
-        self.assertEqual(len(patches), 76)
+        self.assertEqual(len(patches), 49)
         for row in patches:
             self.assertEqual(row['filename'], 'generated_139FC0')
             self.assertFalse(row['insert_after'])
@@ -546,7 +551,7 @@ for(phase=0;phase<4;phase++) {
         offsets=[int(offset,16) for offset in re.findall(r'(?m)^([0-9a-f]+)\s+R_MIPS_26\s+func_1510D0EC\s*$',relocations)]
         self.assertEqual(len(offsets),1)
         measured={'func_1510CE60':(162,163,0x430,90,'586f5b371df96d5447d033c6c5ccd5c92cb98b31a1010242e57e06846c1ac3bd'),
-                  'func_15168E54':(45,45,0x38,9,'958dcb84bbf375ebdd6c9170744538d8a59afb5385c31977ab50158843aca792')}
+                  'func_15168E54':(45,45,0x38,0,'157c0f41f4c9b1ec4468044fd64cf52dbd88b33f189424160d1b97959f78e210')}
         rom=(self.root/'conker/conker.us.bin').read_bytes()
         for name,(body,size,frame,diffs,digest) in measured.items():
             words=fresh[name][:]
@@ -579,16 +584,7 @@ for(phase=0;phase<4;phase++) {
             if name == 'func_15168E54':
                 with (self.root/'conker/retail_word_patches.us.csv').open(newline='') as source:
                     patches = [row for row in csv.DictReader(source) if row['function'] == name]
-                self.assertEqual(len(patches), 9)
-                for row in patches:
-                    self.assertEqual(row['filename'], 'game_1944C0')
-                    index = int(row['offset'], 0) // 4
-                    self.assertEqual(guarded[index], int(row['expected'], 0))
-                    self.assertEqual(row['expected_relocations'], '-')
-                    self.assertEqual(row['replacement_relocations'], '-')
-                    self.assertFalse(row['insert_after'])
-                    self.assertEqual(row['omit'], 'false')
-                    guarded[index] = int(row['replacement'], 0)
+                self.assertEqual(patches, [])
             self.assertEqual(production[name],guarded)
             self.assertEqual(placed[name],int(name[5:],16))
             self.assertEqual(0x10000-(slot[0]&0xFFFF),frame)

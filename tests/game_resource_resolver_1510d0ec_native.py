@@ -17,7 +17,7 @@ def controls():
  'wrong_empty_state':selected.replace('D_800B0E58[id] = 0x80000000;','D_800B0E58[id] = 0;'),
  'odd_align_up':selected.replace('            source--;','            source++;'),
  'missing_source_skip':selected.replace('compressed + skip,','compressed,'),
- 'wrong_alignment':selected.replace('(size + 15) & ~0xF','(size + 7) & ~7'),
+ 'wrong_alignment':selected.replace('(size + 15) & ~0xF','(size + 7) & ~7').replace('size += 15;', 'size += 7;'),
  'wrong_compressed_flags':selected.replace('~0xF, 1, 2, 1, 2','~0xF, 1, 1, 1, 2'),
  'stale_expanded_extent':selected.replace('func_10003C6C(D_800B87A0[id],','func_10003C6C(size,'),
  'missing_failure_free':selected.replace('if (expanded == NULL) {\n            func_10004074(compressed);','if (expanded == NULL) {'),
