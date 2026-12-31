@@ -62,7 +62,7 @@ def sample(k):
 @unittest.skipUnless(sys.platform.startswith("linux") and platform.machine() in ("x86_64", "i686")
                      and shutil.which("gcc"), "requires Linux x86 GCC and 32-bit execution")
 class CameraCommands(unittest.TestCase):
-    def test_command_id_schedule(self):
+    def test_camera_branch_schedules(self):
         from tools.experiments.game_paired_ground_constructor_match import payload
 
         game = Path(__file__).resolve().parents[2] / "conker"
@@ -80,8 +80,18 @@ class CameraCommands(unittest.TestCase):
         # The branch-likely delay slot loads the command kind only on equality.
         offset = 0x2D4B0 + 0x12E8E0
         rom = (game / "conker.us.bin").read_bytes()
-        self.assertFalse(any(84 <= pc < 124 for pc in refs))
-        self.assertEqual(raw[84:124], rom[offset+84:offset+124])
+        spans = (
+            (21, 31),    # Command ID comparison and reset stores.
+            (209, 213),  # Neighbor increment, bound, branch and delay slot.
+            (463, 470),  # Waypoint dispatch and event arguments up to the JAL.
+            (471, 472),  # The JAL delay slot clears the fourth argument.
+        )
+        for first, end in spans:
+            with self.subTest(first=first):
+                lo, hi = 4 * first, 4 * end
+                self.assertFalse(any(lo <= pc < hi for pc in refs))
+                self.assertEqual(raw[lo:hi], rom[offset+lo:offset+hi])
+        self.assertEqual(list(refs[470 * 4]), [("R_MIPS_26", "func_15123934")])
 
     def test_camera_commands(self):
         root = Path(__file__).resolve().parents[2]
