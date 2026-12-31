@@ -8,10 +8,10 @@ from tools.tests.strip_mips import execute
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-view-strip-1519B4B8-wrap'
+OUT = CONKER / 'build/game-view-strip-1519B4B8-vectors'
 ENTRY = 0x1519B4B8
 CALLER = 0x15147C4C
-BOUND = 'abebb9e9734eede6791fea2d8ee0a1837335f64bedd9f808046797a623234edc'
+BOUND = 'fd6605f8a6a67277c44b055218de060699dd41b688c8b025418d38cca169aefc'
 
 
 def retail(rom, pc, size):
@@ -56,13 +56,16 @@ class ViewStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 601 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 359)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 365)
         # Visibility, allocation and the first material calls are direct.
         self.assertEqual(body[:157*4], target[:157*4])
         for first, end in ((185, 204), (210, 217), (228, 237), (314, 318),
                            (329, 334), (451, 455), (517, 523), (559, 562),
                            (575, 576), (577, 579), (584, 586)):
             self.assertEqual(body[first*4:end*4], target[first*4:end*4])
+        # Direction and eye vector calculations now match at these sites.
+        for index in (243, 245, 249, 382, 384, 388):
+            self.assertEqual(body[index*4:index*4+4], target[index*4:index*4+4])
         # The position copy uses t3 as its stack base and t5 for the middle word.
         for index, expected in ((565, 0x27ab0128), (567, 0x8c4d0004),
                                 (572, 0xad610000), (576, 0xad610008)):
