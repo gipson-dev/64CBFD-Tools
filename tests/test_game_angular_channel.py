@@ -1,12 +1,11 @@
 """Exercise phase locking, damping and packed channel selection on native actors."""
 from pathlib import Path
-import csv
-import shlex
 import shutil
-import struct
 import subprocess
 import tempfile
 import unittest
+
+from tools.tests.test_game_paired_schedules import PairedScheduleMixin
 
 
 @unittest.skipUnless(shutil.which("gcc"), "requires GCC")
@@ -84,53 +83,12 @@ int main(void) {
                     subprocess.run([str(exe)], check=True)
 
 
-class AngularScheduleTests(unittest.TestCase):
+class AngularScheduleTests(PairedScheduleMixin, unittest.TestCase):
     def test_channel_profile(self):
-        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
-        from tools.experiments.game_paired_ground_constructor_match import payload
-        from tools.experiments.game_path_heading_turn_roles import bound_blob
-
-        game = Path(__file__).resolve().parents[2] / "conker"
-        unit = "src/game/generated_142560.c"
-        target = "build/" + unit + ".o"
-        name = "func_1511B51C"
-        plan = subprocess.check_output(["make", "-n", "-W", unit, target], cwd=game, text=True)
-        paired = target + ".paired.compact"
-        self.assertIn(f"--function-object {name}={paired}", plan)
-        elf = (game / "build/conker.us.elf").read_bytes()
-        symbols = {key: row[1] for _, key, row, _ in symbol_rows(elf) if key}
-        self.assertEqual(symbols[name], 0x1511B51C)
-
-        def words(obj):
-            blob, refs = payload(obj, name)
-            self.assertEqual(len(blob), 696)
-            self.assertEqual(len(refs), 13)
-            return tuple(bound_blob(blob, refs, symbols))
-
-        with (game / "conker.us.bin").open("rb") as rom:
-            rom.seek(0x1489CC)
-            retail = rom.read(696)
-        pos = elf_slot_offset(elf, symbols[name], len(retail))
-        self.assertEqual(elf[pos:pos + len(retail)], retail)
-        expected = struct.unpack(">174I", retail)
-        self.assertEqual(words(game / target), expected)
-
-        def differences(output):
-            cmd, = [shlex.split(line) for line in plan.splitlines()
-                    if "/cc -c " in line and f" -o {output} " in line]
-            self.assertEqual("-Wo,-nordstore" in cmd, output == paired)
-            with tempfile.TemporaryDirectory() as folder:
-                obj = Path(folder) / "channel.o"
-                subprocess.run([*cmd[:-2], obj, unit], cwd=game, check=True)
-                return {i for i, word in enumerate(words(obj)) if word != expected[i]}
-
-        default = differences(target + ".compact")
-        selected = differences(paired)
+        default, selected = self.compare_profiles(
+            "src/game/generated_142560.c", "func_1511B51C", "-Wo,-nordstore", 696, (13, 13, 13))
+        self.assertEqual(len(selected), 108)
         # The paired build changes one neg.s destination but recovers 17 other words.
         self.assertEqual(selected - default, {71})
         self.assertEqual(default - selected, {74, 77, 80, 81, 84, 92, 93, 95, 101,
                                               102, 104, 106, 107, 108, 109, 136, 148})
-        with (game / "retail_word_patches.us.csv").open() as stream:
-            rows = [r for r in csv.DictReader(stream) if r["function"] == name]
-        self.assertEqual(len(rows), 108)
-        self.assertEqual([int(r["offset"], 0) // 4 for r in rows], sorted(selected))
