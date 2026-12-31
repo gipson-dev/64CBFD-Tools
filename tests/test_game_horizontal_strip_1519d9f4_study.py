@@ -1,4 +1,5 @@
 """Selector 3 horizontal strip regression. Run test_owner under WSL before guest-only runs."""
+import csv
 import hashlib
 import itertools
 from pathlib import Path
@@ -12,7 +13,7 @@ CONKER = ROOT / 'conker'
 OUT = CONKER / 'build/game-horizontal-strip-1519D9F4-study'
 ENTRY = 0x1519D9F4
 CALLER = 0x15147C4C
-BOUND = 'b7011ffff8423d02667461a219f94134104e2046918e8b1fd6a1a7fcb30b1f28'
+BOUND = 'c33646b5bf4ca7de9ffa62777e76377953e4d7edf10898e38434e315ef92b862'
 
 
 def retail(rom, pc, size):
@@ -46,6 +47,24 @@ class HorizontalStripStudy(unittest.TestCase):
         start = functions[name]['value']
         size = functions[name]['size']
         self.assertEqual(size, 512 * 4)
+        from tools.experiments.game_paired_ground_constructor_match import payload
+
+        raw, refs = payload(obj, name)
+        fitted, bindings = payload(CONKER / 'build/src/game/generated_1CA420.c.o', name)
+        self.assertEqual((len(fitted), len(refs), len(bindings)), (2048, 19, 19))
+        offsets = [i for i in range(0, size, 4)
+                   if raw[i:i+4] != fitted[i:i+4] or refs.get(i) != bindings.get(i)]
+        with (CONKER / 'retail_word_patches.us.csv').open(newline='') as stream:
+            rows = [r for r in csv.DictReader(stream) if r['function'] == name]
+        self.assertEqual(len(rows), 151)
+        self.assertEqual([int(r['offset'], 0) for r in rows], offsets)
+        for i, row in zip(offsets, rows):
+            self.assertFalse(row['insert_after'] or row['insert_after_relocations'])
+            self.assertEqual(row['omit'], 'false')
+            for key, data, table in (('expected', raw, refs), ('replacement', fitted, bindings)):
+                self.assertEqual(int(row[key], 0), struct.unpack_from('>I', data, i)[0])
+                label = '|'.join(':'.join(pair) for pair in table.get(i, []))
+                self.assertEqual(row[key + '_relocations'], label or '-')
         body = bytearray(text[start:start + size])
         for offset, refs in relocs.items():
             if start <= offset < start + size:
@@ -57,7 +76,7 @@ class HorizontalStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 512 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 326)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 361)
         self.assertEqual(body[:15 * 4], target[:15 * 4])
         calls = [19, 107, 117, 121, 126, 136, 434]
         for code in (target, body):
@@ -226,15 +245,15 @@ ARITY = {19: 5, 107: 11, 117: 6, 121: 3, 126: 3, 136: 4, 434: 3}
 
 def trace(code, retail, decisions, loop=False, visited=None):
     # Compare arbitrary entries to the two fade loops, material setup and drawing.
-    # The strip loop now keeps t2 and t3 in retail order. The width floats still swap.
+    # The sample base, stride and both width floats now use the retail registers.
     # Pair live registers by role. The likely back edge replays the first position load.
     start = 325 if retail else 326
-    common = (16, 17, 18, 19) if retail else (16, 17, 19, 18)
+    common = (16, 17, 18, 19)
     roles = {
         37: common + (8, 7) + ((2, 3, 4) if retail else (2, 6, 5)),
         69: common + (8, 7) + ((2, 6, 5) if retail else (4, 6, 5)),
         93: common + (8, 7),
-        start: common + (8, 9, 12, 13, 7) + ((10, 11, 34, 44) if retail else (10, 11, 44, 34)),
+        start: common + (8, 9, 12, 13, 7) + (10, 11, 34, 44),
     }
     base = (16, 52, 56, 60, 64, 68, 149, 196, 208)
 
