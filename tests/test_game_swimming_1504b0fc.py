@@ -1,4 +1,5 @@
 """Verify the swimming update against US code and controlled native traces."""
+import csv
 import hashlib
 from pathlib import Path
 import shlex
@@ -237,26 +238,95 @@ class SwimmingTest(unittest.TestCase):
         recipe = subprocess.check_output(
             ['make', '--no-print-directory', '-Bn', 'build/src/game_77AD0.c.o'],
             cwd=C, text=True)
-        cmd, = [shlex.split(row) for row in recipe.replace('\\\n', ' ').splitlines()
-                if row.startswith('../ido/') and row.endswith('src/game_77AD0.c')
-                and '.paired.compact' not in row]
-        with tempfile.TemporaryDirectory(dir=C / 'build') as tmp:
-            src = Path(tmp) / 'swim.c'
-            src.write_text(cls.source)
-            for file in ('functions.h', 'variables.h', 'structs.h'):
-                root = cls.project if file == 'structs.h' else C
-                (src.parent / file).write_bytes((root / 'include' / file).read_bytes())
-            obj = src.with_suffix('.o')
-            subprocess.run([*cmd[:-2], obj.relative_to(C), src.relative_to(C)],
-                           cwd=C, check=True, capture_output=True)
-            raw, refs = payload(obj, FN)
+        target = 'build/src/game_77AD0.c.o'
+        selected = target + '.input.compact'
+        actor = 'func_1504BE2C'
         symbols = {n: r[1] for _, n, r, _ in symbol_rows(cls.elf) if n}
-        cls.raw = struct.pack('>591I', *bound_blob(raw, refs, symbols))
+        commands = [shlex.split(row) for row in recipe.splitlines() if row.startswith('../ido/')]
+        with (C / 'retail_word_patches.us.csv').open(newline='') as ledger:
+            rows = list(csv.DictReader(ledger))
+        with tempfile.TemporaryDirectory() as tmp:
+            preprocess, = [row.split(' > ')[0] for row in recipe.splitlines()
+                           if row.endswith(' > build/src/game_77AD0.c')]
+            source = Path(tmp) / 'game_77AD0.c'
+            source.write_bytes(subprocess.check_output(shlex.split(preprocess), cwd=C))
+
+            def compile_unit(output):
+                cmd, = [cmd for cmd in commands if cmd[-2] == output]
+                assert ('-Wo,-noprecolor,-nordstore' in cmd) == (output == selected)
+                obj = Path(tmp) / Path(output).name
+                subprocess.run([*cmd[:-2], obj, source], cwd=C, check=True, capture_output=True)
+                return obj
+
+            primary = compile_unit(target + '.compact')
+            cls.primary = struct.pack('>591I', *bound_blob(*payload(primary, FN), symbols))
+            obj = compile_unit(selected)
+            cls.streams = {}
+            for name, words, sites, count in [(FN, 591, 41, 40), (actor, 147, 14, 55)]:
+                assert f'--function-object {name}={selected}' in recipe
+                raw, refs = payload(obj, name)
+                fitted, bindings = payload(C / target, name)
+                assert len(raw) == len(fitted) == words * 4
+                assert len(refs) == len(bindings) == sites
+                def reloc(table, offset):
+                    return '|'.join(f'{kind}:{label}' for kind, label in table.get(offset, ())) or '-'
+
+                changes = []
+                for offset in range(0, len(raw), 4):
+                    before = struct.unpack_from('>I', raw, offset)[0]
+                    after = struct.unpack_from('>I', fitted, offset)[0]
+                    old, new = reloc(refs, offset), reloc(bindings, offset)
+                    if before != after or old != new:
+                        changes.append((offset, before, after, old, new))
+                guards = [r for r in rows if r['function'] == name]
+                assert len(guards) == count
+                assert all(not r['insert_after'] and r['omit'] == 'false' for r in guards)
+                assert changes == [(int(r['offset'], 0), int(r['expected'], 0),
+                                    int(r['replacement'], 0), r['expected_relocations'],
+                                    r['replacement_relocations']) for r in guards]
+                addr = int(name[5:], 16)
+                assert symbols[name] == addr
+                start = elf_slot_offset(cls.elf, addr, len(raw))
+                off = addr - 0x15000000 + 0x2D4B0
+                gold = cls.rom[off:off+len(raw)]
+                assert gold == cls.elf[start:start+len(raw)]
+                assert gold == struct.pack(f'>{words}I', *bound_blob(fitted, bindings, symbols))
+                cls.streams[name] = (bound_blob(raw, refs, symbols), struct.unpack(f'>{words}I', gold))
+        cls.raw = struct.pack('>591I', *cls.streams[FN][0])
+
+    def test_actor_input_phase(self):
+        from tools.tests import game_actor_state_1504be2c_oracle as guest
+
+        selected, retail = self.streams['func_1504BE2C']
+        at = elf_slot_offset(self.elf, 0x1504E000, 120)
+        self.assertEqual(self.elf[at:at+120], self.rom[0x7B4B0:0x7B528])
+        self.assertEqual(struct.unpack_from('>I', self.rom, 0x7B510)[0], 0x0C000000 | (guest.ENTRY >> 2 & 0x3FFFFFF))
+        fitted, refs = payload(C / 'build/src/game_77AD0.c.o', 'func_1504BE2C')
+        linked = bound_blob(fitted, refs, guest.SYMS)
+        for words in (selected, retail):
+            for count, case in enumerate(guest.cases(), 1):
+                machine = guest.Oracle(words, guest.fixture(case), case)
+                machine.run()
+                guest.check(machine, case)
+            self.assertEqual(count, 909)
+
+        # The real caller uses separate slots. Deliberately alias the magnitude
+        # with the incoming a1 home to expose the raw argument-save timing.
+        case = guest.replace(guest.Case(), magptr=guest.STACK + 4)
+        initial = guest.fixture(case)
+        guest.put(initial, guest.STACK + 4, guest.bits(9.0))
+        def alias_result(words):
+            machine = guest.Oracle(words, dict(initial), case)
+            machine.run()
+            return guest.public(machine.memory)
+
+        self.assertEqual(alias_result(linked), alias_result(retail))
+        self.assertNotEqual(alias_result(selected), alias_result(retail))
 
     def test_schedule_and_callers(self):
-        self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
+        self.assertEqual(hashlib.sha256(self.primary).hexdigest(),
                          '7d1472addea8c90cb974d206ef3b83e4398eec5008f17a16f8654d421cda6e71')
-        self.assertEqual(schedule(self.raw)[0], self.gold)
+        self.assertEqual(schedule(self.primary)[0], self.gold)
         start = elf_slot_offset(self.elf, ENTRY, 2364)
         self.assertEqual(self.elf[start:start+2364], self.gold)
         jal = 0x0C000000 | ((ENTRY >> 2) & 0x3ffffff)
