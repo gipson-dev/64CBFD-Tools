@@ -1,6 +1,9 @@
 """Actor-specific countdown, projection and state transitions for func_15054F74."""
 from pathlib import Path
+import csv
+import shlex
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -89,6 +92,18 @@ int main(void) {
     simulate(&a, 0, 1);
     assert(n == 4 && a.unk2EC == 0xfff1fffc && a.unk7A == (u16)-682);
     assert(a.y_scale == 2 && a.xz_scale == 2 && a.unk40 == 90);
+    /* Cover all 16-bit heading differences, including -32768 and wraparound. */
+    a.unk84.uh = 2;
+    for (unsigned delta = 0; delta <= 65535; ++delta) {
+        u16 initial = (u16)(delta * 7199);
+        target = (u16)(initial + delta);
+        a.unk7A = initial;
+        n = 0;
+        func_15054F74(&a);
+        int error = delta < 32768 ? (int)delta : (int)delta - 65536;
+        assert(a.unk7A == (u16)(initial + error / 3));
+        assert(n == 8 && events[4] == 0x1505a630);
+    }
     a.id = 27;
     a.unk2E4 = 124;
     simulate(&a, 64, 4);
@@ -112,3 +127,68 @@ int main(void) {
                             "-x", "c", "-", "-o", str(exe)],
                            input=program, text=True, check=True)
             subprocess.run([str(exe)], check=True)
+
+
+class ActorScheduleTests(unittest.TestCase):
+    def test_projection_registers(self):
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+        from tools.experiments.game_paired_ground_constructor_match import payload
+        from tools.experiments.game_path_heading_turn_roles import bound_blob
+
+        game = Path(__file__).resolve().parents[2] / "conker"
+        unit = "src/game_77AD0.c"
+        target = "build/" + unit + ".o"
+        name = "func_15054F74"
+        plan = subprocess.check_output(["make", "-n", "-W", unit, target], cwd=game, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if "/cc -c " in line and f" -o {target}.compact " in line]
+        proc = ["python3", "../tools/asm-processor/asm_processor.py", "-O2", "-g3", unit]
+        with tempfile.TemporaryDirectory() as folder:
+            obj = Path(folder) / "owner.o"
+            source = obj.with_suffix(".c")
+            source.write_bytes(subprocess.check_output(proc, cwd=game))
+            subprocess.run([*cmd[:-2], obj, source], cwd=game, check=True)
+            subprocess.run([*proc, "--post-process", obj, "--assembler",
+                            "mips-linux-gnu-as -EB -mtune=vr4300 -march=vr4300 -mabi=32 -I include",
+                            "--asm-prelude", "include/asm_processor_prelude.inc"], cwd=game, check=True)
+            raw, refs = payload(obj, name)
+        fitted, bindings = payload(game / target, name)
+        self.assertEqual(refs, bindings)
+        self.assertEqual(len(refs), 20)
+        words = list(struct.unpack(">187I", raw))
+        self.assertEqual(words[138], 0x8FBF0034)
+
+        # Each temporary has a single producer and one use. Check both
+        # ends of its live range without replacing an instruction.
+        moves = [
+            (25, 8, (98, 16), (100, 16)),    # X
+            (8, 24, (100, 11), (104, 21)),   # high half
+            (13, 14, (101, 16), (103, 21)),  # Z
+            (14, 25, (103, 16), (104, 16)),  # low half
+            (24, 8, (104, 11), (106, 16)),   # packed point
+            (24, 25, (131, 11), (132, 16)),  # signed step
+            (25, 8, (132, 11), (133, 16)),   # updated heading
+        ]
+        changed = set()
+        for old, new, producer, consumer in moves:
+            for i, shift in (producer, consumer):
+                self.assertEqual((words[i] >> shift) & 31, old)
+                words[i] ^= (old ^ new) << shift
+                changed.add(i * 4)
+        self.assertEqual(struct.pack(">187I", *words), fitted)
+        with (game / "retail_word_patches.us.csv").open() as stream:
+            rows = [r for r in csv.DictReader(stream) if r["function"] == name]
+        self.assertEqual([int(r["offset"], 0) for r in rows], sorted(changed))
+        self.assertTrue(all(not r["insert_after"] and r["omit"] == "false" for r in rows))
+
+        elf = (game / "build/conker.us.elf").read_bytes()
+        symbols = {key: row[1] for _, key, row, _ in symbol_rows(elf) if key}
+        self.assertEqual(symbols[name], 0x15054F74)
+        code = struct.pack(">187I", *bound_blob(fitted, refs, symbols))
+        for address, blob in [(symbols[name], code),
+                              (0x15052728, struct.pack(">I", 0x0C000000 | (symbols[name] >> 2 & 0x3FFFFFF)))]:
+            pos = elf_slot_offset(elf, address, len(blob))
+            self.assertEqual(elf[pos:pos+len(blob)], blob)
+            with (game / "conker.us.bin").open("rb") as rom:
+                rom.seek(address - 0x15000000 + 0x2D4B0)
+                self.assertEqual(rom.read(len(blob)), blob)
