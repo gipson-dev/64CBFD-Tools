@@ -9,10 +9,10 @@ from tools.tests.strip_mips import execute
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-attachment-strip-15197148-schedule'
+OUT = CONKER / 'build/game-attachment-strip-15197148-width'
 ENTRY = 0x15197148
 CALLER = 0x15147C4C
-BOUND = '0c84f9b2f40fd7da40463459340212ca4349acb521d33030dc799f1ced18c32a'
+BOUND = '6c64fb1b8e309d839daa0bc0bc32a0ff2314b1979c34a07dadefe23ecf8c9936'
 
 
 def retail(rom, pc, size):
@@ -46,7 +46,9 @@ class AttachmentStripStudy(unittest.TestCase):
         jump = ('            /* IDO folds this jump and preserves the retail instruction order. */\n'
                 '            goto finishStripVertex;\nfinishStripVertex:\n')
         self.assertEqual(strip.count(jump), 1)
-        strip = strip.replace(jump, '')
+        width = "#if defined(__sgi) && !defined(__GNUC__)\n                /* Keep IDO's initial width division on the nonzero-length path. */\nscaleInitialNormal:\n#endif\n"
+        self.assertEqual(strip.count(width), 1)
+        strip = strip.replace(jump, '').replace(width, '')
         previous = (strip.replace('textureVHigh = 0x47C0;', 'textureBase = 0x4000;')
                     .replace('cursor->v.tc[1] = textureVHigh;', 'cursor->v.tc[1] = 0x47C0;')
                     .replace('cursor->v.tc[1] = 0x4000;', 'cursor->v.tc[1] = textureBase;')
@@ -97,7 +99,7 @@ class AttachmentStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 556 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 199)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 205)
         self.assertEqual(body[:29 * 4], target[:29 * 4])
         for code in (target, body):
             words = struct.unpack('>556I', code)

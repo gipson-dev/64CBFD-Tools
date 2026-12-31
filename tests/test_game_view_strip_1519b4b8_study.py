@@ -8,10 +8,10 @@ from tools.tests.strip_mips import execute
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-view-strip-1519B4B8-study'
+OUT = CONKER / 'build/game-view-strip-1519B4B8-eye'
 ENTRY = 0x1519B4B8
 CALLER = 0x15147C4C
-BOUND = '18758b89f9e46014f447e57da8c200a125999f6daff718836b173bce0da3cfe1'
+BOUND = 'f930507faf2949aee81862961d856fbd188edf00f387e26422e9189ad826ba6b'
 
 
 def retail(rom, pc, size):
@@ -56,7 +56,7 @@ class ViewStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 601 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 352)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 358)
         # Visibility, allocation and the first material calls are direct.
         self.assertEqual(body[:157*4], target[:157*4])
         for first, end in ((185, 204), (210, 217), (228, 237), (314, 318),
