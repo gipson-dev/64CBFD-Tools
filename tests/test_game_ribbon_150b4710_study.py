@@ -8,11 +8,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-ribbon-150b4710-study'
+OUT = CONKER / 'build/game-ribbon-150b4710-depth'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-MASKED = '3e977ccccf0d6628594db74349a55688d157565510a97bcb5d0c03612c1b9671'
-BOUND = '778eed0fadecec789fd0641077c2f6ae68dad457a709835942de54ce4972047a'
+BOUND = 'f0f2100afb2afe9bee6626a9e1c530662f7e62f8ad50cf34c613d79d64daa071'
 
 
 def retail(rom, pc, size):
@@ -56,9 +55,9 @@ class RibbonStudy(unittest.TestCase):
                 word, = struct.unpack_from('>I', body, offset - start)
                 struct.pack_into('>I', body, offset - start, word + add)
         digest = hashlib.sha256(body).hexdigest()
-        self.assertIn(digest, (BOUND, MASKED))
+        self.assertEqual(digest, BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 382 if digest == MASKED else 354)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 388)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
@@ -82,20 +81,19 @@ class RibbonStudy(unittest.TestCase):
         raw = instructions('bound.bin')
         target = instructions('retail.bin')
         self.assertEqual((len(raw), len(target)), (596, 596))
-        if hashlib.sha256((OUT / 'bound.bin').read_bytes()).hexdigest() == MASKED:
-            # IDO hoists the high V coordinate across the first two position
-            # stores. Undo the move and its t3 lifetime before comparing.
-            self.assertEqual(raw[285], 'li\tt3,17344')
-            self.assertEqual(raw[311], 'sh\tt3,10(t9)')
-            raw[285:301] = [raw[286], raw[288], raw[287], *raw[289:301],
-                            raw[285].replace('t3', 't7')]
-            # The angle loaded at 306 is consumed at 308 in the original t4.
-            # Only the destination of that shift participates in the rename.
-            self.assertEqual(raw[308], 'sll\tt8,t4,0x6')
-            raw[308] = raw[308].replace('t8', 't6')
-            inverse = dict(zip('3456789', '7594863'))
-            for i in (307, *range(309, 580)):
-                raw[i] = re.sub(r'\bt([3-9])\b', lambda m: 't' + inverse[m[1]], raw[i])
+        # IDO hoists the high V coordinate across the first two position
+        # stores. Undo the move and its t3 lifetime before comparing.
+        self.assertEqual(raw[285], 'li\tt3,17344')
+        self.assertEqual(raw[311], 'sh\tt3,10(t9)')
+        raw[285:301] = [raw[286], raw[288], raw[287], *raw[289:301],
+                        raw[285].replace('t3', 't7')]
+        # The angle loaded at 306 is consumed at 308 in the original t4.
+        # Only the destination of that shift participates in the rename.
+        self.assertEqual(raw[308], 'sll\tt8,t4,0x6')
+        raw[308] = raw[308].replace('t8', 't6')
+        inverse = dict(zip('3456789', '7594863'))
+        for i in (307, *range(309, 580)):
+            raw[i] = re.sub(r'\bt([3-9])\b', lambda m: 't' + inverse[m[1]], raw[i])
         self.assertEqual(raw[286], target[286])
         for start, end, actual, expected in ((62, 64, 't5', 't6'),
                                              (69, 72, 't7', 't5'),
@@ -109,15 +107,18 @@ class RibbonStudy(unittest.TestCase):
             self.assertEqual(raw[i], target[i])
         for i in range(153, 596):
             raw[i] = re.sub(r'\bt[3-9]\b', lambda m: 't' + str(int(m[0][1]) % 7 + 3), raw[i])
-        # Independent angle load and address add.
-        raw[210], raw[211] = raw[211], raw[210]
+        # The previous angle load already precedes the next record address.
+        # Restore the retail interleave of the independent alpha and vector
+        # chains after the position copy. No stores cross any other stores.
+        order = (237, *range(218, 223), 231, 232, 234, 233, 235, 236, 223,
+                 238, 239, 224, 225, 240, 241, 226, *range(242, 248),
+                 227, 248, 228, 229, 230)
+        self.assertEqual(sorted(order), list(range(218, 249)))
+        raw[218:249] = [raw[i] for i in order]
         for i in (173, 197, 211, 551):
             self.assertTrue(raw[i].startswith('addu\t') and raw[i].endswith(',s2'))
             op, left, right = raw[i].split(',')
             raw[i] = ','.join((op, right, left))
-        floats = {2: 12, 12: 14, 14: 16, 16: 2}
-        for i in (*range(238, 282), *range(379, 419)):
-            raw[i] = re.sub(r'\$f(2|12|14|16)\b', lambda m: '$f' + str(floats[int(m[1])]), raw[i])
         # Separate byte factors move the saved a3 slot across the helper call.
         for i, op in ((521, 'sw'), (526, 'lw')):
             self.assertEqual(raw[i], op + '\ta3,152(sp)')
@@ -159,7 +160,7 @@ class RibbonStudy(unittest.TestCase):
             self.skipTest('Requires Unicorn MIPS')
         rom = (CONKER / 'conker.us.bin').read_bytes()
         trial = (OUT / 'bound.bin').read_bytes()
-        self.assertIn(hashlib.sha256(trial).hexdigest(), (BOUND, MASKED))
+        self.assertEqual(hashlib.sha256(trial).hexdigest(), BOUND)
         self.assertEqual(rom[0x22ED80:0x22ED84], struct.pack('>I', ENTRY))
         actor, samples, vertices, dl, eye, profile = 0x12000, 0x13000, 0x14000, 0x15000, 0x16000, 0x18000
         helpers = (0x151462C8, 0x151D5D60, 0x15142E24, 0x15142B7C, 0x1513F4E4,
