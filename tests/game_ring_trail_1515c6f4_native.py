@@ -86,12 +86,28 @@ def check(source, conker):
             subprocess.run([str(p/'probe')],check=True)
 
 def direct_words(code):
-    """Undo only the two temporary rotations introduced by the vertex masks."""
+    """Verify the sample pointer swap and the earlier vertex mask rotations."""
     import hashlib
     import struct
     previous = 'd9c685fe58bf5abf83e5ee1098638752e1dbac9c6671b887088503b5e4d49df8'
     if hashlib.sha256(code).hexdigest() == previous:
         return 324
+    if hashlib.sha256(code).hexdigest() == 'c355658cb70a964c55bc5d0a593560c3caf308b9fadb14c8913625f5fce6cca4':
+        # Reverse only the t3/t4 swap for the two pointers. Word 205
+        # still needs a guard for the data register used by the store.
+        words = list(struct.unpack('>554I', code))
+        for shift, reg, sites in (
+            (11, 12, (54,)),
+            (16, 12, (57, 76, 150, 171, 176)),
+            (21, 12, (57, 210, 214, 229, 367, 369, 374)),
+            (16, 11, (195,)),
+            (21, 11, (203, 205, 207, 520, 521, 523, 527, 529, 531)),
+        ):
+            for i in sites:
+                assert (words[i] >> shift) & 31 == reg
+                words[i] ^= (11 ^ 12) << shift
+        assert direct_words(struct.pack('>554I', *words)) == 365
+        return 386
     assert hashlib.sha256(code).hexdigest() == 'c4f28cc449d8584af2e384dcf39ef50818971b675338d9b37df5ddaa3eaa89bd'
     words = list(struct.unpack('>554I', code))
     temps = (14, 15, 24, 25)
