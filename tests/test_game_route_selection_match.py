@@ -158,7 +158,10 @@ class RouteSelectionTests(unittest.TestCase):
                 self.assertEqual(installed[offset // 4],
                                  resolve(row['replacement'], row['replacement_relocations']))
                 original[offset // 4] = resolve(row['expected'], row['expected_relocations'])
-        self.assertEqual(len(seen), 87)
+        self.assertEqual(len(seen), 83)
+        # The X delta now stays in f14 across the random draw, including
+        # the square and the spill/reload at SP + 0x48.
+        self.assertTrue(seen.isdisjoint(4*i for i in (179, 181, 192, 201)))
         # Width stays in f18 and spills at SP + 0x4c across the random draw.
         self.assertTrue(seen.isdisjoint(4*i for i in (183, 195, 196, 199)))
         flags = """
