@@ -55,7 +55,10 @@ static s32 append(u8 *a,s8 *p){
         RingMotionPoint *v=&actor.points[actor.head];++actor.count;
         memcpy(&v->position,(u8 *)&actor+0x10,12);v->velocityY=parameters[0].initialVelocityY;
         ++actor.head;if(actor.head==actor.capacity)actor.head=0;
-    }else parameters[0].retained39[0]=255;
+    }else{
+        /* The full-ring callback writes decayCallback, formerly retained39[0]. */
+        ((u8 *)&parameters[0])[0x39]=255;
+    }
     return 1;
 }
 static s32 remove_point(u8 *a,s8 *p){observe(a,p);return func_1515D030(a,p);}

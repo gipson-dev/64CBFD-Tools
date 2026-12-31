@@ -4733,7 +4733,7 @@
     "tests/game_ring_motion_update_1515c388_fp32.py": "144c103270fe2af74ac0a0dde4e08b769f01d36f28c21c1309774fb3e6aaa01b",
     "tests/fixtures/game_ring_motion_update_1515c388_runtime.c": "472e42fe8079fca1ce47219541690345825b07bce636252f0f0be53f2f515c46",
     "tests/fixtures/game_ring_motion_update_1515c388_runtime.h": "74ed45c93dc237dc10567423f255523e44e0f6409cd85d72b8ebfae1e7d51637",
-    "tests/fixtures/game_ring_motion_update_1515c388_harness.c": "3aae3c8dc413f9406c6b1b6427ccee41a961b6262f7da27107571a758efc99d8",
+    "tests/fixtures/game_ring_motion_update_1515c388_harness.c": "4991aa39a69915459b91b0f780eab63c801a32fcf92347511dd6b50fd20f2ea1",
     "tests/fixtures/game_ring_motion_update_1515c388_f32_sse.c": "dda6c6486a5c6570db59345c2cf7a2adcac573c21719be33fdd8f6d1f9017564",
     "tests/test_game_ring_motion_update_1515c388_match.py": "9cc2175a572dd29390c194df6e7c91be8f1d600e39cca7556b7e982771e1bef5"
   },
