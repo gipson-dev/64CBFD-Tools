@@ -1,4 +1,5 @@
 """Cylinder segment regression. Run test_owner under WSL before guest-only runs."""
+import csv
 import hashlib
 from pathlib import Path
 import random
@@ -7,10 +8,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-cylinder-150A3504-study'
+OUT = CONKER / 'build/game-cylinder-150A3504-regression'
 ENTRY = 0x150A3504
 CALLER = 0x150A34B0
-BOUND = '3a645512299fb65cad5ce2cfb3edb30cbbdcfd4b642e5c6518fb95803d90de95'
+BOUND = '8a0ec7294d883ac92e9d25dbb618ad5a451809da431a4c40d27aff8fc02a3038'
 
 
 def cylinder_source(source):
@@ -48,6 +49,24 @@ class CylinderStudy(unittest.TestCase):
         start = functions[name]['value']
         size = functions[name]['size']
         self.assertEqual(size, 346 * 4)
+        from tools.experiments.game_paired_ground_constructor_match import payload
+        raw, sites = payload(obj, name)
+        fitted, bindings = payload(CONKER / "build/src/game/generated_CDE80.c.o", name)
+        self.assertEqual((len(raw), len(fitted), len(sites), len(bindings)), (1384, 1384, 8, 8))
+        self.assertEqual(retail(rom, ENTRY + size, 4), bytes(4))
+        with (CONKER / "retail_word_patches.us.csv").open() as stream:
+            rows = [row for row in csv.DictReader(stream) if row["function"] == name]
+        changes = [i for i in range(0, size, 4)
+                   if raw[i:i+4] != fitted[i:i+4] or sites.get(i) != bindings.get(i)]
+        self.assertEqual(len(rows), 208)
+        self.assertEqual([int(row["offset"], 0) for row in rows], changes)
+        for i, row in zip(changes, rows):
+            self.assertEqual(row["omit"], "false")
+            self.assertFalse(row["insert_after"] or row["insert_after_relocations"])
+            for key, buf, rel in (("expected", raw, sites), ("replacement", fitted, bindings)):
+                self.assertEqual(int(row[key], 0), struct.unpack_from(">I", buf, i)[0])
+                refs = "|".join(":".join(pair) for pair in rel.get(i, [])) or "-"
+                self.assertEqual(row[key + "_relocations"], refs)
         body = bytearray(text[start:start + size])
         for offset, refs in relocs.items():
             if start <= offset < start + size:
@@ -59,7 +78,7 @@ class CylinderStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 346 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 106)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 138)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdff50'))
 
