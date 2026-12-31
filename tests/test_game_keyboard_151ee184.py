@@ -169,13 +169,9 @@ def keyboard_schedule(raw, refs):
     for i in (18, 144):
         new[i] = (35 << 26) | (16 << 21) | (words[i] & 0x1F0000)
         after[i] = '-'
-    move(40, 41)
-    move(41, 40)
-    # Undo branch-likely duplication of the common row load.
-    for i in (42, 46):
-        assert words[i+1] == words[49] and i+1+(words[i] & 65535) == 50
-        new[i] = words[i] - (16 << 26) - 1
-        new[i+1] = 0
+    # IDO emits both row-clamp branches directly with empty delay slots.
+    assert list(words[42:44]) == [0x16790006, 0]
+    assert list(words[46:48]) == [0x14200002, 0]
     for dst, src in ((135, 137), (137, 142), (142, 146), (146, 152)):
         move(dst, src)
     # Take the first matrix constant into the no-key branch delay slot.
