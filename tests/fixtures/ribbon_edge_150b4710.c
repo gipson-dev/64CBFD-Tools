@@ -34,12 +34,15 @@ int main(void) {
         for (i = 0; i < 256; i++) {
             points[live].angle = i;
             points[1 - live].angle = 255 - i;
+            vertices[0].v.cn[0] = 0;
             vertices[0].v.tc[0] = vertices[1].v.tc[0] = -1;
             func_150B4710(&owner, packets, 0);
             if (vertices[0].v.tc[0] != (i << 6) || vertices[1].v.tc[0] != (i << 6))
                 return 1;
             if (vertices[0].v.tc[1] != 0x43C0 || vertices[1].v.tc[1] != 0x4000)
                 return 2;
+            if (vertices[0].v.cn[0] != 255)
+                return 3;
         }
     }
     return 0;

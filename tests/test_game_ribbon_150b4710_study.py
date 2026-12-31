@@ -8,10 +8,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-ribbon-150b4710-wrap'
+OUT = CONKER / 'build/game-ribbon-150b4710-color'
 ENTRY = 0x150B4710
 CALLER = 0x15147C4C
-BOUND = 'e7193c1cfea73816ddef610671d275543086ec94b9e48051c291e5807428a9ff'
+BOUND = '5154238007cc82173a3e69febb5e2e391ad3deada3fe14b8030cfdb0a0deda6c'
 
 
 def retail(rom, pc, size):
@@ -57,7 +57,7 @@ class RibbonStudy(unittest.TestCase):
         digest = hashlib.sha256(body).hexdigest()
         self.assertEqual(digest, BOUND)
         target = retail(rom, ENTRY, 596 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 397)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 404)
         # Keep the retail frame, both endpoint slots, and the sync byte passed to helpers.
         self.assertEqual(body[:4], target[:4])
         for index, offset in ((166, 256), (217, 268)):
@@ -81,17 +81,28 @@ class RibbonStudy(unittest.TestCase):
         raw = instructions('bound.bin')
         target = instructions('retail.bin')
         self.assertEqual((len(raw), len(target)), (596, 596))
+        # The cursor points to a separate vertex buffer. The red byte at
+        # +12 and the V halfword at +10 do not overlap. Both reloads read
+        # the same stack slot. Match each store with its cursor reload.
+        self.assertEqual(raw[310:314], [
+            'lw\tt5,284(sp)', 'sb\tt0,12(t5)', 'lw\tt7,284(sp)', 'sh\tt6,10(t7)'])
+        self.assertEqual(raw[307], 'li\tt6,17344')
+        # Move V setup above the Z conversion using t5. The conversion
+        # still owns t6 until its halfword store at word 304.
+        self.assertFalse(any('t5' in op for op in raw[300:310]))
+        raw.insert(300, raw.pop(307).replace('t6', 't5'))
+        raw[310:314] = [raw[312].replace('t7', 't6'),
+                        raw[313].replace('t6', 't5').replace('t7', 't6'),
+                        raw[310].replace('t5', 't7'), raw[311].replace('t5', 't7')]
         # Map the temporary registers back to the schedule checked below.
         # The two initial sample paths use different register assignments.
         for start, stop, order in ((166, 195, '9345678'), (195, 596, '7839546')):
             for i in range(start, stop):
                 raw[i] = re.sub(r'\bt([3-9])\b', lambda m: 't' + order[int(m[1])-3], raw[i])
-        # IDO hoists the high V coordinate across the first two position
-        # stores. Undo the move and its t3 lifetime before comparing.
-        self.assertEqual(raw[285], 'li\tt3,17344')
-        self.assertEqual(raw[311], 'sh\tt3,10(t9)')
-        raw[285:301] = [raw[286], raw[288], raw[287], *raw[289:301],
-                        raw[285].replace('t3', 't7')]
+        # Carry the mapped V constant in the retail temporary through
+        # the existing register permutation below.
+        self.assertEqual(raw[300], 'li\tt3,17344')
+        raw[300] = raw[300].replace('t3', 't7')
         # The angle loaded at 306 is consumed at 308 in the original t4.
         # Only the destination of that shift participates in the rename.
         self.assertEqual(raw[308], 'sll\tt8,t4,0x6')
@@ -141,11 +152,13 @@ class RibbonStudy(unittest.TestCase):
             owner = tmp / 'generated_E1280.c'
             owner.write_text(text)
             exe = tmp / 'edge'
-            for opt in ('-O0', '-O2', '-O3', 'wrong-phase'):
-                negative = opt == 'wrong-phase'
+            for opt in ('-O0', '-O2', '-O3', 'wrong-phase', 'wrong-red'):
+                negative = opt.startswith('wrong-')
                 if negative:
                     start = text.index('Gfx *func_150B4710(')
-                    owner.write_text(text[:start] + text[start:].replace('entry->angle << 6', 'entry->angle << 5', 1))
+                    edit = ('entry->angle << 6', 'entry->angle << 5') if opt == 'wrong-phase' else (
+                        'cursor->v.cn[0] = 255;', 'cursor->v.cn[0] = 254;')
+                    owner.write_text(text[:start] + text[start:].replace(*edit, 1))
                 subprocess.run([
                     'gcc', '-m32', '-O2' if negative else opt, '-ffunction-sections',
                     '-fdata-sections', '-fno-strict-aliasing', '-Wl,--gc-sections',
@@ -153,7 +166,7 @@ class RibbonStudy(unittest.TestCase):
                     '-Iinclude/2.0L', '-Iinclude/2.0L/PR', '-I' + folder,
                     '-nostdlib', '-static', '-fno-pie', '-ffreestanding',
                     str(fixture), '-o', str(exe)], cwd=CONKER, check=True, capture_output=True)
-                self.assertEqual(subprocess.run([exe], timeout=10).returncode, int(negative), opt)
+                self.assertEqual(subprocess.run([exe], timeout=10).returncode, 3 if opt == 'wrong-red' else int(negative), opt)
 
     def test_z_dispatch(self):
         try:
