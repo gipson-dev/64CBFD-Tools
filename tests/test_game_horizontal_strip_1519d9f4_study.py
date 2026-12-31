@@ -6,14 +6,14 @@ from pathlib import Path
 import struct
 import unittest
 
-from tools.tests.strip_mips import execute
+from tools.tests.strip_mips import add, execute
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-horizontal-strip-1519D9F4-study'
+OUT = CONKER / 'build/game-horizontal-strip-1519D9F4-vertex'
 ENTRY = 0x1519D9F4
 CALLER = 0x15147C4C
-BOUND = 'c33646b5bf4ca7de9ffa62777e76377953e4d7edf10898e38434e315ef92b862'
+BOUND = '14db3b6139b9987eaac3de898db1de3b7617ab2fe36904e2f04e166a8b866dc4'
 
 
 def retail(rom, pc, size):
@@ -56,7 +56,7 @@ class HorizontalStripStudy(unittest.TestCase):
                    if raw[i:i+4] != fitted[i:i+4] or refs.get(i) != bindings.get(i)]
         with (CONKER / 'retail_word_patches.us.csv').open(newline='') as stream:
             rows = [r for r in csv.DictReader(stream) if r['function'] == name]
-        self.assertEqual(len(rows), 151)
+        self.assertEqual(len(rows), 144)
         self.assertEqual([int(r['offset'], 0) for r in rows], offsets)
         for i, row in zip(offsets, rows):
             self.assertFalse(row['insert_after'] or row['insert_after_relocations'])
@@ -76,8 +76,11 @@ class HorizontalStripStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 512 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 361)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 368)
         self.assertEqual(body[:15 * 4], target[:15 * 4])
+        # Second vertex instructions now match at these sites.
+        for index in (292, 302, 306, 307, 308, 310, 312):
+            self.assertEqual(body[index*4:index*4+4], target[index*4:index*4+4])
         calls = [19, 107, 117, 121, 126, 136, 434]
         for code in (target, body):
             words = struct.unpack('>512I', code)
@@ -89,7 +92,9 @@ class HorizontalStripStudy(unittest.TestCase):
             self.assertEqual(body[i*4:i*4+4], target[i*4:i*4+4])
         self.assertEqual(compare_paths(target, body), ([6, 14, 6, 6, 16], [{182}, {182}]))
         for index, mask in ((19, 1), (42, 1), (43, 1), (78, 1), (79, 1), (107, 1),
-                            (140, 1), (434, 1), (446, 1), (502, 1), (503, 4)):
+                            (140, 1), (293, 2), (295, 2), (297, 2), (299, 1),
+                            (307, 2), (309, 1), (311, 1), (313, 1), (320, 2),
+                            (299, 1 << 16), (320, 1 << 16), (434, 1), (446, 1), (502, 1), (503, 4)):
             changed = bytearray(body)
             word, = struct.unpack_from('>I', body, index * 4)
             struct.pack_into('>I', changed, index * 4, word ^ mask)
@@ -286,10 +291,33 @@ def trace(code, retail, decisions, loop=False, visited=None):
         if off == 210:
             assert op == 33
 
+    # Only the second vertex changes store order. The allocator supplies
+    # a writable vertex array separate from the frame. Check each stream's
+    # exact order and prove the nine disjoint fields carry the same values.
+    # Keep every other event ordered, including the final flag store.
+    first_store, last_store = (293, 319) if retail else (293, 320)
+    fields = (0, 2, 4, 8, 10, 12, 13, 14, 15)
+    order = fields if retail else (2, 8, 10, 12, 4, 13, 14, 15, 0)
+    window = None
+
     def step(i):
+        nonlocal window
+        if i == first_store:
+            window = len(events), len(reads), stack[196]
         if visited is not None:
             visited.add(i)
         execute(code[i], r, stack, events, reads, check_stack)
+        if i == last_store:
+            begin, loads, cursor = window
+            assert len(reads) == loads and stack[196] == cursor
+            writes = events[begin:]
+            assert len(writes) == len(order)
+            by_offset = {}
+            for off, event in zip(order, writes):
+                assert event[:3] == ('store', 41 if off < 12 else 40, add(cursor, off))
+                by_offset[off] = event
+            events[begin:] = [by_offset[off] for off in fields]
+            window = None
 
     while True:
         if pc in roles and not first:
@@ -335,6 +363,7 @@ def trace(code, retail, decisions, loop=False, visited=None):
         else:
             step(pc)
             pc += 1
+    assert window is None
     return events, sorted(reads, key=repr)
 
 
