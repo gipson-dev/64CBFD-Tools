@@ -71,7 +71,9 @@ def guards(raw, refs):
     permute(376, [380, 376, 377, 383, 378, 379, 381, 382])
     permute(561, [563, 561, 562, 564])
     permute(571, [574, 571, 573, 572])
-    permute(635, [638, 636, 637, 639, 640, 641, 642, 643, 644, 645, 635])
+    # Move the zero argument before the two tests. The second delay
+    # slot now saves the flags in place of the texture ID increment.
+    permute(631, [634, 631, 632, 633, 637, 635, 636])
     permute(746, [757, 747, 746, 749, 748, 750, 751, 752, 753, 754, 756, 755])
     permute(765, [777, 767, 765, 766, 769, 770, 768, 771, 772, 773, 774, 776, 775])
     out = [w[j] for j in order]
@@ -88,6 +90,8 @@ def guards(raw, refs):
     out[561] += 2
     # Fold the warning texture increment into its LO16 addend and save the flags.
     assert out[638] >> 16 == 0xAFAD and out[635] == 0x270D0001 and out[637] & 65535 == 0
+    assert out[632] == 0x122000A4 and out[634] == 0x12400007
+    out[632] -= 1
     out[634] -= 1
     out[635] = (24 << 21) | (17 << 11) | 0x25
     out[637] += 1
@@ -455,6 +459,6 @@ class HudStatus(unittest.TestCase):
                     struct.unpack(">819I", code), struct.unpack(">819I", slot)
                 )
             ),
-            690,
+            697,
         )
         replay(slot, code, body, rom)
