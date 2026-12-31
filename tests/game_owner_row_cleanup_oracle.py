@@ -12,6 +12,7 @@ from tools.tests.test_game_actor_burst_consumer_match import AccessBoundary
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 r=o=None
 RAW_OBJECT=NORM_OBJECT=None
+RAW_SIZE=216
 ENTRY,FREE,OWNER=0x1518BBF4,0x1516972C,0x50000
 NODES=tuple(0x30000+i*0x100 for i in range(7))
 signed=lambda n:((n&255)^128)-128
@@ -107,7 +108,7 @@ def programs(layout):
  entry=ENTRY+layout*0x1000000;s=group(layout)
  if s['depth']!=s['table']+0x340 or s['slots']!=s['depth']+8:raise ValueError('Row traversal group geometry changed')
  symbols=dict(D_800DCE50=s['table'],D_800DD190=s['depth'],D_800DD198=s['slots'],func_1516972C=FREE);result=[]
- for name,obj,size in [('original',o/'original-func_1518BBF4.o',220),('raw',RAW_OBJECT or o/'selected-final.o',216),('normalized',NORM_OBJECT or o/'normalized-isolated.o',220)]:
+ for name,obj,size in [('original',o/'original-func_1518BBF4.o',220),('raw',RAW_OBJECT or o/'selected-final.o',RAW_SIZE),('normalized',NORM_OBJECT or o/'normalized-isolated.o',220)]:
   dest=o/('public-layout-%d-%s'%(layout,name));dest.with_suffix('.ld').write_text('SECTIONS{.text 0x%X:SUBALIGN(4){*(.text)}}\n'%entry)
   subprocess.run(['mips-linux-gnu-ld','-m','elf32btsmip','-T',str(dest.with_suffix('.ld')),'-e','func_1518BBF4',*['--defsym=%s=0x%X'%v for v in symbols.items()],'-o',str(dest.with_suffix('.elf')),str(obj)],capture_output=True,check=True)
   image=dest.with_suffix('.elf').read_bytes();at=elf_slot_offset(image,entry,size);words=struct.unpack_from('>%dI'%(size//4),image,at);result.append(words);regs=[0]*32
@@ -117,10 +118,13 @@ def programs(layout):
    elif op==9:regs[rt]=(regs[rs]+((imm^32768)-32768))&0xFFFFFFFF
    else:raise AssertionError(('Unexpected initializer',hex(word)))
   assert(regs[17],regs[18],regs[19],regs[20])==(s['depth'],s['slots'],s['table'],s['depth'])
- assert result[0]==result[2];return entry,s,result
+ assert result[0]==result[2]
+ if RAW_SIZE==220:assert result[1]==result[0]
+ return entry,s,result
 
-def qualify(root,output,raw_object=None,*,preserve_relocation_order=()):
- global r,o,RAW_OBJECT,NORM_OBJECT
+def qualify(root,output,raw_object=None,*,direct=False,preserve_relocation_order=()):
+ global r,o,RAW_OBJECT,NORM_OBJECT,RAW_SIZE
+ RAW_SIZE=220 if direct else 216
  r,o=Path(root),Path(output);RAW_OBJECT=Path(raw_object)if raw_object is not None else o/'selected-final.o'
  NORM_OBJECT=o/'public-normalized-isolated.o';assembly=NORM_OBJECT.with_suffix('.s')
  assembly.write_text(emit_padded_assembly(RAW_OBJECT,o/'isolated-retail.s',filename='generated_1B8F40',word_patches_path=o/'proposed-guards.csv',preserve_relocation_order=preserve_relocation_order))
@@ -154,7 +158,7 @@ def qualify(root,output,raw_object=None,*,preserve_relocation_order=()):
     else:raise AssertionError('Cyclic callback boundary not reached')
     assert public(m.memory,c)==expected and m.calls==calls,(layout,c,'cyclic prefix');models.append(m);cyclic_count+=1
    a,b,d=models;assert(a.r,a.f,a.memory,a.trace,a.hi,a.lo,a.calls)==(b.r,b.f,b.memory,b.trace,b.hi,b.lo,b.calls)==(d.r,d.f,d.memory,d.trace,d.hi,d.lo,d.calls)
- missing=sorted(set(range(ENTRY,ENTRY+220,4))-seen);raw_missing=sorted(set(range(ENTRY,ENTRY+216,4))-raw_seen)
+ missing=sorted(set(range(ENTRY,ENTRY+220,4))-seen);raw_missing=sorted(set(range(ENTRY,ENTRY+RAW_SIZE,4))-raw_seen)
  assert missing==raw_missing==[ENTRY+x for x in(0x74,0x78,0x7C,0x80)],(missing,raw_missing)
  entry,s,roots=programs(0);pairs=0
  for c in (Case(),Case(owner=0),Case(owner=4,depth=-3),Case(depth=-76),Case(mutation=2),Case(mutation=4)):
@@ -176,7 +180,7 @@ def qualify(root,output,raw_object=None,*,preserve_relocation_order=()):
  # Independently reject the two semantic changes suggested by the advisory.
  c=Case(depth=-1,pattern=5);initial=fixture(c,s);assert reference(initial,c,s)!=reference(initial,c,s,extra_depth_exit=True)
  c=Case(depth=0,pattern=0);initial=fixture(c,s);assert reference(initial,c,s)!=reference(initial,c,s,prime_once=True)
- q=dict(success=True,private_only=True,installed=False,matching_credit=0,cases=len(root_cases)*3,executions=count,total_input_cases=len(all_cases),cyclic_cases=len(cyclic),cyclic_prefix_executions=cyclic_count,cyclic_callback_limit=16,cyclic_reference_state_repeat_verified=True,independent_group_link_layouts=3,raw_words=54,normalized_words=55,original_words_covered=51,raw_words_covered=50,unreachable_offsets=[0x74,0x78,0x7C,0x80],raw_and_normalized_full_bounded_state_and_access_trace_equal=True,access_prefix_triplets=pairs,null_owner_unmapped_public_executions=3,opaque_owner_not_dereferenced=True,all_256_depth_bytes_empty_rows=True,signed_depth_alias_boundaries=True,live_stack_and_depth_mutations=True,modeled_nested_repair=True,actual_cleanup_helper_stubbed=True,raw_fault_PC_or_BD_equivalence_claim=False,extra_static_load_adds_no_dynamic_read=True,advisory_extra_depth_exit_rejected=True,advisory_prime_once_rejected=True)
+ q=dict(success=True,private_only=True,installed=False,matching_credit=0,cases=len(root_cases)*3,executions=count,total_input_cases=len(all_cases),cyclic_cases=len(cyclic),cyclic_prefix_executions=cyclic_count,cyclic_callback_limit=16,cyclic_reference_state_repeat_verified=True,independent_group_link_layouts=3,raw_words=RAW_SIZE//4,normalized_words=55,original_words_covered=51,raw_words_covered=len(raw_seen),unreachable_offsets=[0x74,0x78,0x7C,0x80],raw_and_normalized_full_bounded_state_and_access_trace_equal=True,access_prefix_triplets=pairs,null_owner_unmapped_public_executions=3,opaque_owner_not_dereferenced=True,all_256_depth_bytes_empty_rows=True,signed_depth_alias_boundaries=True,live_stack_and_depth_mutations=True,modeled_nested_repair=True,actual_cleanup_helper_stubbed=True,raw_fault_PC_or_BD_equivalence_claim=False,extra_static_load_adds_no_dynamic_read=True,advisory_extra_depth_exit_rejected=True,advisory_prime_once_rejected=True)
  return q
 
 def helper(root,output):

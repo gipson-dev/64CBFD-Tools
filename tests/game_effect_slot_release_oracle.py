@@ -105,8 +105,8 @@ def compare(c,ims,entry=ENTRY,s=SYMS):
  for ws in ims:
   m=Oracle(ws,initial,c,entry,s).run();assert(public(m.memory),m.calls,m.observations)==(public(want),calls,obs),(c,m.calls,calls,m.observations,obs);ms.append(m)
  assert state(ms[0])==state(ms[2])and state(ms[0])==state(ms[1]),c;return ms[0]
-def guest_suite():
- ims=images();assert ims[0]==ims[2]and len(ims[1])==55;count=0;visits=set()
+def guest_suite(*, direct=False):
+ ims=images();assert ims[0]==ims[2]and len(ims[1])==(56 if direct else 55);count=0;visits=set()
  for handle,depth,pattern,mode,empty,phase in itertools.product((0,1,2,129,256,257,0x80000000,0xFFFFFFFF),(-1,0,2),range(4),range(32),range(4),(0,8)):
   c=Case(handle,depth,pattern,mode,empty,phase);visits.update(compare(c,ims).visits);count+=1
   if count%4096==0:print('GUEST_CASES',count,flush=True)
@@ -130,7 +130,7 @@ def guest_suite():
  for j,(entry,pool,saved)in enumerate(((0x17007FFC,0x90007FFC,0x90108000),(0x2500FFFC,0x90008000,0x9010FFFC),(0x15008000,0x9020FFFC,0x90218000))):
   s=dict(D_800DCE50=pool,D_800DD190=pool+0x340,D_800DD198=saved,func_150E3514=entry+0x20000);ims2=images('rebase-'+str(j),entry,s)
   for handle,depth,mode,empty in itertools.product((0,2,256),(-1,2),(0,15,31),(0,3)):compare(Case(handle,depth,0,mode,empty),ims2,entry,s);rebases+=1
- return dict(cases=count,executions=count*3,covered_words=56,raw_words=55,guest_only_invalid_depth_cases=extras,access_prefix_cases=cuts,delay_slot_cuts=delays,rebased_cases=rebases,GNU_layouts=3,raw_final_full_state_and_trace_equal=True,normalized_full_prefix_equal=True,actual_target_reentry=True,two_row_end_alias_preserved_in_rebases=True,invalid_indices_not_claimed_as_portable_C=True)
+ return dict(cases=count,executions=count*3,covered_words=56,raw_words=len(ims[1]),guest_only_invalid_depth_cases=extras,access_prefix_cases=cuts,delay_slot_cuts=delays,rebased_cases=rebases,GNU_layouts=3,raw_final_full_state_and_trace_equal=True,normalized_full_prefix_equal=True,actual_target_reentry=True,two_row_end_alias_preserved_in_rebases=True,invalid_indices_not_claimed_as_portable_C=True)
 
 def controls(body):
  changes={
