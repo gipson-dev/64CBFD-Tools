@@ -72,7 +72,9 @@ DIRECT_CONTACT_TEXT_SHA256='4708662bb397e4f4d7e7b610e97365342e5bae6fc6b628bd8463
 DIRECT_CONTACT_BODY_SHA256='4e566220a02c306975d09dd34e26580dd4bf6c66cbf148e0667e2b89b23c4835'
 MOTION_TEXT_SHA256='6364eadecb89d0284735fb3973cb91a0611f4abd20949d84e5fb109165375300'
 MOTION_BODY_SHA256='51f3b4f78f5c940dcd2b0e1fe6c5c2de5b594b8c4990bed9bd6705ac74b9657b'
-CONTACT_PROFILES=(DIRECT_CONTACT_TEXT_SHA256,MOTION_TEXT_SHA256)
+DIRECT_MOTION_TEXT_SHA256='8b11652d9a7ead60055d8c43db39f470a1b921cf2e666327fcf64644e9a48ee3'
+DIRECT_MOTION_BODY_SHA256='14c7ec32bf70786858659f1325dc75cb6883952b2251dd2b177152314f576686'
+CONTACT_PROFILES=(DIRECT_CONTACT_TEXT_SHA256,MOTION_TEXT_SHA256,DIRECT_MOTION_TEXT_SHA256)
 PAYLOAD_PROFILES=(DIRECT_PAYLOAD_TEXT_SHA256,*CONTACT_PROFILES)
 SPLIT_PROFILES=(SPLIT_TEXT_SHA256,PAIR_EVENT_TEXT_SHA256,*PAYLOAD_PROFILES)
 SELECTOR_PROFILES=(*SPLIT_PROFILES,DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256,PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256)
@@ -186,13 +188,14 @@ def verify(path,manifest=None,*,emitter=None):
    return base+moved[offset-base]
   for table in ('raw_text_relocations','raw_literal_relocations'):
    m[table]={str(adjust(int(k))):v for k,v in m[table].items()}
- if manifest is None and digest==MOTION_TEXT_SHA256:
-  # Computing Z acceleration first moves the inverse-time low half one word.
+ if manifest is None and digest in (MOTION_TEXT_SHA256,DIRECT_MOTION_TEXT_SHA256):
+  # The direct XYZ schedule loads inverse time one word earlier than the manifest.
   motion=m['raw_owner_functions']['func_15158684']
   if (motion['value'],motion['size'])!=(1492,668):raise ValueError('Unexpected motion extent')
-  motion['sha256']=MOTION_BODY_SHA256
+  direct=digest==DIRECT_MOTION_TEXT_SHA256
+  motion['sha256']=DIRECT_MOTION_BODY_SHA256 if direct else MOTION_BODY_SHA256
   sites=m['raw_text_relocations']
-  before,after=str(motion['value']+424),str(motion['value']+428)
+  before,after=str(motion['value']+424),str(motion['value']+(420 if direct else 428))
   if after in sites or before not in sites:raise ValueError('Unexpected motion relocation layout')
   sites[after]=sites.pop(before)
  if set(functions)!=set(m['raw_owner_functions']):raise ValueError('Owner function set changed')
