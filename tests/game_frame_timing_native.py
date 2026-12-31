@@ -68,13 +68,20 @@ void _start(void){run();die(0);}
 
 def controls():
     body=source.SELECTED
+    # The earlier recovery indexed through the cached local. Current IDO
+    # shares the global index load with the local used for the increment.
+    index = 'historyIndex' if 'D_800BE5E8[historyIndex]' in body else 'D_800BE619'
+    assert body.count(f'D_800BE5E8[{index}]') == 1
+    uncached = body.replace('D_800BE619 = historyIndex + 1;', 'D_800BE619++;')
+    if index == 'D_800BE619':
+        uncached = uncached.replace('    s32 historyIndex;', '').replace('    historyIndex = D_800BE619;', '')
     return dict(ordinary_remainder=body.replace('((u32)D_800BE9E4 * total)','((u32)D_800BE9E4 * divisor)'),
         unmasked_phase=body.replace('    D_800BE5E0 &= 1;',''),
-        wrong_history_page=body.replace('D_800BE5E8[historyIndex]','D_800BE5E8[historyIndex ^ 1]'),
+        wrong_history_page=body.replace(f'D_800BE5E8[{index}]',f'D_800BE5E8[{index} ^ 1]'),
         unsigned_modulo=body.replace('(s32)D_800BE9AC % 30','D_800BE9AC % 30'),
         normalize_negative_zero_mean=body.replace('            D_800BE9BC = 0.0f;','            D_800BE9B8 = 0.0f;\n            D_800BE9BC = 0.0f;'),
         cached_samples=body.replace('void func_15019F20(void) {','void func_15019F20(void) {\n    u8 initialSamples = D_800BE61A;').replace('D_800BE61A < 10','initialSamples < 10'),
-        uncached_history_index=body.replace('D_800BE619 = historyIndex + 1;','D_800BE619++;'),
+        uncached_history_index=uncached,
         dropped_callback=body.replace('    func_150A019C();',''),
         reverse_sum=body.replace('for (i = 0; i < 10; i++)','for (i = 9; i >= 0; i--)'),
         wrong_mean_factor=body.replace('sum * D_800968D0','sum * 0.2f'))
