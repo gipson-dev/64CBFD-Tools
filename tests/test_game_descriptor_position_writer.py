@@ -309,6 +309,43 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
         finally:
             self.fixture = original
 
+    def test_sampler_compiler_output_and_bindings(self):
+        import shlex
+        from tools.experiments.game_paired_ground_constructor_match import payload
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+        from tools.experiments.game_path_heading_turn_roles import bound_blob
+
+        game = self.root / 'conker'
+        unit = 'src/game_16EE20.c'
+        target = 'build/' + unit + '.o'
+        plan = subprocess.check_output(['make', '-n', '-W', unit, target], cwd=game, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if '/cc -c ' in line and f' -o {target}.compact ' in line]
+        obj = self.path / 'samplers.o'
+        subprocess.run([*cmd[:-2], obj, cmd[-1]], cwd=game, check=True)
+        elf = (game / 'build/conker.us.elf').read_bytes()
+        symbols = {key: row[1] for _, key, row, _ in symbol_rows(elf) if key}
+        with (game / 'retail_word_patches.us.csv').open() as stream:
+            self.assertFalse(any(row['function'] == 'func_151432BC' for row in csv.DictReader(stream)))
+        for name, count, changes in [('func_151432BC', 254, []),
+                                     ('func_1514470C', 218, [176, 178, 181, 182])]:
+            raw, refs = payload(obj, name)
+            fitted, bindings = payload(game / target, name)
+            self.assertEqual(len(raw), count * 4)
+            self.assertEqual(len(fitted), len(raw))
+            self.assertEqual(len(refs), 14)
+            self.assertEqual(refs, bindings)
+            self.assertEqual([i // 4 for i in range(0, len(raw), 4)
+                              if raw[i:i+4] != fitted[i:i+4]], changes)
+            entry = int(name[5:], 16)
+            self.assertEqual(symbols[name], entry)
+            pos = elf_slot_offset(elf, entry, len(raw))
+            code = struct.pack(f'>{count}I', *bound_blob(fitted, bindings, symbols))
+            self.assertEqual(code, elf[pos:pos+len(raw)])
+            with (game / 'conker.us.bin').open('rb') as rom:
+                rom.seek(0x2D4B0 + entry - 0x15000000)
+                self.assertEqual(code, rom.read(len(raw)))
+
     def test_retail_slot_helpers_and_bounded_schedule_guards(self):
         rom = (self.root / 'conker/conker.us.bin').read_bytes()
         words = struct.unpack('>218I', rom[0x171BBC:0x171F24])
@@ -319,13 +356,13 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source:
             guards = [row for row in csv.DictReader(source)
                       if row['function'] == 'func_1514470C']
-        indices = [27, 29, 47, 105, 106, 169, 170, 174, 176, 178, 179, 180, 182, 184]
+        indices = [176, 178, 181, 182]
         self.assertEqual([int(row['offset'], 0) for row in guards], [4*i for i in indices])
         for i, row in zip(indices, guards):
             self.assertEqual(row['filename'], 'game_16EE20')
             self.assertEqual(row['omit'], 'false')
-            self.assertEqual(row['insert_after'], '0x8FBF001C' if i in (106, 170) else '')
-            reloc = 'R_MIPS_LO16:D_800A56A0' if i == 178 else '-'
+            self.assertEqual(row['insert_after'], '')
+            reloc = '-'
             self.assertEqual(row['expected_relocations'], reloc)
             self.assertEqual(row['replacement_relocations'], reloc)
 
@@ -371,31 +408,19 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
         data = binary.read_bytes()
         words = struct.unpack('>' + 'I' * (len(data) // 4), data)
         count = max(i for i, word in enumerate(words) if word == 0x03E00008) + 2
-        self.assertEqual(count, 216)
+        self.assertEqual(count, 218)
         self.assertEqual(data[count * 4:], bytes(len(data) - count * 4))
         frame = 0x10000 - (words[0] & 0xFFFF)
         self.assertEqual(frame, 0x98)
         retail = struct.unpack('>218I', (self.root / 'conker/conker.us.bin').read_bytes()[0x171BBC:0x171F24])
         padded = words[:count] + (0,) * (218 - count)
         differences = sum(a != b for a, b in zip(padded, retail))
-        self.assertEqual(differences, 113)
-        # Reconstruct both exit schedules independently from the compiler
-        # output. Retail stores Z first and preloads RA on the taken branch.
+        self.assertEqual(differences, 4)
+        # Only the two angle spills and reloads move down one word.
         scheduled = list(words[:count])
-        self.assertEqual(scheduled[211], 0x8FBF001C)
-        for index, delta in ((27, 1), (29, 2), (47, 2)):
-            scheduled[index] += delta
-        # The two spherical sample slots move down one word. The period
-        # lives in F16 instead of F18 from the load through both products.
-        for index in (174, 176, 179, 180):
+        for index in (176, 178, 181, 182):
+            self.assertEqual(scheduled[index], retail[index] + 4)
             scheduled[index] -= 4
-        for index in (178, 182, 184):
-            scheduled[index] -= 2 << 16
-        for index, target in ((169, 171), (105, 106)):
-            self.assertEqual(scheduled[index] >> 16, 0x1000)
-            self.assertEqual(scheduled[index + 1], 0xE6240008)
-            scheduled[index:index + 2] = [
-                scheduled[index + 1], 0x10000000 | (214 - target - 1), words[211]]
         self.assertEqual(tuple(scheduled), retail)
         production = self.root / 'conker/build/conker.us.elf'
         if production.is_file() and shutil.which('mips-linux-gnu-objdump'):
