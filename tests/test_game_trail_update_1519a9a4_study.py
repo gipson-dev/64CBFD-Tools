@@ -7,10 +7,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CONKER = ROOT / 'conker'
-OUT = CONKER / 'build/game-trail-update-1519A9A4-study'
+OUT = CONKER / 'build/game-trail-update-1519A9A4-scheduling'
 ENTRY = 0x1519A9A4
 CALLER = 0x15147740
-BOUND = '7bb1a8a1a8642b89ee13302878c11d9f82183964b4ab5a9f984990e7076f0f7b'
+BOUND = '31c7fdbdf7c578d5e47fd4433d22db65d524e2428361bb70b4e48798814f49bc'
 FIXTURE_SHA256 = '264bb09ee9f7f4dd7d93824bf5701994e77f0cd56f4c7cd1cbe797dfe478b05b'
 
 
@@ -196,7 +196,7 @@ class TrailUpdateStudy(unittest.TestCase):
                 struct.pack_into('>I', body, offset - start, word + add)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND)
         target = retail(rom, ENTRY, 709 * 4)
-        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 403)
+        self.assertEqual(sum(body[i:i+4] == target[i:i+4] for i in range(0, size, 4)), 417)
         for code in (body, target):
             self.assertEqual(code[:4], bytes.fromhex('27bdfdf0'))
 
