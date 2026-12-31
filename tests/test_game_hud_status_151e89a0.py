@@ -30,38 +30,13 @@ def guards(raw, refs):
         order[start : start + len(indices)] = indices
 
     permute(41, [43, 42, 41])
-    permute(
-        141,
-        [
-            146,
-            142,
-            141,
-            143,
-            148,
-            147,
-            149,
-            145,
-            151,
-            152,
-            144,
-            153,
-            154,
-            155,
-            156,
-            157,
-            158,
-            159,
-            160,
-            161,
-            162,
-            163,
-            150,
-            165,
-            166,
-            167,
-            164,
-        ],
-    )
+    # The squared distance and nearby flag now share the retail FP schedule.
+    # Move the object-count address ahead of the compare and its reload past
+    # the flags store. The likely branch and its destination move together.
+    permute(141, [
+        145, 142, 141, 143, 147, 146, 148, 144, 149, 150, 163,
+        *range(151, 163), 167, 164, 165, 166,
+    ])
     permute(177, [181, 178, 179, 180, 177])
     permute(290, [296, 290, 292, 293, 294, 295, 291])
     # Retail computes the digit texture row before testing for leading zeros.
@@ -75,7 +50,8 @@ def guards(raw, refs):
     # slot now saves the flags in place of the texture ID increment.
     permute(631, [634, 631, 632, 633, 637, 635, 636])
     permute(746, [757, 747, 746, 749, 748, 750, 751, 752, 753, 754, 756, 755])
-    permute(765, [777, 767, 765, 766, 769, 770, 768, 771, 772, 773, 774, 776, 775])
+    # The second icon already computes its bottom edge from the adjusted row.
+    permute(761, [773, 761, 764, 765, 762, 763, 766, 767, 768, 769, 772, 770, 771])
     out = [w[j] for j in order]
     dest = {4 * i: refs[4 * j] for i, j in enumerate(order) if 4 * j in refs}
     for i in (143, 147):
@@ -95,9 +71,8 @@ def guards(raw, refs):
     out[634] -= 1
     out[635] = (24 << 21) | (17 << 11) | 0x25
     out[637] += 1
-    for i in (747, 766):
-        assert out[i] & 65535 == 48 and out[i - 1] & 65535 == 0xFFF0
-        out[i] += 16
+    assert out[747] & 65535 == 48 and out[746] & 65535 == 0xFFF0
+    out[747] += 16
 
     def rename(begin, end, mapping):
         for i in range(begin, end + 1):
@@ -120,9 +95,9 @@ def guards(raw, refs):
     rename(636, 637, {24: 13})
     rename(743, 757, {14: 6, 15: 12, 24: 15, 13: 24, 12: 14})
     rename(759, 760, {25: 13})
-    rename(762, 777, {14: 6, 15: 14, 24: 12, 13: 15, 25: 24, 12: 25})
-    rename(781, 788, {14: 13, 12: 25, 15: 14, 24: 12})
-    rename(796, 801, {13: 15, 25: 24})
+    rename(761, 773, {12: 14, 15: 12, 14: 25, 24: 15, 13: 24})
+    rename(781, 788, {25: 13, 14: 25, 12: 14, 15: 12})
+    rename(796, 801, {24: 15, 13: 24})
     rows = []
     for i, x in enumerate(w):
         before = ":".join(refs[4 * i][0]) if 4 * i in refs else "-"
@@ -459,6 +434,6 @@ class HudStatus(unittest.TestCase):
                     struct.unpack(">819I", code), struct.unpack(">819I", slot)
                 )
             ),
-            697,
+            703,
         )
         replay(slot, code, body, rom)
