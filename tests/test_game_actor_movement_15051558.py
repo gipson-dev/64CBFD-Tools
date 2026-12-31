@@ -89,15 +89,13 @@ def motion_schedule(raw, refs):
     assert words[260] == 0x3B190003 and words[261] == 0x5720000B
     out[260] = 0x24010003  # li at, 3
     out[261] = 0x57210000 | (words[261] & 0xffff)  # bnel t9, at, same target
-    fp(424, 436, {2: 0, 12: 2, 0: 12})
     # Schedule the vertical speed clamp independently of the steering term.
     perm(604, 614, [605, 604, 608, 606, 607, 609, 611, 613, 612, 610])
-    fp(603, 685, {2: 12, 12: 2})
     fp(635, 645, {10: 6, 4: 10, 6: 4})
     cycle(621, 686, 2)
     for i in (666, 668):
-        assert out[i] & 65535 == 80
-        out[i] += 4
+        assert out[i] & 65535 == 72
+        out[i] += 12
     # Entry f12 is still zero on the water path. Use it for both arguments,
     # allowing the roll load to occupy the land exit delay slot.
     assert words[2] == words[725] == words[729] == words[734]
@@ -452,6 +450,7 @@ def native(rom, elf, slot, body):
         candidate = (t / "candidate.h").read_text()
         for field, mut in [
             ("disable_jump = 6;", "disable_jump = 7;"),
+            ("damping = actor->pad54 * 6.0f;", "damping = actor->pad54 * 5.0f;"),
             ("tilt = 2.5f;", "tilt = 3.5f;"),
         ]:
             assert field in candidate
@@ -479,7 +478,7 @@ def compile_candidate(body, original=None):
     (args,) = [
         shlex.split(line)
         for line in make.splitlines()
-        if line.startswith("../ido/") and ".compact" in line and ".actor.compact" not in line
+        if line.startswith("../ido/") and f" -o build/{SOURCE}.o.compact " in line
     ]
     assert args[-3] == "-o" and "-O2" in args and "-g3" in args
     with tempfile.TemporaryDirectory() as tmp:
@@ -553,6 +552,6 @@ class ActorMovement(unittest.TestCase):
                     struct.unpack(">749I", code), struct.unpack(">749I", slot)
                 )
             ),
-            640,
+            659,
         )
         self.assertEqual((calls, len(coverage)), (10091, 745))
