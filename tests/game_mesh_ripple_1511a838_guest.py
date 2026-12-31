@@ -120,6 +120,15 @@ if __name__=='__main__':
     a,b=Runner(rom,rom[0x147ce8:0x1483e0]),Runner(rom,raw)
     for seed in range(1024):
         assert a.run(seed)==b.run(seed),seed
+    # A stationary response pointer must diverge for nonuniform weights.
+    assert raw[271*4:272*4] == word(0x26100004)
+    stationary = Runner(rom, raw[:271*4] + word(0x26100000) + raw[272*4:])
+    # Seed 61 visits two vertices with distinct response factors.
+    baseline = Runner(rom, raw).run(61)[1]
+    changed = stationary.run(61)[1]
+    assert baseline[:516] == changed[:516] and baseline[520:] == changed[520:]
+    assert baseline[516:520] != changed[516:520]
+    print('Stationary response pointer changed only the second height in state')
     bad=raw.replace(word(0x24040028),word(0x24040027),1)
     assert bad!=raw
     try:

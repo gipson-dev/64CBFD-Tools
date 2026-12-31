@@ -106,7 +106,10 @@ def compile_raw(source, conker, dest):
                       if len(r)>4 and r[1]=='func_1511A838'}
         actual = {i:(x,y) for i in range(0,1784,4)
                   for x,y in [(int.from_bytes(b[i:i+4],'big') for b in (body,orig))] if x!=y}
-        assert len(guards)==45 and guards==actual
+        assert len(guards)==22 and guards==actual
+        # The height update and response loop now use retail's registers,
+        # including the pointer increment in the branch delay slot.
+        assert body[239*4:296*4] == orig[239*4:296*4]
         assert all(pos+i not in relocs for i in guards)
         dest.write_bytes(body)
 
