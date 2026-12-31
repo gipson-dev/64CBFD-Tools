@@ -16,6 +16,9 @@ COUNTS={BACKEND:5,TEXTURE:11,GEOMETRY:3,ENV:6,PRIM:8,COMBINE:3,MODE:4,COPY:3};SY
 OWNER,OUTPUT,RECORDS,PROFILE,EYE,VERTICES=('OWNER',),('OUTPUT',),('RECORDS',),('PROFILE',),('EYE',),('VERTICES',)
 SAVED={16:-196,17:-192,18:-188,19:-184,20:-180,21:-176,31:-172}
 FP={-248+4*i:('ENTRY_FP',20+(i^1))for i in range(12)}
+# The archived study and current compiler use different forward and
+# seed registers. Both use a0 for the raw backward index.
+RETAIL_FORWARD_AND_SEED = {'retail'}
 CUTS={'raw':{0xE4:'forward',0x164:'backward',0x1C4:'graphics',0x96C:'epilogue'},'retail':{0xE8:'forward',0x168:'backward',0x1C8:'graphics',0x96C:'epilogue'}}
 
 class State(opening.State):
@@ -109,9 +112,9 @@ def initial(side,phase):
  s.r[29]=('STACK',-296);s.r[16]=OUTPUT;s.r[17]=OWNER;s.r[18]=RECORDS;s.r[19]=24;s.r[20]=PROFILE;s.r[21]=EYE
  for reg,off in SAVED.items():s.store(('STACK',off),4,('RETURN',)if reg==31 else('ENTRY',reg))
  for off,value in FP.items():s.store(('STACK',off),4,value)
- s.store(('STACK',-4),4,VERTICES);s.store(('STACK',-93),1,1);s.store(('STACK',8),4,('VIEW',));s.r[7]=0 if side=='retail'else('DEAD_A3',)
+ s.store(('STACK',-4),4,VERTICES);s.store(('STACK',-93),1,1);s.store(('STACK',8),4,('VIEW',));s.r[7]=0 if side in RETAIL_FORWARD_AND_SEED else('DEAD_A3',)
  if phase=='forward':
-  s.r[2]=('INDEX',);s.r[3 if side=='raw'else 4]=('REMAINING',);s.r[4 if side=='raw'else 3]=('FACTOR',)
+  s.r[2]=('INDEX',);s.r[3 if side not in RETAIL_FORWARD_AND_SEED else 4]=('REMAINING',);s.r[4 if side not in RETAIL_FORWARD_AND_SEED else 3]=('FACTOR',)
  elif phase=='backward':s.r[4 if side=='raw'else 2]=('INDEX',);s.r[5]=('REMAINING',);s.r[6]=('FACTOR',)
  s.private_writes=[];return s
 
@@ -122,11 +125,11 @@ def relation(s,end):
  assert tuple(s.f[20:])==tuple(('ENTRY_FP',i)for i in range(20,32))
  trace=read_epochs(s.trace)
  if end=='epilogue':return trace,s.fcsr,s.r[16],s.load(('STACK',8),4,b'')
- if s.side=='retail':assert s.r[7]==0,('retail width-argument custody',s.phase,s.r[7])
+ if s.side in RETAIL_FORWARD_AND_SEED:assert s.r[7]==0,('retail width-argument custody',s.phase,s.r[7])
  common=(trace,s.fcsr,s.r[16],s.r[17],s.r[18],s.r[20],s.r[21],s.load(('STACK',-4),4,b''),s.load(('STACK',-93),1,b''),s.load(('STACK',8),4,b''))
  if end=='graphics':assert s.r[19]==24;return common
  assert s.r[19]==24
- if end=='forward':live=(s.r[2],s.r[3 if s.side=='raw'else 4],s.r[4 if s.side=='raw'else 3])
+ if end=='forward':live=(s.r[2],s.r[3 if s.side not in RETAIL_FORWARD_AND_SEED else 4],s.r[4 if s.side not in RETAIL_FORWARD_AND_SEED else 3])
  else:assert end=='backward';live=(s.r[4 if s.side=='raw'else 2],s.r[5],s.r[6])
  return common,live
 
@@ -184,7 +187,7 @@ def seed_proof(raw,retail):
    assert all(size==4 and off in(-80,-76,-72,-68,-64,-60)for off,size in q.private_writes),q.private_writes
    assert q.r[16]==('OUTPUT_AFTER_SETUP',)and q.r[17]==OWNER and q.r[18]==RECORDS and q.r[19]==24 and q.r[20]==PROFILE and q.r[21]==EYE
    assert q.r[12]==('STACK',-68)and q.f[30]==0
-   live=(tuple(q.f[i]for i in(18,20,22,6)),q.r[5],q.r[11],q.r[10 if side=='raw'else 9],q.r[9 if side=='raw'else 10],q.r[8],tuple(q.load(('STACK',off),4,b'')for off in(-80,-76,-72,-68,-64,-60)),q.load(('STACK',-4),4,b''),q.load(('STACK',-93),1,b''),q.load(('STACK',8),4,b''))
+   live=(tuple(q.f[i]for i in(18,20,22,6)),q.r[5],q.r[11],q.r[10 if side not in RETAIL_FORWARD_AND_SEED else 9],q.r[9 if side not in RETAIL_FORWARD_AND_SEED else 10],q.r[8],tuple(q.load(('STACK',off),4,b'')for off in(-80,-76,-72,-68,-64,-60)),q.load(('STACK',-4),4,b''),q.load(('STACK',-93),1,b''),q.load(('STACK',8),4,b''))
    out[key]=(observations(q),live)
   answers.append(out)
  a,b=answers;assert a.keys()==b.keys(),('seed predicates',len(a),len(b),list(a.keys()-b.keys())[:1],list(b.keys()-a.keys())[:1])
@@ -200,13 +203,13 @@ def geometry_initial(side,phase):
  s.hi=('CARRY_%s_HI'%side,);s.lo=('CARRY_%s_LO'%side,)
  for off,label in zip((-80,-76,-72,-68,-64,-60),('A_X','A_Y','A_Z','B_X','B_Y','B_Z')):s.store(('STACK',off),4,(label,))
  s.r[5]=e.bitop('AND',('ALPHA_A',),255);s.r[11]=e.bitop('AND',('PHASE_A',),255)
- s.r[10 if side=='raw'else 9]=e.bitop('AND',('PHASE_B',),255);s.r[9 if side=='raw'else 10]=e.bitop('AND',('ALPHA_B',),255)
+ s.r[10 if side not in RETAIL_FORWARD_AND_SEED else 9]=e.bitop('AND',('PHASE_B',),255);s.r[9 if side not in RETAIL_FORWARD_AND_SEED else 10]=e.bitop('AND',('ALPHA_B',),255)
  s.r[8]=('INDEX',);s.r[12]=('STACK',-68);s.f[30]=0
  s.store(('STACK',-93),1,e.bitop('AND',('DIRTY',),255));s.private_writes=[]
  return s
 
 def geometry_live(s):
- return(s.r[16],s.r[17],s.r[18],s.r[19],s.r[20],s.r[21],s.r[8],s.r[11],s.r[10 if s.side=='raw'else 9],s.r[9 if s.side=='raw'else 10],s.r[12],s.load(('STACK',-4),4,b''),tuple(s.load(('STACK',off),4,b'')for off in(-80,-76,-72,-68,-64,-60)),s.load(('STACK',-93),1,b''),s.load(('STACK',8),4,b''))
+ return(s.r[16],s.r[17],s.r[18],s.r[19],s.r[20],s.r[21],s.r[8],s.r[11],s.r[10 if s.side not in RETAIL_FORWARD_AND_SEED else 9],s.r[9 if s.side not in RETAIL_FORWARD_AND_SEED else 10],s.r[12],s.load(('STACK',-4),4,b''),tuple(s.load(('STACK',off),4,b'')for off in(-80,-76,-72,-68,-64,-60)),s.load(('STACK',-93),1,b''),s.load(('STACK',8),4,b''))
 
 def first_pair_proof(raw,retail):
  terms=Terms();answers=[]
