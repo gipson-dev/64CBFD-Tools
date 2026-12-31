@@ -24,6 +24,31 @@ class PairedScheduleMixin:
         symbols = {key: row[1] for _, key, row, _ in symbol_rows(elf) if key}
         self.assertEqual(symbols[name], int(name[5:], 16))
 
+        with (game / "retail_word_patches.us.csv").open() as stream:
+            rows = [r for r in csv.DictReader(stream) if r["function"] == name]
+
+        def check_guards(obj):
+            # Compare the unbound words as well. Equal linked addresses can
+            # hide a stale symbol name or a moved HI16 / LO16 relocation.
+            raw, raw_refs = payload(obj, name)
+            fitted, fitted_refs = payload(game / target, name)
+
+            def relocations(refs, offset):
+                return "|".join(f"{kind}:{symbol}" for kind, symbol in refs.get(offset, ())) or "-"
+
+            changed = []
+            for offset in range(0, size, 4):
+                before = struct.unpack_from(">I", raw, offset)[0]
+                after = struct.unpack_from(">I", fitted, offset)[0]
+                old = relocations(raw_refs, offset)
+                new = relocations(fitted_refs, offset)
+                if before != after or old != new:
+                    changed.append((offset, before, after, old, new))
+            actual = [(int(row["offset"], 0), int(row["expected"], 0),
+                       int(row["replacement"], 0), row["expected_relocations"],
+                       row["replacement_relocations"]) for row in rows]
+            self.assertEqual(actual, changed)
+
         def words(obj, expected_refs, length=size):
             blob, refs = payload(obj, name)
             self.assertEqual(len(blob), length)
@@ -47,6 +72,7 @@ class PairedScheduleMixin:
                 subprocess.run([*cmd[:-2], obj, unit], cwd=game, check=True)
                 if output == paired:
                     stream = words(obj, ref_counts[1])
+                    check_guards(obj)
                     if replay:
                         replay(stream)
                 else:
@@ -55,8 +81,6 @@ class PairedScheduleMixin:
 
         default = differences(target + ".compact")
         selected = differences(paired)
-        with (game / "retail_word_patches.us.csv").open() as stream:
-            rows = [r for r in csv.DictReader(stream) if r["function"] == name]
         self.assertEqual([int(r["offset"], 0) // 4 for r in rows], sorted(selected))
         self.assertTrue(all(not row["insert_after"] and row["omit"] == "false" for row in rows))
         return default, selected
@@ -97,3 +121,24 @@ class TimedEffectScheduleTests(PairedScheduleMixin, unittest.TestCase):
             328, (4, 4, 4), primary_size=332, replay=replay)
         self.assertIn(82, default)
         self.assertEqual(len(selected), 30)
+
+
+class EffectSizeTests(PairedScheduleMixin, unittest.TestCase):
+    def test_surface_constructor(self):
+        # The primary compilation has a redundant delay NOP. The paired
+        # stream fits all 180 words without dropping an instruction.
+        default, selected = self.compare_profiles(
+            "src/game/generated_1E73B0.c", "func_151BE850",
+            "-Wo,-rege,5", 720, (14, 14, 14), primary_size=724)
+        self.assertIn(180, default)
+        self.assertEqual(len(selected), 121)
+
+    def test_animated_quad(self):
+        # The primary compilation is short by one word. The selected
+        # schedule fills the slot and still requires a latency NOP at 59.
+        default, selected = self.compare_profiles(
+            "src/game/generated_19F150.c", "func_15171D4C",
+            "-Wo,-no_const_in_reg", 440, (7, 7, 7), primary_size=436)
+        self.assertIn(109, default)
+        self.assertIn(59, selected)
+        self.assertEqual(len(selected), 59)
