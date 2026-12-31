@@ -42,10 +42,12 @@ def schedule(raw):
         fp(start, start + 4, mapping)
         field(start + 4, 11, mapping[(w[start] >> 16) & 31])
         field(start + 4, 16, mapping[(w[start + 3] >> 6) & 31])
-    fp(142, 150, {0: 2, 8: 6, 2: 0})
-    # The equality at 150 is symmetric. The remaining comparisons preserve order.
-    fp(223, 271, {0: 2, 2: 0, 4: 18, 18: 4, 8: 6, 6: 8})
-    fp(284, 318, {0: 2, 2: 12, 12: 0, 4: 18, 18: 4, 8: 6, 6: 8})
+    fp(142, 150, {8: 6})
+    # IDO uses the same two registers in the opposite order for equality.
+    field(150, 11, (w[150] >> 16) & 31)
+    field(150, 16, (w[150] >> 11) & 31)
+    fp(223, 271, {4: 18, 18: 4, 8: 6, 6: 8})
+    fp(284, 318, {4: 18, 18: 4, 8: 6, 6: 8})
 
     # Move the 1.0f high half into taken delay slots and skip its fallthrough copy.
     for i in (214, 234, 252, 267, 279, 289, 315):

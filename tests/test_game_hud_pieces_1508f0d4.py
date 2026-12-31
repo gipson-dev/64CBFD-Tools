@@ -49,10 +49,10 @@ class HudPiecesTest(unittest.TestCase):
 
     def test_schedule_and_calls(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         '7e6e1094d469d56ce80a45ce13a709ea358509363f2ce90076af8cda339bb058')
+                         'ea8bc6b5bfa7212095ea96b01b7dd1cfec70d3cdeb0eb3b050499bb37c714e97')
         self.assertEqual(schedule(self.raw)[0], self.gold)
         ledger = (self.project / 'retail_word_patches.us.csv').read_text()
-        self.assertEqual(ledger.count(',' + FN + ','), 146)
+        self.assertEqual(ledger.count(',' + FN + ','), 140)
         for pc, size in ((ENTRY, 1768), (0x1508F0A4, 48)):
             off = elf_slot_offset(self.elf, pc, size)
             start = pc - 0x15000000 + 0x2D4B0
