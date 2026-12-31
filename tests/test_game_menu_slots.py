@@ -1,5 +1,7 @@
 """Verify both menu slot modes against the original instructions and native C."""
+import hashlib
 import itertools
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -141,6 +143,29 @@ class MenuTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from('>2I', self.rom, pos), (0x0D47893C, delay))
             self.assertEqual(struct.unpack_from('>I', self.rom, pos+offset)[0], result)
         self.assertEqual(struct.unpack_from('>I', self.rom, 0x210050)[0], 0x00002025)
+
+    def test_compiler_menu_slots(self):
+        # Exercise the raw IDO register allocation before any word patches.
+        target = 'build/src/game/generated_20AE20.c.o'
+        plan = subprocess.check_output(['make', '--no-print-directory', '-Bn', target],
+                                       cwd=C, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if '/cc -c ' in line and ' -o ' + target + '.compact ' in line]
+        with tempfile.TemporaryDirectory(dir=C/'build') as folder:
+            obj = Path(folder)/'menu.o'
+            subprocess.run([*cmd[:-2], obj.relative_to(C), cmd[-1]], cwd=C, check=True)
+            raw, refs = payload(obj, FN)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         '94a98e6ded2b9be83d82c7bdd27774d82eed07cdb675af74622de0d5bad1b577')
+        elf = (C/'build/conker.us.elf').read_bytes()
+        syms = {n: r[1] for _, n, r, _ in symbol_rows(elf) if n}
+        code = tuple(bound_blob(raw, refs, syms))
+        self.assertEqual(len(code), 209)
+        for index in (4, 5, 6, 7, 12, 15):
+            self.assertEqual(code[index], self.code[index])
+        for args in CASES:
+            vm = MenuGuest([0., 0., 0.])
+            self.assertEqual(vm.simulate(code, *args), expected(*args), args)
 
     def test_retail_modes(self):
         for args in CASES:
