@@ -10,7 +10,8 @@ import unittest
 
 
 class PairedScheduleMixin:
-    def compare_profiles(self, unit, name, flags, size, ref_counts, *, primary_size=None, replay=None):
+    def compare_profiles(self, unit, name, flags, size, ref_counts, *,
+                         primary_size=None, replay=None, variant="paired"):
         from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
         from tools.experiments.game_paired_ground_constructor_match import payload
         from tools.experiments.game_path_heading_turn_roles import bound_blob
@@ -18,7 +19,7 @@ class PairedScheduleMixin:
         game = Path(__file__).resolve().parents[2] / "conker"
         target = "build/" + unit + ".o"
         plan = subprocess.check_output(["make", "-n", "-W", unit, target], cwd=game, text=True)
-        paired = target + ".paired.compact"
+        paired = f"{target}.{variant}.compact"
         self.assertIn(f"--function-object {name}={paired}", plan)
         elf = (game / "build/conker.us.elf").read_bytes()
         symbols = {key: row[1] for _, key, row, _ in symbol_rows(elf) if key}
@@ -142,3 +143,36 @@ class EffectSizeTests(PairedScheduleMixin, unittest.TestCase):
         self.assertIn(109, default)
         self.assertIn(59, selected)
         self.assertEqual(len(selected), 59)
+
+
+class ActorBurstTests(PairedScheduleMixin, unittest.TestCase):
+    def test_actor_bound_burst(self):
+        from tools.tests import game_actor_bound_burst_150b7b40_oracle as oracle
+
+        def replay(stream):
+            # The burst shares its owner with a separate paired compilation.
+            # Compare the selected stream to retail through all providers.
+            with (Path(__file__).resolve().parents[2] / "conker/conker.us.bin").open("rb") as rom:
+                rom.seek(0xE4FF0)
+                retail = struct.unpack(">484I", rom.read(1936))
+            seen = set()
+            for count, case in enumerate(oracle.cases(), 1):
+                ref = oracle.Oracle(retail, case).run()
+                vm = oracle.Oracle(stream, case).run()
+                self.assertEqual(vm.calls, ref.calls)
+                self.assertEqual(oracle.public(vm.memory), oracle.public(ref.memory))
+                self.assertEqual(vm.r[2], ref.r[2])
+                self.assertEqual(tuple(vm.r[16:24]) + tuple(vm.r[28:]), vm.saved)
+                self.assertEqual(tuple(vm.f[20:]), vm.saved_fp)
+                seen.update(vm.visits)
+            self.assertEqual(count, 129)
+            missing = set(range(oracle.ENTRY, oracle.ENTRY + 1936, 4)) - seen
+            self.assertEqual([stream[(pc - oracle.ENTRY) // 4] for pc in missing], [0x3C013F80])
+
+        default, selected = self.compare_profiles(
+            "src/game/generated_E4070.c", "func_150B7B40",
+            "-Wo,-rege,7", 1936, (42, 42, 42), primary_size=1932,
+            replay=replay, variant="branch")
+        self.assertIn(483, default)
+        self.assertEqual(len(selected), 327)
+        self.assertEqual(min(selected), 0xD4 // 4)
