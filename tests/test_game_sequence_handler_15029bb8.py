@@ -40,15 +40,8 @@ def guards(raw, refs):
     rename(409, 473, {8: 9, 3: 8, 2: 3})
     out[410] = w[410]
     out[449], out[450] = out[450], out[449]
-    # Palette address, mode, and index temporaries for the two fade paths.
-    rename(503, 522, {13: 12, 25: 11, 3: 2, 11: 13, 2: 3, 12: 25})
-    out[505] = w[505]
-    rename(549, 564, {13: 15, 25: 11, 3: 2, 11: 13, 2: 3, 15: 25})
-    rename(568, 569, {3: 2})
-    out[567:572] = [out[i] for i in (568, 569, 571, 570, 567)]
-    rename(575, 790, {24: 25, 25: 24})
+    # Both fades and the following dispatch now use the retail schedule.
     dest = refs.copy()
-    dest[569 * 4] = dest.pop(571 * 4)
     rows = []
     for i, x in enumerate(w):
         if out[i] != x:
@@ -104,6 +97,9 @@ def native(body, inputs, want):
             ("0x7FFF", "0x6FFF"),
             ("0x800;", "0x801;"),
             ("2.0f *", "3.0f *"),
+            ("colorTicks, isZeroMode, 0);", "colorTicks, !isZeroMode, 0);"),
+            ("[2], 0, isZeroMode, 0);", "[2], 0, !isZeroMode, 0);"),
+            ("D_800C3C8A = isZeroMode;", "D_800C3C8A = !isZeroMode;"),
         ]:
             assert old in body
             (t / "candidate.h").write_text(body.replace(old, new))
@@ -349,7 +345,7 @@ def compile_candidate(body):
 
     rows, adjusted, reloc = guards(raw, refs)
 
-    assert len(rows) == 74
+    assert len(rows) == 16
     ledger = (C / "retail_word_patches.us.csv").read_text().splitlines()
     assert [line for line in ledger if f",{NAME}," in line] == rows
     adjusted = bound_blob(
@@ -358,6 +354,7 @@ def compile_candidate(body):
     retail = ROM.read_bytes()[0x57068:0x57D50]
     assert struct.pack(">826I", *adjusted) == retail
     padded, bindings = payload(C / ("build/" + SOURCE + ".o"), NAME)
+    assert refs == bindings
     assert (
         struct.pack(">826I", *bound_blob(padded, bindings, symbols, elf_order=True))
         == retail
@@ -393,7 +390,8 @@ class SequenceHandler(unittest.TestCase):
                     struct.unpack(">826I", code), struct.unpack(">826I", slot)
                 )
             ),
-            752,
+            810,
         )
-        self.assertEqual(code[168*4:182*4], slot[168*4:182*4])
+        self.assertEqual(code[:409*4], slot[:409*4])
+        self.assertEqual(code[474*4:], slot[474*4:])
         replay(slot, code, body, rom)
