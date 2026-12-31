@@ -1,5 +1,6 @@
 """Verify the particle emitter, delay slots and native state."""
 
+import hashlib
 import shlex
 import struct
 import subprocess
@@ -19,29 +20,6 @@ C = ROOT / "conker"
 ROM = C / "conker.us.bin"
 SOURCE = "src/game/generated_19A8B0.c"
 NAME = "func_1516DB90"
-
-
-import hashlib
-
-
-def emitter_schedule(raw, refs):
-    import struct
-
-    w = struct.unpack(">762I", raw)
-    out = list(w)
-    rows = []
-    for start, delay in ((106, 116), (122, 145)):
-        assert w[start] == 0x27B10170 and w[delay - 1] >> 16 == 0x1000
-        assert all(i * 4 not in refs for i in range(start, delay + 1))
-        out[start : delay - 1] = w[start + 1 : delay - 1] + (w[delay],)
-        out[delay] = w[start]
-        for i in range(start, delay + 1):
-            if out[i] != w[i]:
-                rows.append(
-                    f"generated_19A8B0,func_1516DB90,0x{i * 4:X},0x{w[i]:08X},0x{out[i]:08X},-,-,Schedule packed velocity address in emitter position branch delay slot,,,false"
-                )
-    assert len(rows) == 33
-    return rows, out, refs
 
 
 def replay(code, k, coverage=None, capture=None):
@@ -235,7 +213,7 @@ def native(slot, body):
                 Path(__file__).parent / "fixtures/particle_emitter_1516db90.c"
             ).read_bytes()
         )
-        for opt in ["-O0", "-O2"]:
+        for opt in ["-O0", "-O3", "-O2"]:
             cmd = native_command(opt) + [
                 "-fno-strict-aliasing",
                 "-Wl,--section-start=.arena=0x20000,--section-start=.globals=0x800a0000",
@@ -317,20 +295,13 @@ def compile_candidate(body, original=None):
     if not original:
         from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 
-        rows, adjusted, reloc = emitter_schedule(raw, refs)
-
         ledger = (C / "retail_word_patches.us.csv").read_text().splitlines()
-        assert [line for line in ledger if f",{NAME}," in line] == rows
-        adjusted = bound_blob(
-            struct.pack(">762I", *adjusted), reloc, symbols, elf_order=True
-        )
+        assert not any(f",{NAME}," in line for line in ledger)
+        assert len(refs) == 38
         retail = ROM.read_bytes()[0x19B040:0x19BC28]
-        assert struct.pack(">762I", *adjusted) == retail
+        assert struct.pack(">762I", *words) == retail
         padded, bindings = payload(C / ("build/" + SOURCE + ".o"), NAME)
-        assert (
-            struct.pack(">762I", *bound_blob(padded, bindings, symbols, elf_order=True))
-            == retail
-        )
+        assert (padded, bindings) == (raw, refs)
         at = elf_slot_offset(elf, ENTRY, len(retail))
         assert elf[at : at + len(retail)] == retail
     return struct.pack(f">{len(words)}I", *words)
@@ -372,13 +343,5 @@ class ParticleEmitter(unittest.TestCase):
             b = replay(code, k)
             self.assertEqual(a, b, k)
             calls += len(a[0])
-        self.assertEqual(
-            sum(
-                x == y
-                for x, y in zip(
-                    struct.unpack(">762I", code), struct.unpack(">762I", slot)
-                )
-            ),
-            729,
-        )
+        self.assertEqual(code, slot)
         self.assertEqual((calls, len(coverage)), (8031, 733))
