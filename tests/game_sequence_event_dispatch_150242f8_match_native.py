@@ -148,6 +148,12 @@ def main():
     dest=O/'native-v20.json';assert not dest.exists();count=vectors();source=(O/'candidate-final-v24.c').read_text();defs=[]
     for name in('Struct15024130','SequenceSearchRecord50D80'):
         matches=re.findall(r'typedef struct\s*\{[^}]*\}\s*'+name+r';',source);assert len(matches)==1;defs.append(matches[0])
+    # The current flush helper indexes the queue through this array typedef.
+    # Earlier source snapshots indexed the pointer directly.
+    if 'DispatchTable15024130' in source:
+        table = re.findall(r'typedef\s+Struct15024130\s+DispatchTable15024130\[\];', source)
+        assert len(table) == 1
+        defs.append(table[0])
     (O/'native-sdk-v20.h').write_text('#include <ultra64.h>\n#include <stddef.h>\n'+''.join(defs)+HEADER)
     root=body(source,FN).replace('func_150241B4(','cbfd_insert_bridge(').replace('func_15024130(','cbfd_flush_bridge(')
     rootfile=O/'native-root-v20.c';rootfile.write_text('#include "native-sdk-v20.h"\n'+root.replace('void '+FN,'__attribute__((noinline,noclone)) void '+FN,1))
