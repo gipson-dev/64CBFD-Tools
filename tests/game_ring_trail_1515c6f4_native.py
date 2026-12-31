@@ -89,6 +89,23 @@ def direct_words(code):
     """Verify the sample pointer swap and the earlier vertex mask rotations."""
     import hashlib
     import struct
+    if hashlib.sha256(code).hexdigest() == '2acb907ba46d0b835b2269633d93945637274deb2175039b9930e92ca8bb4dfa':
+        # Undo the f2/f12 exchange in the initial and repeated cross products.
+        # Only the named COP1 operand fields may differ from the prior schedule.
+        words = list(struct.unpack('>554I', code))
+        for shift, sites in (
+            (6, (228, 249, 276, 373, 386, 413)),
+            (11, (247, 258, 277, 384, 395, 414)),
+            (16, (254, 258, 277, 279, 281, 391, 395, 414, 416, 418)),
+        ):
+            for site in sites:
+                assert words[site] >> 26 == 0x11
+                assert (words[site] >> shift) & 31 in (2, 12)
+                words[site] ^= (2 ^ 12) << shift
+        restored = struct.pack('>554I', *words)
+        assert hashlib.sha256(restored).hexdigest() == 'c355658cb70a964c55bc5d0a593560c3caf308b9fadb14c8913625f5fce6cca4'
+        assert direct_words(restored) == 386
+        return 392
     previous = 'd9c685fe58bf5abf83e5ee1098638752e1dbac9c6671b887088503b5e4d49df8'
     if hashlib.sha256(code).hexdigest() == previous:
         return 324
