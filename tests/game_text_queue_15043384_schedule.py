@@ -2,7 +2,7 @@
 import struct
 
 
-def schedule(raw, *, queue_first=False):
+def schedule(raw, *, queue_first=False, saved_first=False):
     w = struct.unpack('>415I', raw)
     out = list(w)
     origins = list(range(len(w)))
@@ -19,7 +19,10 @@ def schedule(raw, *, queue_first=False):
 
     # Replace the shared tick address with separate load and store pairs.
     # The store in the branch delay slot also runs on the empty queue path.
-    if queue_first:
+    if saved_first:
+        # The tick address pair now follows the saved-register prologue.
+        origins[13:21] = [13, 14, 16, 17, 13, 18, 20, 14]
+    elif queue_first:
         # IDO loads the queue head at word 17. Words 21 through 27
         # already match, including both display-list command stores.
         origins[2:21] = [*range(4, 15), 2, 3, 16, 17, 2, 18, 20, 3]
@@ -30,11 +33,12 @@ def schedule(raw, *, queue_first=False):
     at, v0, v1, a0, a1 = range(1, 6)
     t0, t1, t2, t3, t4, t5, t6, t7 = range(8, 16)
     s3, s4, t8, t9 = 19, 20, 24, 25
+    low = w[origins[14]] & 65535
     rename(13, 14, {a1: t6})
-    out[14] = 35 << 26 | t6 << 21 | t6 << 16 | (w[3] & 65535)
+    out[14] = 35 << 26 | t6 << 21 | t6 << 16 | low
     rename(17, 18, {a1: at})
     out[19] = w[origins[19]] + (origins[19] - 19)
-    out[20] = 43 << 26 | at << 21 | t7 << 16 | (w[3] & 65535)
+    out[20] = 43 << 26 | at << 21 | t7 << 16 | low
 
     # The saved image pointer and text shadow flag trade registers. The
     # two icon resources each have a shorter lifetime than the text flag.

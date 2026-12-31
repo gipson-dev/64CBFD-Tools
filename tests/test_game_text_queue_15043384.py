@@ -1,4 +1,5 @@
 """Recheck the queue drawer against the private US image and production build."""
+import csv
 import hashlib
 from pathlib import Path
 import shlex
@@ -41,25 +42,36 @@ class QueueTest(unittest.TestCase):
                            cwd=C, check=True, capture_output=True)
             raw, refs = payload(obj, FN)
         symbols = {n: r[1] for _, n, r, _ in symbol_rows(cls.elf) if n}
+        cls.raw, cls.refs = raw, refs
         cls.words = bound_blob(raw, refs, symbols)
 
     def test_schedule_and_calls(self):
         raw = struct.pack('>415I', *self.words)
-        queue_first = self.source.index('entry = (TextLine *)D_800CBD64;') < self.source.index(
-            'D_80085CD0 = (s32)((u32)D_80085CD0 + 1);')
-        pulse_test = self.words[275] == 0x29890040
-        guards = 48 if pulse_test else 95 if queue_first else 101
+        guards = 37
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
-                         '36622a8b3b8305cf699d5140fd7ff172148848e65d5a93793f1798b3892c646b'
-                         if pulse_test else
-                         'af099435dc22cbc7b2522807d51c4bfe6808ba16c891ab3a4a6553b6c52757a5'
-                         if queue_first else
-                         '70cde302e08ea9d4210dcf26a97542b1dcdb49a602db83b29523d635e2d8d4bd')
+                         'b4a20a007369e1c1c8e410a460acc1f50fb3f741900fa6ff88fad26d57195e05')
         self.assertEqual(self.words[0], 0x27BDFF18)
         self.assertEqual(sum(a == b for a, b in zip(self.words, self.gold)), 415 - guards)
-        ledger = (self.project / 'retail_word_patches.us.csv').read_text()
-        self.assertEqual(ledger.count(',' + FN + ','), guards)
-        expected, _ = schedule(raw, queue_first=queue_first)
+        fitted, bindings = payload(self.project / 'build/src/game_70200.c.o', FN)
+        scheduled, origins = schedule(self.raw, saved_first=True)
+        self.assertEqual(scheduled, fitted)
+        self.assertEqual((len(self.refs), len(bindings)), (63, 65))
+        self.assertEqual({i*4: self.refs[j*4] for i, j in enumerate(origins) if j*4 in self.refs},
+                         bindings)
+        with (self.project / 'retail_word_patches.us.csv').open() as stream:
+            rows = [r for r in csv.DictReader(stream) if r['function'] == FN]
+        changes = [i for i in range(0, len(raw), 4)
+                   if self.raw[i:i+4] != fitted[i:i+4] or self.refs.get(i) != bindings.get(i)]
+        self.assertEqual(len(rows), guards)
+        self.assertEqual([int(r['offset'], 0) for r in rows], changes)
+        for i, row in zip(changes, rows):
+            self.assertEqual(row['omit'], 'false')
+            self.assertFalse(row['insert_after'] or row['insert_after_relocations'])
+            for key, data, refs in [('expected', self.raw, self.refs), ('replacement', fitted, bindings)]:
+                self.assertEqual(int(row[key], 0), struct.unpack_from('>I', data, i)[0])
+                sites = '|'.join(':'.join(pair) for pair in refs.get(i, [])) or '-'
+                self.assertEqual(row[key + '_relocations'], sites)
+        expected, _ = schedule(raw, saved_first=True)
         self.assertEqual(expected, struct.pack('>415I', *self.gold))
         off = elf_slot_offset(self.elf, ENTRY, len(raw))
         self.assertEqual(self.elf[off:off + len(raw)], expected)
