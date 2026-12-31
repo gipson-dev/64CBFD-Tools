@@ -112,24 +112,14 @@ class AnimationVertexTests(unittest.TestCase):
         cls.provider = dict(zip(range(TRANSFORM, TRANSFORM + 160, 4),
                                 struct.unpack_from('>40I', cls.image, off)))
 
-    def test_linked_slot_and_register_cycle(self):
+    def test_direct_compiler_and_linked_slot(self):
         padded = payload(PROJECT / ('build/' + OWNER + '.o'), NAME)
         self.assertEqual(self.raw[1], padded[1])
         self.assertEqual(len(padded[1]), 12)
         self.assertEqual(tuple(bound_blob(*padded, self.symbols)), self.retail)
-        self.assertEqual(len(self.words), len(self.retail))
-        expected = list(self.words)
-        slots = []
-        for define, sub, add, old, new in ((152, 157, 160, 2, 12), (155, 167, 170, 12, 14),
-                                           (158, 176, 179, 14, 2)):
-            for i, shift in ((define, 6), (sub, 16), (add, 11)):
-                self.assertEqual(expected[i] >> shift & 31, old)
-                expected[i] ^= (new ^ old) << shift
-                slots.append(i)
-        self.assertEqual(tuple(expected), self.retail)
+        self.assertEqual(self.words, self.retail)
         with (PROJECT / 'retail_word_patches.us.csv').open(newline='') as f:
-            rows = [r for r in csv.DictReader(f) if r['function'] == NAME]
-        self.assertEqual([int(r['offset'], 16) for r in rows], sorted(i * 4 for i in slots))
+            self.assertFalse(any(r['function'] == NAME for r in csv.DictReader(f)))
         for symbol, address in ((NAME, ENTRY), ('func_150A7960', TRANSFORM), ('D_800C3FC4', HISTORY),
                                 ('D_800C3FC0', TABLE), ('D_800CC2D0', ACTORS), ('D_80097D80', WEIGHT)):
             self.assertEqual(self.symbols[symbol], address)
