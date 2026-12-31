@@ -35,9 +35,9 @@ def schedule(b):
     w[606] = put(b[572], 16, 2)
     w[610] = put(b[610], 16, 2)
     w[612] = put(b[612], 16, 25)
-    # Rotate the six caller-saved temporaries through the end of the routine.
+    # Rotate the six caller-saved temporaries up to the tail-spin gate.
     rotate = {12: 25, 13: 12, 14: 13, 15: 14, 24: 15, 25: 24}
-    for i in range(613, len(w)):
+    for i in range(613, 950):
         for shift in fields(w[i]):
             r = w[i] >> shift & 31
             if r in rotate:
@@ -49,6 +49,14 @@ def schedule(b):
     w[788] += (16 << 26) + 1
     w[790] = put(t[790], 21, 3)
     w[907:910] = [t[909], t[907], t[908]]
+    # Retail loads pressed buttons through t4 and tests t5 directly.
+    # Hoist the 1.0 constant from the delay slot, dropping the v0 copy.
+    w[950] = put(t[950], 16, 12)
+    w[951] = put(put(t[951], 21, 12), 16, 12)
+    w[952] = t[955]
+    w[953] = put(t[952], 21, 12)
+    w[954] = put(t[954], 21, 13)
+    w[955] = 0
     w[965], w[966] = t[966], t[965]
     for i, s in [(970, 11), (977, 16), (980, 16), (982, 16)]:
         w[i] = put(w[i], s, {10: 16, 16: 10}[w[i] >> s & 31])
@@ -58,7 +66,7 @@ def schedule(b):
 def normalize(code, refs):
     if (
         hashlib.sha256(code).hexdigest()
-        != "e7fd86f8fda7f74f3335b6e4131ad7196ac4c2a8ca4603a386cf95571d319435"
+        != "768ca8b0629dd6a93dc9a55540189a6dd7d9ad07b12219bdcafbfb658b463d63"
     ):
         raise ValueError("unexpected jump handler words")
     if (

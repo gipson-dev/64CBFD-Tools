@@ -224,7 +224,7 @@ def main():
     }
     code, refs = payload(Path(sys.argv[1]), "func_1505F298")
     rows = list(guard_rows(code, refs))
-    assert len(rows) == 201
+    assert len(rows) == 143
     if "--ledger" in sys.argv:
         assert rows == [
             line

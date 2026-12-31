@@ -44,17 +44,18 @@ def snapshot(a, s):
 def main():
     root = Path(__file__).resolve().parents[2]
     source = Path(sys.argv[1]).read_text()
+    # Isolate the jump handler from unrelated actor functions in this owner.
+    start = source.index("void func_151C6EA0(void *, u8, s32);")
     header = (
-        source[: source.index("s32 func_15194FF4")]
+        source[:source.index("void func_15194FF4")]
         + """
 extern u8 D_800CBFA8[];
 void func_1506045C(struct127 *,u32,u32,f32,s32);
+void func_15060A30(s32, struct127 *);
+void func_151AE264(struct127 *);
+s32 func_1506E46C(s32, s32, s32);
 """
-        + source[
-            source.index("void func_15060A30(s32, struct127 *);") : source.index(
-                "#undef MOTION_SIGNED"
-            )
-        ]
+        + source[start:source.index("#undef MOTION_SIGNED", start)]
     )
     run, _ = vm(slot)
     data = bytearray(4)
