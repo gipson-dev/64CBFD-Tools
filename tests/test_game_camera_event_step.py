@@ -1,5 +1,6 @@
 """Exercise the queued camera event against retail, compact IDO and the padded owner."""
 
+import csv
 import itertools
 import re
 import struct
@@ -8,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
 from tools.tests.game_animation_timeline_oracle import TimelineOracle, bits, floating, signed
@@ -174,19 +176,38 @@ class CameraEventTests(unittest.TestCase):
         cls.retail = list(struct.unpack('>168I', (C/'conker.us.bin').read_bytes()[0xC3F18:0xC41B8]))
         bindings = {n:int(n[2:], 16) for n in set(re.findall(r'D_[0-9A-F]{8}', header))}
         bindings['func_1512D560'] = COMMAND
+        elf = (C/'build/conker.us.elf').read_bytes()
+        offset = elf_slot_offset(elf, 0x15096A68, 672)
+        assert list(struct.unpack_from('>168I', elf, offset)) == cls.retail
         cls.programs = []
+        cls.objects = []
         for obj in (cls.path/'u.o', C/'build/src/game/generated_C3E20.c.o'):
             raw, refs = payload(obj, FN)
             assert len(refs) == 29
+            cls.objects.append((raw, refs))
             cls.programs.append(list(bound_blob(raw, refs, bindings)))
 
     def test_event_lifetime(self):
         raw, padded = self.programs
-        self.assertEqual(len(raw), 167)
+        self.assertEqual(len(raw), 168)
         self.assertEqual(padded, self.retail)
-        self.assertEqual(raw[106:], self.retail[107:])
-        self.assertEqual([i for i in range(106) if raw[i] != self.retail[i]],
-                         [17,19,23,34,39,42,44,45,48,102,104,105])
+        # Only the point index, stride and base register assignments differ.
+        changed = [23, 34, 39, 42, 44, 45, 48]
+        self.assertEqual([i for i in range(168) if raw[i] != self.retail[i]], changed)
+        self.assertEqual(raw[102], 0)  # MFC1 interlock
+        self.assertEqual(raw[105:107], [0x1000003A, 0x24020001])
+        (code, refs), (output, bindings) = self.objects
+        self.assertEqual(refs, bindings)
+        with (C/'retail_word_patches.us.csv').open() as table:
+            rows = [row for row in csv.DictReader(table) if row['function'] == FN]
+        self.assertEqual([int(row['offset'], 0) for row in rows], [4*i for i in changed])
+        for i, row in zip(changed, rows):
+            self.assertEqual(row['omit'], 'false')
+            self.assertFalse(row['insert_after'] or row['insert_after_relocations'])
+            reloc = ';'.join(f'{kind}:{name}' for kind, name in refs.get(4*i, [])) or '-'
+            for key, data in [('expected', code), ('replacement', output)]:
+                self.assertEqual(int(row[key], 0), struct.unpack_from('>I', data, 4*i)[0])
+                self.assertEqual(row[key + '_relocations'], reloc)
         lines = ['static const u32 cases[][21] = {']
         states = [(0,7,1,1), (255,9,2,1), (1,12,1,1), (2,17,3,1), (2,3,3,1),
                   (2,2,3,1), (2,9,0,0), (2,-32768,255,1), (2,0,0,1)]
