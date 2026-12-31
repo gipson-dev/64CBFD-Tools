@@ -1,5 +1,5 @@
 """Exercise the region sampler with controlled counter, RNG and trig helpers."""
-import math, random, struct, unittest
+import math, random, shlex, struct, subprocess, tempfile, unittest
 from pathlib import Path
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 E, R, G, SP = (0x15008340, 0x120000, 0x110000, 0x180000)
@@ -14,6 +14,49 @@ def fp(x):
 class SampleRegionTests(unittest.TestCase):
 
     def test_sample_region(self):
+        self.run_region()
+
+    def test_raw_region(self):
+        from tools.experiments.game_actor_state_tick_integration import symbol_rows
+        from tools.experiments.game_paired_ground_constructor_match import payload
+        from tools.experiments.game_path_heading_turn_roles import bound_blob
+
+        root = Path(__file__).resolve().parents[2] / 'conker'
+        unit = 'src/game_357F0.c'
+        target = 'build/' + unit + '.o'
+        plan = subprocess.check_output(['make', '-n', '-W', unit, target], cwd=root, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if '/cc -c ' in line and f' -o {target}.compact ' in line]
+        with tempfile.TemporaryDirectory() as td:
+            obj = Path(td) / 'region.o'
+            subprocess.run([*cmd[:-2], obj, cmd[-1]], cwd=root, check=True)
+            raw, refs = payload(obj, 'func_15008340')
+        fitted, linked = payload(root / target, 'func_15008340')
+        self.assertEqual((len(raw), len(fitted), len(refs)), (1276, 1272, 36))
+        self.assertEqual({i - (4 if i > 0x30 else 0): r for i, r in refs.items()}, linked)
+        elf = (root / 'build/conker.us.elf').read_bytes()
+        symbols = {name: row[1] for _, name, row, _ in symbol_rows(elf) if name}
+        words = list(bound_blob(raw, refs, symbols))
+        self.assertEqual([i for i, word in enumerate(words) if word == 0x8FBF001C],
+                         [150, 231, 314])
+        self.run_region(pack(*words))
+        # Remove the dispatch nop and compare every word outside the remaining
+        # unsigned conversion and cosine argument schedules.
+        self.assertEqual(words.pop(12), 0)
+        self.assertEqual(words[9:12], [0x24010001, 0x322E0003, 0x11C0008B])
+        words[9:12] = words[10:12] + words[9:10]
+        for i in (155, 181, 236, 262):
+            self.assertEqual(words[i+5], 0x3C014F80)
+            words[i+3] -= 1
+            words.insert(i, words.pop(i+5))
+        for i in (173, 254):
+            words[i], words[i+2] = words[i+2], words[i]
+        self.assertEqual(tuple(words), tuple(bound_blob(fitted, linked, symbols)))
+        with (root / 'conker.us.bin').open('rb') as rom:
+            rom.seek(0x357F0)
+            self.assertEqual(pack(*words, 0, 0), rom.read(1280))
+
+    def run_region(self, raw=None):
         try:
             from unicorn import Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
             from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_A3, UC_MIPS_REG_PC,
@@ -40,7 +83,7 @@ class SampleRegionTests(unittest.TestCase):
         u.mem_map(0, 0x200000)
         u.mem_map(0x15000000, 0x200000)
         u.mem_map(0x10024000, 4096)
-        u.mem_write(E, code)
+        u.mem_write(E, code if raw is None else raw)
         u.mem_write(0x95b10, rom[0x23a5d0:0x23a5f4])
 
         # Trig stubs spill f12 and reload the controlled result into f0.
