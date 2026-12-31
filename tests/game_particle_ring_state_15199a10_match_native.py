@@ -185,6 +185,9 @@ def main():
         q=subprocess.run([str(exe)],cwd=R,capture_output=True);assert q.returncode==0,(opt,q.returncode,q.stderr)
         row=dict(optimization=opt,cases=len(cases()),exit0=True,command=command);runs.append(row);print(json.dumps({k:v for k,v in row.items()if k!='command'}),flush=True)
     mutations={'initial-flag-clear':('descriptor[0x150] &= ~0x10','descriptor[0x150] &= ~0x20'),'ring-wrap':('cursor = state[0x25] - 1','cursor = state[0x25]'),'rate-update':('point->value18 +=','point->value18 -='),'attachment-gate':('state + 0x2C) >= 2','state + 0x2C) > 2'),'head-output-snapshot':('= points[*(s8 *)(state + 0x2D)].position','= (*(RingPoint15199A10 **)(state + 0x94))[*(s8 *)(state + 0x2D)].position')};controls=[]
+    # The current source names the old value18 field width.
+    if 'point->width +=' in code:
+        mutations['rate-update'] = ('point->width +=', 'point->width -=')
     for label,(old,new)in mutations.items():
         assert old in code;src=O/('native-negative-v18-'+label+'.c');assert not src.exists();src.write_text(code.replace(old,new));exe=src.with_suffix('');command=native_command('-O2')+['-fstrict-aliasing','-flto','-Werror=lto-type-mismatch',str(src),'-o',str(exe)]
         q=subprocess.run(command,cwd=R,capture_output=True,text=True);assert q.returncode==0,q.stderr[-3000:];q=subprocess.run([str(exe)],cwd=R,capture_output=True);assert q.returncode!=0,('Ineffective control',label);controls.append(dict(label=label,returncode=q.returncode))
