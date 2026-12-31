@@ -72,6 +72,8 @@ def guards(raw, refs):
     # Both sensitivity paths load the same controller. Spill zoom on each
     # sign edge instead. Leave the load/convert latency slots neutral.
     assert w[618] == w[623] and w[639] >> 26 == 1
+    # IDO loads Y before X. Follow X through f6 and f14, Y through
+    # f4 and f12, then place each input on its retail sign path.
     order = [
         617,
         627,
@@ -82,8 +84,8 @@ def guards(raw, refs):
         646,
         627,
         624,
-        630,
-        632,
+        631,
+        634,
         639,
         642,
         641,
@@ -91,20 +93,20 @@ def guards(raw, refs):
         643,
         623,
         625,
-        635,
+        637,
         626,
         628,
         629,
         645,
-        631,
+        630,
         633,
         647,
-        634,
+        632,
         636,
         638,
         646,
         644,
-        637,
+        635,
         648,
     ]
     out[616:649] = [w[j] for j in order]
@@ -131,9 +133,9 @@ def guards(raw, refs):
             field(i, shift, x, y)
 
     fp(624, (6, 8, 4), (11, 16, 18), (16, 2, 12))
-    fp(626, (11, 4, 8))
+    fp(626, (11, 6, 8))
     fp(633, (16, 4, 6))
-    fp(634, (6, 12, 2), (11, 4, 8))
+    fp(634, (6, 14, 2), (11, 6, 8))
     fp(636, (6, 6, 10), (11, 8, 4), (16, 4, 6))
     fp(637, (11, 8, 4))
     fp(638, (11, 8, 6))
@@ -141,15 +143,16 @@ def guards(raw, refs):
     fp(641, (11, 8, 6))
     fp(643, (11, 8, 4), (16, 10, 8))
     fp(644, (6, 18, 16))
-    fp(646, (11, 12, 2), (16, 12, 2))
-    fp(647, (6, 14, 0))
+    fp(642, (11, 4, 6))
+    fp(646, (11, 14, 2), (16, 14, 2))
+    fp(647, (6, 12, 0), (11, 4, 6))
     fp(648, (6, 6, 8), (16, 18, 16))
-    fp(650, (6, 12, 14), (16, 6, 8))
-    fp(656, (6, 10, 8), (11, 14, 0), (16, 14, 0))
+    fp(650, (16, 6, 8))
+    fp(656, (6, 10, 8), (11, 12, 0), (16, 12, 0))
     fp(657, (11, 8, 4))
     fp(659, (6, 4, 10), (11, 8, 4))
     fp(660, (11, 10, 8), (16, 18, 16))
-    fp(662, (6, 14, 12), (11, 4, 10))
+    fp(662, (11, 4, 10))
 
     def rename(i, mapping):
         op = out[i] >> 26
@@ -167,11 +170,9 @@ def guards(raw, refs):
                 field(i, s, x, mapping[x])
 
     for i in range(663, 714):
-        rename(i, {12: 14, 14: 12, 8: 4, 10: 8})
+        rename(i, {8: 4, 10: 8})
     for i in range(714, 1125):
         rename(i, {4: 10, 8: 4, 10: 8})
-    field(717, 16, 12, 14)
-    field(718, 16, 14, 12)
     field(1053, 16, 3, 2)
     for i in (1064, 1066, 1068):
         field(i, 21, 3, 2)
@@ -607,7 +608,7 @@ class AimCamera(unittest.TestCase):
                     struct.unpack(">1130I", candidate), struct.unpack(">1130I", slot)
                 )
             ),
-            868,
+            884,
         )
         syms = {
             n: r[1]
