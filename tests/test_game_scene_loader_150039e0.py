@@ -77,7 +77,7 @@ def scene_schedule(raw, refs):
     # Interleave count loads and division, then schedule the loop head.
     perm(35, 37, [36, 35])
     perm(89, 91, [90, 89])
-    perm(100, 104, [103, 100, 102, 101])
+    perm(100, 104, [103, 101, 102, 100])
     rename(100, 101, {3: 2})
     rename(110, 111, {24: 3})
     rename(111, 112, {3: 2})
@@ -585,6 +585,6 @@ class SceneLoader(unittest.TestCase):
                 changes += 1
             calls += len(a[0])
 
-        self.assertEqual(sum(x == y for x, y in zip(words, gold)), 563)
+        self.assertEqual(sum(x == y for x, y in zip(words, gold)), 564)
         self.assertEqual((calls, len(coverage), changes), (35124, 732, 408))
         native(rom, slot, body)
