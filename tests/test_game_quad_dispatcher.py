@@ -9,6 +9,7 @@ from pathlib import Path
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
 from tools.experiments.game_paired_ground_constructor_match import payload
 from tools.experiments.game_path_heading_turn_roles import bound_blob
+from tools.tests.game_quad_compiler import compiler_words
 from tools.tests.test_game_camera_ribbon_renderer_recovery import CameraRibbonOracle
 from tools.tests.test_game_projected_packet_draw import native_command
 from tools.tests.test_game_queued_segment_writer import STACK
@@ -92,7 +93,7 @@ class QuadDispatcherTests(unittest.TestCase):
         assert len(refs) == 20 and bound_blob(data, refs, cls.syms) == cls.code
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1513DB00']
-        assert len(rows) == 41
+        assert len(rows) == 40
         raw = bytearray(data)
         for row in rows:
             i = int(row['offset'], 0)
@@ -102,7 +103,9 @@ class QuadDispatcherTests(unittest.TestCase):
             if row['expected_relocations'] != '-':
                 refs[i] = [tuple(row['expected_relocations'].split(':'))]
         cls.raw = bound_blob(bytes(raw), refs, cls.syms)
-        assert sum(a == b for a, b in zip(cls.raw, cls.code)) == 254
+        assert cls.raw == compiler_words(C, "game_169510", "func_1513DB00", cls.syms)
+        assert sum(a == b for a, b in zip(cls.raw, cls.code)) == 255
+        assert cls.raw[223] == cls.code[223] == 0x8FA40090
 
     def test_linked(self):
         self.assertEqual(self.syms['func_1513DB00'], ENTRY)

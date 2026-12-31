@@ -4,7 +4,8 @@ import random
 import struct
 import unittest
 from pathlib import Path
-from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
+from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+from tools.tests.game_quad_compiler import compiler_words
 
 def f32(x):
     return struct.unpack('>f', struct.pack('>f', x))[0]
@@ -29,9 +30,7 @@ class StripTests(unittest.TestCase):
 
     def test_strip(self):
         try:
-            from unicorn import Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
-            from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_PC,
-                                             UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_V0)
+            import unicorn
         except ImportError:
             self.skipTest('Requires Unicorn')
         root = Path(__file__).resolve().parents[2] / 'conker'
@@ -50,6 +49,17 @@ class StripTests(unittest.TestCase):
         self.assertEqual(code, rom[0xf2b54:0xf3038])
         self.assertEqual(read(0x8008b4a8 + 70 * 52 + 8, 4), struct.pack('>I', E))
         self.assertEqual(read(0x800a0400, 4), rom[0x244ec0:0x244ec4])
+        symbols = {name: row[1] for _, name, row, _ in symbol_rows(elf) if name}
+        raw = compiler_words(root, 'game/generated_F2820', 'func_150C56A4', symbols)
+        self.assertEqual(raw[129], 0x8FA300A0)
+        for label, program in (('compiler', struct.pack('>313I', *raw)), ('linked', code)):
+            with self.subTest(image=label):
+                self.exercise(program, E, rom)
+
+    def exercise(self, code, E, rom):
+        from unicorn import Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
+        from unicorn.mips_const import (UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_PC,
+                                         UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_V0)
         G, R, V, SP = (0x110000, 0x120000, 0x130000, 0x180000)
 
         def pack(*a):
