@@ -107,21 +107,26 @@ NAME = 'func_1517FB9C'
 
 
 def guard_rows(raw, refs):
-    # IDO assigns six spill slots differently. Move every access, including
+    # IDO assigns five spill slots differently. Move every access, including
     # both stores on alternate branches, and keep all instruction fields intact.
-    slots = {0: 4, 4: 8, 8: 64, 64: 68, 68: 76, 76: 80}
+    slots = {0: 4, 4: 8, 8: 64, 64: 68, 68: 76}
     rows = []
+    direct = []
     for i, word in enumerate(struct.unpack('>633I', raw)):
         if (word >> 21 & 31) != 29 or word >> 26 not in (35, 43, 49, 57):
             continue
         offset = word & 65535
-        assert offset != 80
+        assert offset != 76
+        if offset == 80:
+            direct.append((i, word))
         if offset in slots:
             assert i*4 not in refs
             new = word - offset + slots[offset]
             rows.append(f'generated_1AC2F0,func_1517FB9C,0x{i*4:X},0x{word:08X},0x{new:08X},'
                         '-,-,Normalize reflected overlay stack spill locations,,,false')
-    assert len(rows) == 13
+    # The compiler now emits this spill pair at its retail offset.
+    assert direct == [(255, 0xAFB90050), (435, 0x8FAF0050)]
+    assert len(rows) == 11
     return rows
 
 
