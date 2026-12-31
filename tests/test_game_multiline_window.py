@@ -1,4 +1,6 @@
 '''Multiline window rendering, command limits and per-line draw arguments.'''
+import csv
+import shlex
 import struct
 from pathlib import Path
 from tools.tests.test_game_area_sampler_recovery import AreaOracle
@@ -84,11 +86,57 @@ class MultilineWindowTests(unittest.TestCase):
     def test_guest(self):
         self.assertEqual(self.seen,set(range(ENTRY,ENTRY+804,4)))
 
+    def test_compiler_schedule(self):
+        from tools.experiments.game_actor_state_tick_integration import elf_slot_offset, symbol_rows
+        from tools.experiments.game_paired_ground_constructor_match import payload
+        from tools.experiments.game_path_heading_turn_roles import bound_blob
+
+        game=ROOT/'conker'
+        name='func_1516C934'
+        unit='src/game/generated_197C20.c'
+        target='build/'+unit+'.o'
+        plan=subprocess.check_output(['make','-n','-W',unit,target],cwd=game,text=True)
+        self.assertNotIn('--function-object '+name+'=',plan)
+        cmd,=[shlex.split(row) for row in plan.splitlines()
+              if '/cc -c ' in row and f' -o {target}.compact ' in row]
+        with tempfile.TemporaryDirectory() as tmp:
+            obj=Path(tmp)/'window.o'
+            subprocess.run([*cmd[:-2],obj,unit],cwd=game,check=True)
+            raw,refs=payload(obj,name)
+        fitted,bindings=payload(game/target,name)
+        self.assertEqual((len(raw),len(fitted),len(refs)),(804,804,12))
+        self.assertEqual(refs,bindings)
+        with (game/'retail_word_patches.us.csv').open(newline='') as f:
+            rows=[r for r in csv.DictReader(f) if r['function']==name]
+        changed=[i for i in range(0,804,4) if raw[i:i+4]!=fitted[i:i+4]]
+        self.assertEqual(len(changed),60)
+        self.assertEqual([int(r['offset'],0) for r in rows],changed)
+        for i,row in zip(changed,rows):
+            self.assertEqual(int(row['expected'],0),struct.unpack_from('>I',raw,i)[0])
+            self.assertEqual(int(row['replacement'],0),struct.unpack_from('>I',fitted,i)[0])
+            reloc='|'.join(f'{kind}:{label}' for kind,label in refs.get(i,())) or '-'
+            self.assertEqual((row['expected_relocations'],row['replacement_relocations']),(reloc,reloc))
+            self.assertEqual((row['insert_after'],row['omit']),('','false'))
+
+        elf=(game/'build/conker.us.elf').read_bytes()
+        rom=(game/'conker.us.bin').read_bytes()
+        symbols={n:r[1] for _,n,r,_ in symbol_rows(elf) if n}
+        self.assertEqual(symbols[name],ENTRY)
+        for off,length in [(0x199D0C,4),(0x199DE4,804)]:
+            pos=elf_slot_offset(elf,0x15000000+off-0x2D4B0,length)
+            self.assertEqual(elf[pos:pos+length],rom[off:off+length])
+        self.assertEqual(struct.pack('>201I',*bound_blob(fitted,bindings,symbols)),rom[0x199DE4:0x199DE4+804])
+        self.assertEqual(replay(bound_blob(raw,refs,symbols),rom),(self.seen,self.records))
+
     def test_native(self):
         src=(ROOT/'conker/src/game/generated_197C20.c').read_text()
         start=src.rindex('typedef struct {',0,src.index('} TextDrawWindow;'))
-        end=src.index('\n}',src.index('Gfx *func_1516C934('))+2
-        body=src[start:end]
+        # The forward declaration now precedes unrelated window routines.
+        globals_end=src.index('extern s32 D_800BEBA4;',start)+len('extern s32 D_800BEBA4;')
+        draw=src.index('extern Gfx *func_150417AC(',globals_end)
+        definition=src.index('Gfx *func_1516C934(Gfx *list',draw)
+        end=src.index('\n}',definition)+2
+        body=src[start:globals_end]+'\n'+src[draw:end]
         words=[]
         for (text,flags,limit),(distance,trace) in zip(cases(),self.records):
             words.extend([flags,limit,*text,0,distance,len(trace)])
