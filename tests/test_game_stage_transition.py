@@ -1,4 +1,4 @@
-"""Verify the stage timer, both callback tables and the four guarded words."""
+"""Verify the stage timer, both callback tables and the two guarded words."""
 import csv
 from pathlib import Path
 import struct
@@ -33,6 +33,8 @@ class StageTransitionTests(unittest.TestCase):
 
     def test_timer_and_table_relocations(self):
         self.assertEqual(len(self.raw), 244 * 4)
+        # Restore FCSR before materializing the rising stage constant.
+        self.assertEqual(struct.unpack_from('>II', self.raw, 380), (0x44D9F800, 0x240A0001))
         self.assertEqual(self.refs, {
             856: [('R_MIPS_HI16', 'D_8008B364')],
             864: [('R_MIPS_LO16', 'D_8008B364')],
@@ -40,10 +42,10 @@ class StageTransitionTests(unittest.TestCase):
             888: [('R_MIPS_LO16', 'D_800BE9A4')],
         })
 
-    def test_only_prior_stage_register_and_independent_pair_change(self):
+    def test_only_prior_stage_register_changes(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_15162B28']
-        self.assertEqual([int(r['offset'], 0) for r in rows], [16, 380, 384, 768])
+        self.assertEqual([int(r['offset'], 0) for r in rows], [16, 768])
         for r in rows:
             self.assertEqual(r['filename'], 'game_18D770')
             self.assertEqual((r['expected_relocations'], r['replacement_relocations']), ('-', '-'))
@@ -52,5 +54,5 @@ class StageTransitionTests(unittest.TestCase):
             self.assertEqual(word, int(r['replacement'], 0))
         before = [int(r['expected'], 0) for r in rows]
         after = [int(r['replacement'], 0) for r in rows]
-        self.assertEqual(before, [0x9086003C, 0x240A0001, 0x44D9F800, 0x10A6001C])
-        self.assertEqual(after, [before[0] ^ (5 << 16), before[2], before[1], before[3] ^ (5 << 16)])
+        self.assertEqual(before, [0x9086003C, 0x10A6001C])
+        self.assertEqual(after, [before[0] ^ (5 << 16), before[1] ^ (5 << 16)])
