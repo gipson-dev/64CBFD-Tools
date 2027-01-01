@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rank_guards import classify, family_pattern, report_families, shifted_run
+from rank_guards import classify, family_pattern, report_families, report_stack, shifted_run
 
 
 def row(offset, before, after, refs="-"):
@@ -17,6 +17,30 @@ def row(offset, before, after, refs="-"):
 
 
 class GuardRankingTests(unittest.TestCase):
+    def test_stack_offsets(self):
+        store = row(12, 0xE7A000B0, 0xE7A00088)
+        load = row(24, 0xC7A800B0, 0xC7A80088)
+        address = row(4, 0x27A4FFFC, 0x27A40004)
+        groups = {
+            ("a", "mixed"): [address, row(8, 1, 2)],
+            ("b", "pair"): [load, row(0, 1, 1), store],
+            ("c", "resize"): [store, dict(load, insert_after="0")],
+            ("d", "excluded"): [row(0, 0x27BDFFF0, 0x27BDFFE0),
+                                row(4, 0x8C820010, 0x8C820014),
+                                row(8, 0x8FA20010, 0x8FA30014),
+                                dict(store, expected_relocations=""),
+                                row(16, 0x8FA20010, 0x8FA20014, "R_MIPS_LO16:data")],
+        }
+        out = io.StringIO()
+        with redirect_stdout(out):
+            report_stack(groups, {key: {"section": "game"} for key in groups})
+        result = list(csv.DictReader(io.StringIO(out.getvalue())))
+        self.assertEqual([(r["function"], r["other_edits"], r["op"], r["register"],
+                           r["raw_sp"], r["delta"]) for r in result],
+                         [("pair", "0", "swc1", "f0", "0xb0", "-40"),
+                          ("pair", "0", "lwc1", "f8", "0xb0", "-40"),
+                          ("mixed", "1", "addiu", "r4", "-0x4", "8")])
+
     def test_family_preserves_layout_and_bindings(self):
         a = row(4, 1, 2, "R_MIPS_HI16:base")
         b = row(12, 3, 3)

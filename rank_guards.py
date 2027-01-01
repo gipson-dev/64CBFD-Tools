@@ -1,6 +1,9 @@
 """Rank US guard groups for investigation. Run from conker with
 python -B ../tools/rank_guards.py > build/guard-ranking.csv
 
+Use --stack to list changed stack displacements, including cross-register
+loads and stores. The report ranks by fewest other edits and excludes
+length edits. Matching offsets alone do not prove a shared lifetime.
 Use --families to group complete guard patterns that differ only by a
 constant offset. Each member still needs independent source and image checks.
 Use --shifts for fixed-size groups ranked by fewest unexplained edits,
@@ -209,6 +212,40 @@ def report_families(groups, owners):
                              owners[key]["section"], *key, hex(base)])
 
 
+def report_stack(groups, owners):
+    """Report explicit SP-relative changes with unchanged register fields."""
+    ops = {9: "addiu", 25: "daddiu", 32: "lb", 33: "lh", 35: "lw",
+           36: "lbu", 37: "lhu", 39: "lwu", 40: "sb", 41: "sh", 43: "sw",
+           49: "lwc1", 53: "ldc1", 55: "ld", 57: "swc1", 61: "sdc1", 63: "sd"}
+    ranked = []
+    for key, rows in groups.items():
+        kind, edits, _ = classify(rows)
+        if kind == "length edits":
+            continue
+        sites = []
+        for row in rows:
+            a, refs = signature(row, "expected")
+            b, target_refs = signature(row, "replacement")
+            if a == b or a >> 16 != b >> 16 or refs != () or target_refs != ():
+                continue
+            op, base, reg = a >> 26, (a >> 21) & 31, (a >> 16) & 31
+            if base != 29 or op not in ops or (op in (9, 25) and reg == 29):
+                continue
+            prefix = "f" if op in (49, 53, 57, 61) else "r"
+            sites.append((int(row["offset"], 0), ops[op], prefix + str(reg),
+                          signed_offset(a), signed_offset(b)))
+        if sites:
+            ranked.append((edits - len(sites), edits, key, sorted(sites)))
+
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(["rank", "other_edits", "edits", "section", "filename",
+                     "function", "offset", "op", "register", "raw_sp", "retail_sp", "delta"])
+    for rank, (other, edits, key, sites) in enumerate(sorted(ranked), 1):
+        for offset, op, reg, raw, retail in sites:
+            writer.writerow([rank, other, edits, owners[key]["section"], *key,
+                             hex(offset), op, reg, hex(raw), hex(retail), retail - raw])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -216,6 +253,8 @@ def main():
                       help="group repeated complete guard patterns by relative offset")
     mode.add_argument("--shifts", action="store_true",
                         help="rank contiguous moves of at least three words within eight words")
+    mode.add_argument("--stack", action="store_true",
+                      help="rank fixed-size groups by edits outside SP-relative offsets")
     args = parser.parse_args()
     with open("progress.csv", newline="") as stream:
         owners = {(r["filename"], r["function"]): r for r in csv.DictReader(stream)
@@ -226,6 +265,8 @@ def main():
             groups[row["filename"], row["function"]].append(row)
     if args.families:
         return report_families(groups, owners)
+    if args.stack:
+        return report_stack(groups, owners)
     if args.shifts:
         return report_shifts(groups, owners)
     priority = ["permutation", "reversed comparison", "FP operand swap", "stack spill pair",
