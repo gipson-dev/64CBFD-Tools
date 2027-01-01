@@ -41,7 +41,7 @@ class GroundOscillatorSchedule(unittest.TestCase):
         self.assertEqual((len(self.raw), len(self.fitted)), (664, 664))
         self.assertEqual((len(self.refs), len(self.bindings)), (16, 16))
         self.assertEqual(self.words[13], 0x8FBF0044)
-        changes = [55, 56, 57, 58, 113, 114, 122, 124, 125, 126]
+        changes = [55, 56, 57, 58, 113, 114]
         with (GAME / "retail_word_patches.us.csv").open() as stream:
             rows = [r for r in csv.DictReader(stream) if r["function"] == NAME]
         self.assertEqual([int(r["offset"], 0) for r in rows], [4*i for i in changes])
@@ -56,18 +56,16 @@ class GroundOscillatorSchedule(unittest.TestCase):
             self.assertEqual(elf[start:start+len(data)], data)
 
     def test_private_state_and_schedule(self):
-        # Only private RNG spills need moving for the complete state comparison.
-        aligned = self.words[:]
         for i in (122, 124, 125, 126):
-            self.assertEqual(aligned[i], self.retail[i] + 4)
-            aligned[i] -= 4
+            self.assertEqual(self.words[i], self.retail[i])
         terms = proof.Terms()
         expected, _ = proof.run(self.retail, "retail", terms, None)
-        actual, _ = proof.run(aligned, "raw", terms, None)
+        actual, _ = proof.run(self.words, "raw", terms, None)
         self.assertEqual(len(expected), 7)
         self.assertEqual(actual, expected)
-        aligned[122] += 4
-        stale, _ = proof.run(aligned, "raw", terms, None)
+        shifted = self.words[:]
+        shifted[122] += 4
+        stale, _ = proof.run(shifted, "raw", terms, None)
         self.assertNotEqual(stale, expected)
 
     def test_guest_and_dispatch(self):
