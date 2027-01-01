@@ -1,5 +1,6 @@
 """Exercise the view-indexed interpolated quad against the original US code."""
 import csv
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -96,16 +97,21 @@ class InterpolatedQuadTests(unittest.TestCase):
         source = (C/'src/game/generated_1C2C60.c').read_text()
         pos = source.index('Vtx *func_1519C56C(')
         cls.fragment = source[source.rindex('void func_151D5D60(', 0, pos):source.index('\n}', pos)+2]
-        cls.raw = cls.code.copy()
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1519C56C']
-        assert [int(r['offset'], 0)//4 for r in rows] == [34, 118, 129, 130]
-        for row in reversed(rows):
-            i = int(row['offset'], 0)//4
-            assert cls.raw[i] == int(row['replacement'], 0)
-            if row['insert_after']:
-                assert cls.raw.pop(i+1) == int(row['insert_after'], 0)
-            cls.raw[i] = int(row['expected'], 0)
+        assert not rows, "The interpolated quad must compile without guards"
+        obj = 'build/src/game/generated_1C2C60.c.o'
+        plan = subprocess.check_output(['make', '-Bn', obj], cwd=C, text=True)
+        command = next(shlex.split(line) for line in plan.splitlines()
+                       if f' -o {obj}.compact ' in line)
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder) / 'quad.o'
+            subprocess.run([*command[:-2], raw, command[-1]], cwd=C, check=True)
+            data, refs = payload(raw, 'func_1519C56C')
+        assert (data, refs) == payload(C / obj, 'func_1519C56C')
+        symbols = {n: r[1] for _, n, r, _ in symbol_rows(cls.elf) if n}
+        cls.raw = bound_blob(data, refs, symbols)
+        assert cls.raw == cls.code
 
     def test_linked(self):
         syms = {n: r[1] for _, n, r, _ in symbol_rows(self.elf) if n}
