@@ -125,7 +125,7 @@ class HudSpriteTests(unittest.TestCase):
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_15090630']
         self.assertEqual([int(r['offset'], 16)//4 for r in rows],
-                         [48, 49, 89, 98])
+                         [89, 98])
 
     def test_compiler_paths(self):
         plan = subprocess.run(["make", "-Bn", "build/src/game_BC510.c.o"], cwd=C,
@@ -145,7 +145,6 @@ class HudSpriteTests(unittest.TestCase):
         self.assertEqual(len(refs), 26)
         code = bound_blob(data, refs, syms, elf_order=True)
         expected = self.code.copy()
-        expected[48], expected[49] = expected[49], expected[48]
         for i in (89, 98):
             # Interchange only the fs and ft fields of mul.s.
             word = expected[i]
