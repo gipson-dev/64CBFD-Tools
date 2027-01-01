@@ -3,6 +3,8 @@ python -B ../tools/rank_guards.py > build/guard-ranking.csv
 
 A permutation preserves the multiset of guarded words with relocation metadata.
 It suggests scheduling work, but proves neither independence nor C equivalence.
+Stack and address pairs describe instruction fields only. Check live ranges,
+loads, aliasing and relocation binding before changing any source.
 Within a class prefer smaller changed spans and shorter routines.
 """
 import csv
@@ -13,7 +15,8 @@ from pad_generated_object import parse_optional_bool, parse_optional_word, parse
 
 
 def signature(row, side):
-    return int(row[side], 0), repr(parse_relocation_spec(row[side + "_relocations"]))
+    refs = parse_relocation_spec(row[side + "_relocations"])
+    return int(row[side], 0), None if refs is None else tuple(refs)
 
 
 def reversed_comparison(before, after):
@@ -24,6 +27,49 @@ def reversed_comparison(before, after):
     rs, rt = (word >> 21) & 31, (word >> 16) & 31
     swapped = (word & 0xFC00FFFF) | (rt << 21) | (rs << 16)
     return rs != rt and after == (swapped, relocations)
+
+
+def swapped_float_operands(before, after):
+    """Recognize reversed inputs to ADD, MUL and ordered equality in COP1."""
+    word, refs = before
+    if word >> 21 not in (0x230, 0x231) or word & 63 not in (0, 2, 0x32):
+        return False
+    delta = ((word >> 16) ^ (word >> 11)) & 31
+    swapped = word ^ (delta << 16) ^ (delta << 11)
+    return delta != 0 and after == (swapped, refs)
+
+
+def signed_offset(word):
+    return ((word & 0xffff) ^ 0x8000) - 0x8000
+
+
+def offset_pair(changes):
+    """Two changed sites can suggest a moved spill or a shifted base."""
+    if len(changes) != 2:
+        return None
+    start, end = sorted(changes, key=lambda item: item[0])
+    if start[0] == end[0]:
+        return None
+    first, refs = start[1]
+    last, tail_refs = end[1]
+    if any(a >> 16 != b >> 16 or r != t for _, (a, r), (b, t) in changes):
+        return None
+    load = {40: 32, 41: 33, 43: 35, 57: 49, 61: 53, 63: 55}
+    base = (first >> 21) & 31
+    target = (first >> 16) & 31
+    last_base = (last >> 21) & 31
+    last_target = (last >> 16) & 31
+    if (refs == tail_refs == () and load.get(first >> 26) == last >> 26
+            and base == last_base == 29 and target == last_target
+            and all((changes[0][side][0] & 0xffff) == (changes[1][side][0] & 0xffff)
+                    for side in (1, 2))):
+        return "stack spill pair"
+    if (first >> 26 == 9 and refs and len(refs) == 1 and refs[0][0] == "R_MIPS_LO16"
+            and tail_refs == () and last >> 26 in set(load) | set(load.values()) | {36, 37}
+            and target == last_base != 0
+            and sum(signed_offset(a) - signed_offset(b) for _, (a, _), (b, _) in changes) == 0):
+        return "base displacement pair"
+    return None
 
 
 def classify(rows):
@@ -39,6 +85,7 @@ def classify(rows):
     if not changes:
         return "check-only", 0, 0
     offsets, before, after = zip(*changes)
+    pair = offset_pair(changes)
     if structural:
         kind = "length edits"
     elif Counter(before) == Counter(after):
@@ -47,6 +94,10 @@ def classify(rows):
         kind = "relocation only"
     elif all(reversed_comparison(a, b) for a, b in zip(before, after)):
         kind = "reversed comparison"
+    elif all(swapped_float_operands(a, b) for a, b in zip(before, after)):
+        kind = "FP operand swap"
+    elif pair:
+        kind = pair
     elif all(a[1] == b[1] and a[0] >> 26 == b[0] >> 26
              and (a[0] & (0x7ff if a[0] >> 26 == 0 else 0xffff))
              == (b[0] & (0x7ff if b[0] >> 26 == 0 else 0xffff))
@@ -66,7 +117,8 @@ def main():
     with open("retail_word_patches.us.csv", newline="") as stream:
         for row in csv.DictReader(stream):
             groups[row["filename"], row["function"]].append(row)
-    priority = ["permutation", "reversed comparison", "register fields", "relocation only", "mixed",
+    priority = ["permutation", "reversed comparison", "FP operand swap", "stack spill pair",
+                "base displacement pair", "register fields", "relocation only", "mixed",
                 "length edits", "check-only"]
     ranked = []
     for key, rows in groups.items():
