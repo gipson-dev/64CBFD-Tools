@@ -15,11 +15,9 @@ from tools.experiments.game_path_heading_turn_roles import bound_blob
 def schedule(raw):
     words = struct.unpack('>554I', raw)
     order = list(range(554))
-    order[23:26] = [24, 25, 23]
     # The model load and the constant rate copy are independent. Keep
     # the copy store in the branch delay slot on either outcome.
     order[236:241] = [238, 236, 240, 239, 237]
-    order[482], order[484] = 484, 482
     assert sorted(order) == list(range(554))
     out = []
     for i, j in enumerate(order):
@@ -263,7 +261,7 @@ class ActorVisualTest(unittest.TestCase):
 
     def test_schedule_and_callers(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         '236957bcba0e9b9db82ea5bb344d050263e709c1d012e73ceb592dea590c20b9')
+                         '8c8858effb84dc33a1d882b90b535f1c70215c0c48b8b344be06a5c11d457aeb')
         self.assertEqual(self.raw[241*4:265*4], self.gold[241*4:265*4])
         adjusted, order = schedule(self.raw)
         self.assertEqual(adjusted, self.gold)
@@ -271,7 +269,7 @@ class ActorVisualTest(unittest.TestCase):
         expected = {i for i, j in enumerate(order) if i != j} | {224}
         with (C / 'retail_word_patches.us.csv').open() as stream:
             rows = [row for row in csv.DictReader(stream) if row['function'] == FN]
-        self.assertEqual(len(rows), 10)
+        self.assertEqual(len(rows), 5)
         self.assertEqual([int(row['offset'], 0) for row in rows], sorted(4*i for i in expected))
         start = elf_slot_offset(self.elf, ENTRY, 2216)
         self.assertEqual(self.elf[start:start+2216], self.gold)
