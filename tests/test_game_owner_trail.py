@@ -1,4 +1,4 @@
-"""Check the two-slot trail callback and its scheduling adjustments."""
+"""Check the two-slot trail callback and its direct compiler match."""
 import csv
 import shlex
 import subprocess
@@ -42,7 +42,7 @@ class OwnerTrailTests(unittest.TestCase):
     def test_compiler_emits_traversal_and_normalization_directly(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1518C0B8']
-        self.assertEqual([int(row['offset'], 0) for row in rows], [0x424, 0x428])
+        self.assertEqual(rows, [])
         obj = 'build/src/game/generated_1B8F40.c.o'
         plan = subprocess.check_output(['make', '-Bn', obj], cwd=self.root, text=True)
         cmd = next(shlex.split(line) for line in plan.splitlines()
@@ -52,15 +52,5 @@ class OwnerTrailTests(unittest.TestCase):
             subprocess.run([*cmd[:-2], path, cmd[-1]], cwd=self.root, check=True)
             raw, refs = payload(path, 'func_1518C0B8')
         self.assertEqual(refs, self.refs)
-        constants = [0x240F0002, 0x240D0003]
-        self.assertEqual(list(struct.unpack_from('>II', raw, 0x424)), constants)
-        expected = bytearray(raw)
-        struct.pack_into('>II', expected, 0x424, *reversed(constants))
-        self.assertEqual(expected, self.fitted)
-        for index, row in enumerate(rows):
-            self.assertEqual(row['filename'], 'generated_1B8F40')
-            self.assertEqual(int(row['expected'], 0), constants[index])
-            self.assertEqual(int(row['replacement'], 0), constants[1-index])
-            self.assertEqual((row['expected_relocations'], row['replacement_relocations']), ('-', '-'))
-            self.assertEqual((row['omit'], row['insert_after'], row['insert_after_relocations']),
-                             ('false', '', ''))
+        self.assertEqual(struct.unpack_from('>II', raw, 0x424), (0x240D0003, 0x240F0002))
+        self.assertEqual(raw, self.fitted)
