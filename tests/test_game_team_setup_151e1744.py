@@ -49,9 +49,8 @@ def team_schedule(raw, refs):
     out[87:94] = out[88:94] + [out[87]]
     dest[92 * 4] = dest.pop(93 * 4)
     rename(100, 113, {3: 5, 4: 3, 5: 4})
-    # Post-increment the occupancy pointer in the loop delay slot.
-    assert words[124] == 0x24630001 and words[125] == 0xA060FFFF
-    out[124], out[125], out[127] = words[125] & 0xFFFF0000, words[127], words[124]
+    # The occupancy pointer now advances directly in the branch delay slot.
+    assert words[124] == 0xA0600000 and words[127] == 0x24630001
     rename(240, 395, {9: 8})
     rename(261, 316, {3: 5, 5: 3})
     rename(308, 316, {8: 4})
