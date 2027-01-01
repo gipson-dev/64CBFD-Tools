@@ -92,6 +92,13 @@ def emitter_schedule(raw, refs):
         732,
     ]
     order[174:176] = [176, 175]
+    # IDO now finishes X before negating the radius for Y. The negation
+    # moved from word 597 to 602 and the five intervening words moved up.
+    if w[602] == 0x46006207:
+        assert w[597:602] == (0x46126082, 0, 0x46041182, 0xE6260008, 0xC7AA0098)
+        order = [602 if j == 597 else j - 1 if 598 <= j <= 602 else j for j in order]
+    else:
+        assert w[597] == 0x46006207
     assert len(order) == 750
     out = [w[i] for i in order]
     dest = {4 * i: refs[4 * j] for i, j in enumerate(order) if 4 * j in refs}
@@ -454,7 +461,7 @@ def native(slot, body):
                 Path(__file__).parent / "fixtures/attachment_emitter_1518d6e0.c"
             ).read_bytes()
         )
-        for opt in ["-O0", "-O2"]:
+        for opt in ["-O0", "-O2", "-O3"]:
             cmd = native_command(opt) + [
                 "-fno-strict-aliasing",
                 "-Wl,--section-start=.arena=0x20000",
@@ -513,7 +520,7 @@ def compile_candidate(body, original=None):
     (args,) = [
         shlex.split(line)
         for line in make.splitlines()
-        if line.startswith("../ido/") and ".compact" in line
+        if line.startswith("../ido/") and f" -o build/{SOURCE}.o.compact " in line
     ]
     assert args[-3] == "-o" and "-O2" in args and "-g3" in args
     with tempfile.TemporaryDirectory() as tmp:
@@ -587,6 +594,6 @@ class AttachmentEmitter(unittest.TestCase):
                     struct.unpack(">750I", code), struct.unpack(">750I", slot)
                 )
             ),
-            267,
+            271 if "finishEmitterOffset:" in body else 267,
         )
         self.assertEqual((calls, len(coverage)), (35394, 743))
