@@ -1,5 +1,11 @@
 """Exercise text line assembly with controlled allocator and formatting calls."""
 import csv
+import shlex
+import subprocess
+import tempfile
+from tools.pad_generated_object import parse_object
+from tools.experiments.game_path_heading_turn_roles import bound_blob
+from tools.experiments.game_actor_state_tick_integration import symbol_rows
 import struct
 from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
 import unittest
@@ -102,14 +108,13 @@ def simulate(words, table, case, flags):
     return cpu
 
 
-def resolve(word, binding):
-    value = int(word, 0)
-    if binding == '-':
-        return value
-    kind, name = binding.split(':')
-    address = int(name.split('_')[1], 16)
-    return value + {'R_MIPS_HI16': (address + 32768) >> 16,
-                    'R_MIPS_LO16': address & 65535}[kind]
+def text_line_slot(path):
+    data, functions, relocations = parse_object(path)
+    symbol = functions['func_15042ECC']
+    start = symbol['value']
+    end = start + symbol['size']
+    return data[start:end], {pos-start: rows for pos, rows in relocations.items()
+                             if start <= pos < end}
 
 
 class TextLineTests(unittest.TestCase):
@@ -127,24 +132,28 @@ class TextLineTests(unittest.TestCase):
         table = elf[offset:offset+204]
         self.assertEqual(table, binary.read_bytes()[2348632:2348836])
         installed = struct.unpack('>252I', code)
-        # Undo only the named ledger rows to exercise the pre-adjustment schedule.
-        original = list(installed)
-        seen = set()
         with (root / 'retail_word_patches.us.csv').open(newline='') as stream:
-            for row in csv.DictReader(stream):
-                if row['function'] != 'func_15042ECC':
-                    continue
-                self.assertEqual(row['filename'], 'game_70200')
-                self.assertEqual(row['omit'], 'false')
-                self.assertFalse(row['insert_after'])
-                offset = int(row['offset'], 0)
-                self.assertIn(offset, range(0, 1008, 4))
-                self.assertNotIn(offset, seen)
-                seen.add(offset)
-                self.assertEqual(installed[offset // 4],
-                                 resolve(row['replacement'], row['replacement_relocations']))
-                original[offset // 4] = resolve(row['expected'], row['expected_relocations'])
-        self.assertEqual(len(seen), 16)
+            self.assertFalse(any(row['function'] == 'func_15042ECC'
+                                 for row in csv.DictReader(stream)))
+
+        obj = 'build/src/game_70200.c.o'
+        plan = subprocess.check_output(['make', '-Bn', obj], cwd=root, text=True)
+        cmd, = [shlex.split(line) for line in plan.splitlines()
+                if f' -o {obj}.compact ' in line]
+        with tempfile.TemporaryDirectory(dir=root / 'build') as temp:
+            raw = Path(temp).relative_to(root) / 'text.o'
+            subprocess.run([*cmd[:-2], raw, cmd[-1]], cwd=root, check=True)
+            data, refs = text_line_slot(root / raw)
+        self.assertEqual(len(refs), 62)
+        # The layout pass names the compiler's switch table.
+        for pos, kind in [(0xFC, 'R_MIPS_HI16'), (0x104, 'R_MIPS_LO16')]:
+            self.assertEqual(refs[pos], [(kind, '.rodata')])
+            refs[pos] = [(kind, 'jtbl_80098B98_game')]
+        self.assertEqual((data, refs), text_line_slot(root / obj))
+        symbols = {name: row[1] for _, name, row, _ in symbol_rows(elf) if name}
+        self.assertEqual(symbols['jtbl_80098B98_game'], 0x80098B98)
+        original = bound_blob(data, refs, symbols, elf_order=True)
+        self.assertEqual(tuple(original), installed)
         visited = set()
         for case in range(len(CASES)):
             for flags in range(32):
