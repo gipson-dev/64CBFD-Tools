@@ -181,12 +181,12 @@ def native_digest(m,s,calls):
  roles={s['owner_callback']:1,s['node_callback']:2,s['node_alternate']:3,s['func_1516972C']:4,s['func_1514EDF0']:5}
  for t,a in calls:mix(roles[t]);mix(norm(a[0]));mix(norm(a[1])if len(a)>1 else 0)
  return h
-def native():
+def native(kind_test='node->releaseKind != skipKind'):
  selected=source.SELECTED
  cached=selected.replace('    ReleaseChainNode *next;','    ReleaseChainNode *next;\n    void *listOwner = owner->listOwner;').replace('(u8 *)owner->listOwner','(u8 *)listOwner')
  controls=(('cached_head',selected.replace('    callback =','    node = owner->head;\n    callback =',1).replace('    node = owner->head;\n    callbacks =','    callbacks =')),
  ('late_next',selected.replace('next = node->next;','').replace('func_1516972C((struct102 *)node);','func_1516972C((struct102 *)node);\n        next = node->next;')),
- ('skip_kind_zero',selected.replace('node->releaseKind != skipKind','(node->releaseKind != skipKind) && (node->releaseKind != 0)')),
+ ('skip_kind_zero',selected.replace(kind_test, '(' + kind_test + ') && (node->releaseKind != 0)')),
  ('missing_owner_clear',selected.replace('node->owner = NULL;','')),
  ('wrong_payload',selected.replace('node, node->payload','node, node->payload + 1')),
  ('cached_list_owner',cached),
