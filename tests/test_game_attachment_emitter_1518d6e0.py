@@ -43,6 +43,16 @@ def emitter_schedule(raw, refs):
         364,
         365,
     ]
+    # IDO delays the Y zero until the Z clamp exits. Retail sets it
+    # before either clamp and loads the preset on both exit paths.
+    if w[295] == 0x4600103C:
+        assert w[323:330] == (
+            0x44809000, 0xE52C0038, 0x44809000, 0x8D280054,
+            0xE5320034, 0x9118003E, 0x8E040000,
+        )
+        order[294:329] = [325, *range(295, 323), 326, 324, 326, 327, 329, 328]
+    else:
+        assert w[295] == 0x44809000
     order[386:408] = [
         398,
         *range(386, 393),
@@ -587,6 +597,11 @@ class AttachmentEmitter(unittest.TestCase):
             b = replay(code, k)
             assert a == b, k
             calls += len(a[0])
+        expected_direct = 267
+        if "finishEmitterOffset:" in body:
+            expected_direct += 4
+        if "releaseEmitterChild:" in body:
+            expected_direct += 30
         self.assertEqual(
             sum(
                 x == y
@@ -594,6 +609,6 @@ class AttachmentEmitter(unittest.TestCase):
                     struct.unpack(">750I", code), struct.unpack(">750I", slot)
                 )
             ),
-            271 if "finishEmitterOffset:" in body else 267,
+            expected_direct,
         )
         self.assertEqual((calls, len(coverage)), (35394, 743))
