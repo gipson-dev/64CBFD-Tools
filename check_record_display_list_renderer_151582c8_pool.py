@@ -74,7 +74,11 @@ MOTION_TEXT_SHA256='6364eadecb89d0284735fb3973cb91a0611f4abd20949d84e5fb10916537
 MOTION_BODY_SHA256='51f3b4f78f5c940dcd2b0e1fe6c5c2de5b594b8c4990bed9bd6705ac74b9657b'
 DIRECT_MOTION_TEXT_SHA256='8b11652d9a7ead60055d8c43db39f470a1b921cf2e666327fcf64644e9a48ee3'
 DIRECT_MOTION_BODY_SHA256='14c7ec32bf70786858659f1325dc75cb6883952b2251dd2b177152314f576686'
-CONTACT_PROFILES=(DIRECT_CONTACT_TEXT_SHA256,MOTION_TEXT_SHA256,DIRECT_MOTION_TEXT_SHA256)
+# Unsigned endpoint comparisons change only the BNEL at func_15158FA4 + 0x80.
+DIRECT_PAIR_TEXT_SHA256='7acd1799198ee40b248f6900794a29537cfecd1b4953d8bb4344a8e900bdfa37'
+DIRECT_PAIR_BODY_SHA256='4cd2d053c8e126615ee584fce43ba26a6c2c3886f05cbc6d34c76f94404d5ac2'
+DIRECT_MOTION_PROFILES=(DIRECT_MOTION_TEXT_SHA256,DIRECT_PAIR_TEXT_SHA256)
+CONTACT_PROFILES=(DIRECT_CONTACT_TEXT_SHA256,MOTION_TEXT_SHA256,*DIRECT_MOTION_PROFILES)
 PAYLOAD_PROFILES=(DIRECT_PAYLOAD_TEXT_SHA256,*CONTACT_PROFILES)
 SPLIT_PROFILES=(SPLIT_TEXT_SHA256,PAIR_EVENT_TEXT_SHA256,*PAYLOAD_PROFILES)
 SELECTOR_PROFILES=(*SPLIT_PROFILES,DIRECT_SELECTOR_TEXT_SHA256,TEXTURE_TEXT_SHA256,PAIRED_TEXTURE_TEXT_SHA256,OSCILLATION_TEXT_SHA256)
@@ -146,7 +150,8 @@ def verify(path,manifest=None,*,emitter=None):
   if digest in PAYLOAD_PROFILES:
    m['raw_owner_functions']['func_1515AA84']['sha256']=DIRECT_PAYLOAD_BODY_SHA256
   if digest in (PAIR_EVENT_TEXT_SHA256,*PAYLOAD_PROFILES):
-   m['raw_owner_functions']['func_15158FA4']['sha256']=PAIR_EVENT_BODY_SHA256
+   m['raw_owner_functions']['func_15158FA4']['sha256']=(
+    DIRECT_PAIR_BODY_SHA256 if digest==DIRECT_PAIR_TEXT_SHA256 else PAIR_EVENT_BODY_SHA256)
   if digest in SELECTOR_PROFILES:
    selector=m['raw_owner_functions']['func_1515942C']
    boundary=selector['value']+selector['size']
@@ -188,11 +193,11 @@ def verify(path,manifest=None,*,emitter=None):
    return base+moved[offset-base]
   for table in ('raw_text_relocations','raw_literal_relocations'):
    m[table]={str(adjust(int(k))):v for k,v in m[table].items()}
- if manifest is None and digest in (MOTION_TEXT_SHA256,DIRECT_MOTION_TEXT_SHA256):
+ if manifest is None and digest in (MOTION_TEXT_SHA256,*DIRECT_MOTION_PROFILES):
   # The direct XYZ schedule loads inverse time one word earlier than the manifest.
   motion=m['raw_owner_functions']['func_15158684']
   if (motion['value'],motion['size'])!=(1492,668):raise ValueError('Unexpected motion extent')
-  direct=digest==DIRECT_MOTION_TEXT_SHA256
+  direct=digest in DIRECT_MOTION_PROFILES
   motion['sha256']=DIRECT_MOTION_BODY_SHA256 if direct else MOTION_BODY_SHA256
   sites=m['raw_text_relocations']
   before,after=str(motion['value']+424),str(motion['value']+(420 if direct else 428))
