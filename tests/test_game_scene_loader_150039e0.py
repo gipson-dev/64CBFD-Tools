@@ -85,12 +85,13 @@ def scene_schedule(raw, refs):
     rename(113, 114, {24: 3})
     swap(113)
     # Materialize the bounds argument separately from the placement cursor.
-    assert words[113] & 63 == 33 and words[114] >> 26 == 43
-    perm(114, 116, [115, 113])
+    assert words[113] & 63 == 33 and words[141] >> 26 == 43
+    perm(114, 116, [114, 113])
     out[115] = fields(out[115], {24: 3, 8: 14})
     rename(114, 115, prev)
     rename(116, 134, prev)
-    perm(141, 159, [114, *range(141, 158)])
+    # The bounds spill now precedes the matching scale and command copies.
+    assert words[141] & 65535 == 104
     out[141] = fields(out[141], {8: 14})
     rename(157, 159, {2: 3})
     # Keep the raw callback in v1. Delay address formation until after the
@@ -99,8 +100,8 @@ def scene_schedule(raw, refs):
         159,
         191,
         [
-            158,
-            158,
+            159,
+            159,
             160,
             161,
             160,
@@ -109,7 +110,7 @@ def scene_schedule(raw, refs):
             165,
             *range(166, 172),
             172,
-            159,
+            115,
             162,
             177,
             174,
@@ -156,7 +157,7 @@ def scene_schedule(raw, refs):
     for i, j in [(217, 219), (219, 217)]:
         assert words[i] >> 26 == 57
         out[i] = (words[i] & ~(31 << 16)) | (words[j] & (31 << 16))
-    perm(229, 238, [230, 231, 232, 233, 234, 235, 236, 237, 234])
+    perm(229, 238, [231, 232, 230, 233, 234, 235, 236, 237, 234])
     rename(229, 230, {2: 3})
     retarget(229, 391)
     rename(230, 231, {24: 12})
@@ -585,6 +586,6 @@ class SceneLoader(unittest.TestCase):
                 changes += 1
             calls += len(a[0])
 
-        self.assertEqual(sum(x == y for x, y in zip(words, gold)), 564)
+        self.assertEqual(sum(x == y for x, y in zip(words, gold)), 580)
         self.assertEqual((calls, len(coverage), changes), (35124, 732, 408))
         native(rom, slot, body)
