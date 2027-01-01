@@ -115,7 +115,10 @@ def compile_raw(source, conker, dest):
             value, = struct.unpack_from('>I', body, off-pos)
             struct.pack_into('>I', body, off-pos, value+delta)
         orig = (conker/'conker.us.bin').read_bytes()[0x1e27d8:0x1e2f4c]
-        assert sum(body[i:i+4] == orig[i:i+4] for i in range(0,1908,4)) == 307
+        assert sum(body[i:i+4] == orig[i:i+4] for i in range(0,1908,4)) == 309
+        # Pin the nine recovered words in the eye-to-midpoint calculation.
+        for i in (176, 178, 179, 182, 183, 184, 185, 186, 188):
+            assert body[4*i:4*i+4] == orig[4*i:4*i+4]
         dest.write_bytes(body)
 
 if __name__ == '__main__':
