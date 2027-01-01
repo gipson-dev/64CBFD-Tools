@@ -13,7 +13,7 @@ SOURCE = ROOT / 'conker/src/game/generated_193430.c'
 OUT = ROOT / 'conker/build/game-quad-15166268-study'
 NAME = 'func_15166268'
 ENTRY = 0x15166268
-BOUND_HASH = '0f1a1597d273aef3beec6f5eeb7357170e3bea051924bdf839887edc9da9f930'
+BOUND_HASH = '67f96a8a2083cc18d1cf0fa9e74a79c0236b5b041d74692f0da78a9e39f4f4c9'
 # Retail MIPS output in case order, 64 command bytes then the entire 168-byte record.
 OUTPUT_HASH = 'fa5058f4d80416d1ddb590d3531d5ae8874c9c1168e091074302f84bff77500d'
 
@@ -86,6 +86,8 @@ class QuadLayout(unittest.TestCase):
         self.assertEqual([i for i in diff if i < 200], [107])
         self.assertEqual(words[357:], original[357:])
         # The two cosine calls now spill the prior results in their delay slots.
+        # The two stack stores surrounding the first pitch call match retail.
+        self.assertEqual(words[219:223], original[219:223])
         self.assertEqual(words[223:232], original[223:232])
         self.assertEqual((words[228], words[231]), (0xE7A00078, 0xE7A0007C))
         # Track the remaining gap to retail's two pre-loop coefficient loads.
@@ -95,7 +97,7 @@ class QuadLayout(unittest.TestCase):
 
         self.assertEqual(coefficient_loads(original), [(239, 120), (240, 124)])
         self.assertEqual(coefficient_loads(words), [(249, 124), (263, 120), (304, 124), (318, 120)])
-        self.assertEqual(len(diff), 116)
+        self.assertEqual(len(diff), 114)
         self.assertEqual(hashlib.sha256(body).hexdigest(), BOUND_HASH)
         (OUT / 'bound.bin').write_bytes(body)
 
