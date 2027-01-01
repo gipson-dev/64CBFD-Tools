@@ -50,7 +50,7 @@ def read_c_string(data, offset):
     return data[offset:end].decode("ascii")
 
 
-def parse_object(path, *, bss_symbol=None):
+def parse_object(path, *, bss_symbol=None, data_symbol=None):
     data = Path(path).read_bytes()
     header = ELF_HEADER.unpack_from(data)
     ident = header[0]
@@ -106,19 +106,25 @@ def parse_object(path, *, bss_symbol=None):
             "section": values[5],
         })
 
-    # The fitted slice emits text only. Bind references to the original
-    # zero-fill section as a unit, leaving all instruction addends intact.
-    bss_index = None
-    if bss_symbol is not None:
-        bss = by_name.get(".bss")
-        if not bss or bss["type"] != 8 or bss["flags"] != 3 or not bss["size"]:
-            raise ValueError("expected nonempty writable SHT_NOBITS .bss")
+    # Text-only slices reference data owned by the retail linker layout.
+    # Bind section symbols as units. Preserve every compiler addend.
+    bases = {}
+    for name, target, section_type, description in (
+        (".bss", bss_symbol, 8, "SHT_NOBITS"),
+        (".data", data_symbol, 1, "SHT_PROGBITS"),
+    ):
+        if target is None:
+            continue
+        section = by_name.get(name)
+        if (not section or section["type"] != section_type
+                or section["flags"] != 3 or not section["size"]):
+            raise ValueError(f"expected nonempty writable {description} {name}")
         matches = [i for i, sym in enumerate(symbols)
-                   if sym["section"] == bss["index"] and sym["type"] == 3
-                   and sym["value"] == 0 and sym["name"] == ".bss"]
-        if len(matches) != 1 or not re.fullmatch(r"[A-Za-z_]\w*", bss_symbol):
-            raise ValueError("invalid .bss section binding")
-        bss_index = matches[0]
+                   if sym["section"] == section["index"] and sym["type"] == 3
+                   and sym["value"] == 0 and sym["name"] == name]
+        if len(matches) != 1 or not re.fullmatch(r"[A-Za-z_]\w*", target):
+            raise ValueError(f"invalid {name} section binding")
+        bases[matches[0]] = (name, target)
 
     relocations = defaultdict(list)
     for section in sections:
@@ -136,10 +142,10 @@ def parse_object(path, *, bss_symbol=None):
                     f"unsupported relocation type {relocation_type} at "
                     f"0x{relocation_offset:X}"
                 )
-            if symbol_index == bss_index:
+            if symbol_index in bases:
+                name, symbol_name = bases[symbol_index]
                 if RELOCATION_NAMES[relocation_type] not in ("R_MIPS_HI16", "R_MIPS_LO16"):
-                    raise ValueError("unsupported .bss section reference")
-                symbol_name = bss_symbol
+                    raise ValueError(f"unsupported {name} section reference")
             else:
                 symbol_name = symbols[symbol_index]["name"]
             relocations[relocation_offset].append(
@@ -397,8 +403,10 @@ def emit_padded_assembly(
     preserve_relocation_order=(),
     literal_objects=(),
     bss_symbol=None,
+    data_symbol=None,
 ):
-    text, compiled, relocations = parse_object(object_path, bss_symbol=bss_symbol)
+    text, compiled, relocations = parse_object(
+        object_path, bss_symbol=bss_symbol, data_symbol=data_symbol)
     if internal_labels and set(compiled) & set(internal_labels):
         raise ValueError(
             "internal labels must not have separate compiled function bodies: "
@@ -629,6 +637,7 @@ def main():
         "--filename",
         help="filename key used to select guarded word patches",
     )
+    parser.add_argument("--data-symbol", help="Retail base of the primary object .data section")
     parser.add_argument("--bss-symbol", help="Retail base of the primary object .bss section")
     parser.add_argument(
         "--rodata-symbol",
@@ -673,6 +682,7 @@ def main():
             filename=args.filename,
             rodata_symbol=args.rodata_symbol,
             bss_symbol=args.bss_symbol,
+            data_symbol=args.data_symbol,
             preserve_relocation_order=args.preserve_relocation_order,
             literal_objects=literal_objects,
             internal_labels=internal_labels,

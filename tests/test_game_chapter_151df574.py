@@ -101,20 +101,6 @@ SOURCE = 'src/game/generated_20AE20.c'
 NAME = 'func_151DF574'
 
 
-def guard_rows(raw, refs):
-    # Only the four static bytes need binding to the retail data section.
-    rows = []
-    for i, word in enumerate(struct.unpack('>625I', raw)):
-        rel = refs.get(4*i, [])
-        old = ':'.join(rel[0]) if rel else '-'
-        assert len(rel) <= 1
-        bound = old.replace(':.data', ':D_8008FF24')
-        if old != bound:
-            rows.append(f'generated_20AE20,func_151DF574,0x{i*4:X},0x{word:08X},0x{word:08X},'
-                        f'{old},{bound},Bind chapter selector local state to retail data,,,false')
-    return rows
-
-
 def compile_candidate():
     from tools.experiments.game_actor_state_tick_integration import symbol_rows
     from tools.experiments.game_paired_ground_constructor_match import payload
@@ -134,6 +120,15 @@ def compile_candidate():
         src.write_text(text)
         subprocess.run(args[:-3]+['-o', str(obj), str(src)], cwd=C, check=True)
         raw, refs = payload(obj, NAME)
+        from tools.pad_generated_object import parse_object
+        text_bytes, functions, bound = parse_object(obj, data_symbol="D_8008FF24")
+        start = functions[NAME]["value"]
+        assert text_bytes[start:start + len(raw)] == raw
+        assert all(bound[start + offset] == [
+            (kind, "D_8008FF24" if sym == ".data" else sym) for kind, sym in pairs
+        ] for offset, pairs in refs.items())
+        with unittest.TestCase().assertRaisesRegex(ValueError, "section binding"):
+            parse_object(obj, data_symbol="D_8008FF24+4")
         data = Path(tmp)/'state.bin'
         subprocess.run(['mips-linux-gnu-objcopy', '-O', 'binary', '-j', '.data', obj, data], check=True)
         # Four state words, the neighboring four signed offsets and section padding.
@@ -144,7 +139,8 @@ def compile_candidate():
     assert symbols['D_8008FF24'] == 0x8008FF24
     symbols['.data'] = symbols['D_8008FF24']
     guards = [r for r in (C/'retail_word_patches.us.csv').read_text().splitlines() if f',{NAME},' in r]
-    assert guard_rows(raw, refs) == guards and len(guards) == 44
+    assert not guards
+    assert sum(sym == '.data' for pairs in refs.values() for _, sym in pairs) == 44
     from tools.experiments.game_actor_state_tick_integration import elf_slot_offset
     linked = elf_slot_offset(elf, ENTRY, 2500)
     retail = ROM.read_bytes()[0x20CA24:0x20D3E8]
