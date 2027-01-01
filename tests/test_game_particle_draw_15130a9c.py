@@ -21,7 +21,9 @@ def rename(word, mapping, shifts):
 def schedule(raw):
     words = struct.unpack('>568I', raw)
     order = list(range(568))
-    order[92:108] = [103, 104, 95, 92, 93, 94, 96, 98, 97, 99, 100, 101, 102, 107, 105, 106]
+    # Place the view table address around the scale load, then interleave
+    # the view index calculation with the projected width product.
+    order[91:103] = [96, 91, 92, 97, 93, 94, 95, 99, 100, 98, 101, 102]
     order[176], order[178] = 178, 176
     order[421:435] = [422, 424, 432, 427, 421, 423, 425, 428, 426, 429, 434, 430, 433, 431]
     assert sorted(order) == list(range(568))
@@ -311,13 +313,18 @@ class ParticleDrawTest(unittest.TestCase):
                            cwd=C, check=True, capture_output=True)
             raw, refs = payload(obj, FN)
         symbols = {n: r[1] for _, n, r, _ in symbol_rows(cls.elf) if n}
+        fitted, bindings = payload(C / 'build/src/game/generated_15D730.c.o', FN)
+        adjusted, order = schedule(raw)
+        if adjusted != fitted or {4*i: refs[4*j] for i, j in enumerate(order) if 4*j in refs} != bindings:
+            raise AssertionError('Particle schedule or relocation bindings differ from the fitted object')
         cls.raw = struct.pack('>568I', *bound_blob(raw, refs, symbols))
 
     def test_schedule_and_callbacks(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         '57371460301983f930bcae3922d4dbde2956d1f9d6795ea8b4719ec09d3156c6')
+                         '4f39b45a8919929f392a09acfce5d7d01f5ae6d1931f624609db17c4b372b348')
         # Material extraction and rectangle stack slots now match IDO directly.
         self.assertEqual(self.raw[20*4:25*4], self.gold[20*4:25*4])
+        self.assertEqual(self.raw[103*4:106*4], self.gold[103*4:106*4])
         self.assertEqual(schedule(self.raw)[0], self.gold)
         start = elf_slot_offset(self.elf, ENTRY, 2272)
         self.assertEqual(self.elf[start:start+2272], self.gold)
