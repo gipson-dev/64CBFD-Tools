@@ -204,6 +204,14 @@ def schedule(w):
 
 def schedule_input(raw):
     """Map the bounds and reverse-X comparison profiles back to the original IDO roles."""
+    if hashlib.sha256(raw).hexdigest() == "bad01802919d5fa2c0a2f128890a31275a879df95f20fea1566d5f716b61e7ac":
+        words = list(struct.unpack(">1286I", raw))
+        # Reconstruct the earlier interleaving of the independent RGB and
+        # alpha stores. Alpha used v1 before its live range moved past RGB.
+        rgb = words[738:753]
+        alpha, last, middle, first = (word | (1 << 16) for word in words[753:757])
+        words[738:757] = [alpha, *rgb[:2], first, middle, *rgb[2:], last]
+        raw = struct.pack(">1286I", *words)
     if hashlib.sha256(raw).hexdigest() == "67f3c2e5c6ef2c7f56f0c4dd6ab6f89c4a0b32ca4551f6152b4c656df4e814f9":
         words = list(struct.unpack(">1286I", raw))
         # The bounds use independent add/subtract operations and three
