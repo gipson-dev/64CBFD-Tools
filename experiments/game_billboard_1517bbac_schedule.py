@@ -243,31 +243,56 @@ def schedule_input(raw):
     return struct.pack(">1286I", *words)
 
 
+def frame_schedule(raw, refs):
+    """Recover the prior channel setup and phase-loop order with its bindings."""
+    if hashlib.sha256(raw).hexdigest() != "b535de696d8e3a1200a1223b9cd591c005d117345949faa535839536d4183937":
+        return raw, refs
+    # Map each previous position to the matching instruction in the new build.
+    source = list(range(1286))
+    source[520:541] = [
+        529, 520, 522, 523, 524, 530, 531, 532, 525, 533, 534,
+        528, 535, 521, 536, 538, 539, 526, 527, 540, 537,
+    ]
+    # The index shift now runs only on the phase-update path. The intervening
+    # callback block moves one word earlier, including its three call sites.
+    source[918:924] = [1018, 919, 918, 920, 922, 921]
+    source[924:1016] = range(923, 1015)
+    source[1016:1027] = [1019, 1020, 1021, 1015, 1016, 1017, 1024, 1025, 1026, 1022, 1023]
+    assert sorted(source) == list(range(1286))
+    current = struct.unpack(">1286I", raw)
+    previous = [current[j] for j in source]
+    previous[917] += 1
+    previous[1013] -= 1
+    bindings = {4 * i: refs[4 * j] for i, j in enumerate(source) if 4 * j in refs}
+    return struct.pack(">1286I", *previous), bindings
+
+
 def rows(raw, refs):
-    canonical = schedule_input(raw)
+    previous, bindings = frame_schedule(raw, refs)
+    canonical = schedule_input(previous)
     if (
         hashlib.sha256(canonical).hexdigest()
         != "83df1876f05a1bd2ba89ee824b5ddbc7553d238f8298329de07e9e581693e2a7"
-        or hashlib.sha256(repr(sorted(refs.items())).encode()).hexdigest()
+        or hashlib.sha256(repr(sorted(bindings.items())).encode()).hexdigest()
         != "450f823fec563fb8d92936bf5fe454d0d3c15ef1215b12e2e344a31d4da61e63"
     ):
         raise ValueError("billboard IDO payload or relocation drift")
 
-    def rel(i):
-        r = refs.get(i * 4, [])
+    def rel(i, table=refs):
+        r = table.get(i * 4, [])
         assert len(r) <= 1
         return ":".join(r[0]) if r else "-"
 
     w = struct.unpack(">1286I", raw)
     for i, (j, b) in enumerate(zip(order(), schedule(struct.unpack(">1286I", canonical)))):
-        if w[i] == b and rel(i) == rel(j):
+        if w[i] == b and rel(i) == rel(j, bindings):
             continue
         reason = (
             "Restore billboard register allocation and spill slots"
             if i == j
             else "Restore billboard instruction order and register allocation"
         )
-        yield f"generated_1A89B0,func_1517BBAC,0x{i*4:03X},0x{w[i]:08X},0x{b:08X},{rel(i)},{rel(j)},{reason},,,false"
+        yield f"generated_1A89B0,func_1517BBAC,0x{i*4:03X},0x{w[i]:08X},0x{b:08X},{rel(i)},{rel(j, bindings)},{reason},,,false"
 
 
 if __name__ == "__main__":
