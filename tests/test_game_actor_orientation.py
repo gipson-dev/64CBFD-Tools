@@ -266,6 +266,7 @@ class ActorOrientationTests(unittest.TestCase):
         counts = {
             "eb85eb130abccb23a9daf51ac81f773a83a87be40093ecac20dd38cbe6004bd6": 478,
             "26882c0f666af5339b2672865a0ab2e5b271629adb90aba66cc214c8e89de96c": 470,
+            "b8b8868e94e9d2864ba1861bd0f1fcc79249c729e443ddaca300d2f4f1cc89d0": 466,
         }
         self.assertEqual(len(rows), counts[hashlib.sha256(self.raw).hexdigest()])
         code, bindings = padded
