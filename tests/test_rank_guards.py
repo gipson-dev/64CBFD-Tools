@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rank_guards import classify
+from rank_guards import classify, shifted_run
 
 
 def row(offset, before, after, refs="-"):
@@ -46,3 +46,27 @@ class GuardRankingTests(unittest.TestCase):
         change = row(0, 0x46006032, 0x460C0032)
         change["omit"] = "true"
         self.assertEqual(classify([change])[0], "length edits")
+
+    def test_shift_preserves_relocations_and_direction(self):
+        # A call moves with its target between two ordinary instructions.
+        changes = [row(0, 1, 4), row(4, 0x0C000000, 1),
+                   row(8, 3, 0x0C000000), row(12, 4, 3)]
+        changes[1]["expected_relocations"] = "R_MIPS_26:cleanup"
+        changes[2]["replacement_relocations"] = "R_MIPS_26:cleanup"
+        self.assertEqual(shifted_run(reversed(changes)), (3, 3, 1, 0))
+        for change in changes:
+            for suffix in ("", "_relocations"):
+                a, b = "expected" + suffix, "replacement" + suffix
+                change[a], change[b] = change[b], change[a]
+        self.assertEqual(shifted_run(changes), (3, 3, -1, 4))
+        for refs in ("R_MIPS_26:other", "", "-"):
+            changes[2]["expected_relocations"] = refs
+            self.assertIsNone(shifted_run(changes))
+
+    def test_shift_boundaries(self):
+        changes = [row(4*i, i+1, i) for i in range(7)]
+        self.assertEqual(shifted_run(changes), (6, 6, 1, 0))
+        self.assertIsNone(shifted_run(changes[:3] + changes[4:]))
+        self.assertIsNone(shifted_run(changes[:3] + [row(12, 3, 3)] + changes[4:]))
+        for key, value in (("omit", "true"), ("insert_after", "0x00000000")):
+            self.assertIsNone(shifted_run(changes + [dict(row(40, 1, 1), **{key: value})]))

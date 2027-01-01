@@ -1,12 +1,15 @@
 """Rank US guard groups for investigation. Run from conker with
 python -B ../tools/rank_guards.py > build/guard-ranking.csv
 
+Use --shifts for fixed-size groups ranked by fewest unexplained edits,
+then longest run. Positive shifts move toward higher fitted offsets.
 A permutation preserves the multiset of guarded words with relocation metadata.
 It suggests scheduling work, but proves neither independence nor C equivalence.
 Stack and address pairs describe instruction fields only. Check live ranges,
 loads, aliasing and relocation binding before changing any source.
 Within a class prefer smaller changed spans and shorter routines.
 """
+import argparse
 import csv
 import sys
 from collections import Counter, defaultdict
@@ -109,7 +112,67 @@ def classify(rows):
     return kind, len(changes), (max(offsets) - min(offsets)) // 4 + 1
 
 
+def shifted_run(rows):
+    """Find the longest contiguous move among explicitly changed, fixed-size sites.
+
+    Return (run length, total hits at this displacement, signed word shift,
+    first raw byte offset). Missing relocation evidence breaks a run. A resize
+    changes the offset basis, so it needs a separate raw/fitted alignment.
+    """
+    sites = {}
+    for row in rows:
+        if parse_optional_bool(row["omit"]) or parse_optional_word(row["insert_after"]) is not None:
+            return None
+        old, new = (signature(row, side) for side in ("expected", "replacement"))
+        if old != new and old[1] is not None and new[1] is not None:
+            sites[int(row["offset"], 0)] = old, new
+
+    best = None
+    for words in range(-8, 9):
+        if not words:
+            continue
+        delta = words * 4
+        hits = sorted(i for i, (old, _) in sites.items()
+                      if i + delta in sites and old == sites[i + delta][1])
+        start = None
+        for n, offset in enumerate(hits):
+            if n == 0 or offset != hits[n - 1] + 4:
+                start = offset
+            length = (offset - start) // 4 + 1
+            if length >= 3:
+                score = (length, len(hits), -abs(words), -start, words)
+                if best is None or score > best:
+                    best = score
+    if best:
+        length, total, _, start, words = best
+        return length, total, words, -start
+    return None
+
+
+def report_shifts(groups, owners):
+    ranked = []
+    for key, rows in groups.items():
+        run = shifted_run(rows)
+        if run is None:
+            continue
+        length, total, shift, start = run
+        kind, edits, _ = classify(rows)
+        owner = owners[key]
+        priority = (edits - total, -length, abs(shift), key)
+        ranked.append((priority, [owner["section"], *key, kind, edits, total,
+                                  length, shift, hex(start), hex(start + 4 * shift)]))
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(["rank", "section", "filename", "function", "class", "edits",
+                     "shifted_sites", "run_words", "shift_words", "raw_start", "fitted_start"])
+    for rank, (_, fields) in enumerate(sorted(ranked), 1):
+        writer.writerow([rank, *fields])
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--shifts", action="store_true",
+                        help="rank contiguous moves of at least three words within eight words")
+    args = parser.parse_args()
     with open("progress.csv", newline="") as stream:
         owners = {(r["filename"], r["function"]): r for r in csv.DictReader(stream)
                   if r["version"] == "us" and r["language"] == "c"}
@@ -117,6 +180,8 @@ def main():
     with open("retail_word_patches.us.csv", newline="") as stream:
         for row in csv.DictReader(stream):
             groups[row["filename"], row["function"]].append(row)
+    if args.shifts:
+        return report_shifts(groups, owners)
     priority = ["permutation", "reversed comparison", "FP operand swap", "stack spill pair",
                 "base displacement pair", "register fields", "relocation only", "mixed",
                 "length edits", "check-only"]
