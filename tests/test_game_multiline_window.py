@@ -109,7 +109,10 @@ class MultilineWindowTests(unittest.TestCase):
         with (game/'retail_word_patches.us.csv').open(newline='') as f:
             rows=[r for r in csv.DictReader(f) if r['function']==name]
         changed=[i for i in range(0,804,4) if raw[i:i+4]!=fitted[i:i+4]]
-        self.assertEqual(len(changed),60)
+        self.assertIn('-Wab,-nosymregs',cmd)
+        self.assertEqual(len(changed),58)
+        # Both origin subtractions now issue directly after scan initialization.
+        self.assertEqual(raw[0x74:0x7C], fitted[0x74:0x7C])
         self.assertEqual([int(r['offset'],0) for r in rows],changed)
         for i,row in zip(changed,rows):
             self.assertEqual(int(row['expected'],0),struct.unpack_from('>I',raw,i)[0])
