@@ -45,7 +45,7 @@ class CameraOrbitTests(unittest.TestCase):
     def test_orbit_guards(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_15122440']
-        self.assertEqual(len(rows), 51)
+        self.assertEqual(len(rows), 50)
         raw = list(self.words)
         offsets = set()
         for row in rows:
@@ -89,6 +89,10 @@ class CameraOrbitTests(unittest.TestCase):
         fitted, bindings = payload(self.root/'build/src/game/generated_14F8F0.c.o', name)
         self.assertEqual(refs, bindings)
         self.assertEqual(len(raw), 1344)
+        # The two offset stores now precede the independent stack reload.
+        self.assertEqual(struct.unpack_from(">3I", raw, 0x234),
+                         (0x46080282, 0xE7A4006C, 0xE7AA0070))
+        self.assertEqual(struct.unpack_from(">I", raw, 0x244)[0], self.words[145])
         # The entire range/height calculation through the return is direct.
         self.assertEqual(raw[318*4:], struct.pack('>18I', *self.words[318:]))
         changes = {i: (int.from_bytes(raw[i:i+4], 'big'), int.from_bytes(fitted[i:i+4], 'big'))
