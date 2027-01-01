@@ -125,7 +125,7 @@ def corpus():
     for active,match,rm in itertools.product((0,1),(False,True),range(4)):yield Case(active=active,selector_match=match,rm=rm,seed=rm)
     for value,rm in itertools.product((0,0x80000000,1,0x80000001,0x7f7fffff,0xff7fffff,0x7f800000,0xff800000,0x7fc12345,0x4f000000,0xcf000000),range(4)):yield Case(coords=(value,)*3,samples=(value,)*4,rm=rm)
     for count in range(3):yield Case(timers=(1,-1,1),delta=0,rng=(count,))
-def main():
+def main(*, direct=False):
     fp.main();programs=streams();seen=[set(),set(),set()];count=0;bursts=set();pads=set()
     for c in corpus():
         states=[]
@@ -133,8 +133,8 @@ def main():
         a,b,n=states;assert (a.memory,a.r,a.f,a.hi,a.lo,a.fcsr,a.condition,a.trace,a.calls)==(n.memory,n.r,n.f,n.hi,n.lo,n.fcsr,n.condition,n.trace,n.calls)
         assert (a.memory,a.calls,a.observations,a.fp_events,a.fcsr)==(b.memory,b.calls,b.observations,b.fp_events,b.fcsr)
         bursts.add(sum(t==BURST for t,_ in a.calls));pads.update(packet[0][5] for t,packet in ((t,ob[1]) for (t,_),ob in zip(a.calls,a.observations)) if t==HEADER);count+=1
-    assert seen[0]==seen[2]==set(range(ENTRY,ENTRY+964,4))-{ENTRY+4*j for j in (29,132,173,177)} and seen[1]==set(range(ENTRY,ENTRY+960,4))-{ENTRY+4*j for j in (29,132,173,177)}
+    assert seen[0]==seen[2]==set(range(ENTRY,ENTRY+964,4))-{ENTRY+4*j for j in (29,132,173,177)} and seen[1]==set(range(ENTRY,ENTRY+(964 if direct else 960),4))-{ENTRY+4*j for j in (29,132,173,177)}
     assert {0,2,3,4}<=bursts and len(pads)>1
-    row=dict(cases=count,executions=count*3,original_words_reached=237,raw_words_reached=236,unreachable_duplicate_and_nonzero_divisor_break_words=[29,132,173,177],all_four_rounding_modes=True,burst_counts=sorted(bursts),all_three_narrowed_signed_timers_and_fresh_delta_reads=True,invalid_actor_and_selector_expire_record=True,cached_actor_retained_across_public_state_mutations=True,all_6_header_12_coordinate_and_4_color_bytes_compared_at_calls=True,uninitialized_header_byte5_guest_values=len(pads),all_11_12_and_5_word_packets_and_live_tags=True,opaque_providers_mutate_public_and_exposed_packets=True,normalized_literal_all_register_memory_FP_status_and_accesses_equal=True,raw_all_memory_calls_packets_and_FP_events_equal=True,masked_SSE_only=True,hardware_traps_or_gameplay_acceptance_claimed=False,source_installed=False,matching_credit=0)
+    row=dict(cases=count,executions=count*3,original_words_reached=237,raw_words_reached=len(seen[1]),unreachable_duplicate_and_nonzero_divisor_break_words=[29,132,173,177],all_four_rounding_modes=True,burst_counts=sorted(bursts),all_three_narrowed_signed_timers_and_fresh_delta_reads=True,invalid_actor_and_selector_expire_record=True,cached_actor_retained_across_public_state_mutations=True,all_6_header_12_coordinate_and_4_color_bytes_compared_at_calls=True,uninitialized_header_byte5_guest_values=len(pads),all_11_12_and_5_word_packets_and_live_tags=True,opaque_providers_mutate_public_and_exposed_packets=True,normalized_literal_all_register_memory_FP_status_and_accesses_equal=True,raw_all_memory_calls_packets_and_FP_events_equal=True,masked_SSE_only=True,hardware_traps_or_gameplay_acceptance_claimed=False,source_installed=False,matching_credit=0)
     (p.O/'semantic-screen.json').write_text(json.dumps(row,indent=2)+'\n');print(json.dumps(row),flush=True)
 if __name__=='__main__':main()
