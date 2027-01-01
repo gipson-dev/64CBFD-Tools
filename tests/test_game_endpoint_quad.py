@@ -1,6 +1,7 @@
 """Check endpoint callbacks through their own US dispatch table slots."""
 import csv
 import math
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -291,21 +292,14 @@ class ShortSegmentQuadTests(EndpointQuadTests):
         (2., 1., (0., 0., 0.), (1., 0., 0.), (0., 0., 13.), 64.),
     )
 
-    def test_word_guards(self):
-        with (C/'retail_word_patches.us.csv').open() as ledger:
-            rows = [r for r in csv.DictReader(ledger) if r['function'] == self.symbol]
-        self.assertEqual(len(rows), 11)
-        raw = self.code.copy()
-        for row in rows:
-            i = int(row['offset'], 0) // 4
-            self.assertEqual(self.code[i], int(row['replacement'], 0))
-            self.assertEqual((row['expected_relocations'], row['replacement_relocations']), ('-', '-'))
-            raw[i] = int(row['expected'], 0)
-        self.assertEqual(raw[93:95], [0xE7B40068, 0xE7B60064])
-        self.assertEqual(self.code, raw[:93] + raw[95:105] + raw[93:95] + raw[105:])
-        # The intervening FP arithmetic cannot write memory, f20 or f22.
-        for op in raw[95:105]:
-            if op:
-                self.assertEqual(op >> 21, 0x230)
-                self.assertIn(op & 63, (0, 1, 2, 3))
-                self.assertNotIn(op >> 6 & 31, (20, 22))
+    def test_direct_compiler_output(self):
+        obj = f'build/src/game/{self.owner}.c.o'
+        plan = subprocess.check_output(['make', '-Bn', obj], cwd=C, text=True,
+                                       stderr=subprocess.PIPE)
+        cmd = next(shlex.split(line) for line in plan.splitlines()
+                   if f' -o {obj}.compact ' in line
+                   and line.endswith(f' src/game/{self.owner}.c'))
+        with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
+            raw = Path(tmp) / 'quad.o'
+            subprocess.run([*cmd[:-2], raw, cmd[-1]], cwd=C, check=True)
+            self.assertEqual(payload(raw, self.symbol), payload(C / obj, self.symbol))
