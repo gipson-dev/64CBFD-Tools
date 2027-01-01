@@ -122,7 +122,7 @@ def controls():
         'wrong_growth_scale':b.replace('parameters[11] *','parameters[9] *'),
         'wrong_sentinel':b.replace('parameters[12] = -9999','parameters[12] = -9998'),
         'wrong_switch_value':b.replace('= parameters[13];','= parameters[11];'),
-        'wrong_color':b.replace('parameters[7] * time','parameters[6] * time'),
+        'wrong_color':b.replace('parameters[7] *','parameters[6] *'),
         'missing_color_byte':b.replace('effect[0x40] = ',''),
         'first_ramp_wins':b.replace('if (time < parameters[8])','else if (time < parameters[8])'),
     }
