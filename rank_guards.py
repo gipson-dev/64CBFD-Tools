@@ -16,6 +16,16 @@ def signature(row, side):
     return int(row[side], 0), repr(parse_relocation_spec(row[side + "_relocations"]))
 
 
+def reversed_comparison(before, after):
+    """BEQ/BNE and their likely forms compare rs and rt symmetrically."""
+    word, relocations = before
+    if word >> 26 not in (4, 5, 20, 21):
+        return False
+    rs, rt = (word >> 21) & 31, (word >> 16) & 31
+    swapped = (word & 0xFC00FFFF) | (rt << 21) | (rs << 16)
+    return rs != rt and after == (swapped, relocations)
+
+
 def classify(rows):
     changes = []
     structural = False
@@ -35,6 +45,8 @@ def classify(rows):
         kind = "permutation"
     elif all(a[0] == b[0] for a, b in zip(before, after)):
         kind = "relocation only"
+    elif all(reversed_comparison(a, b) for a, b in zip(before, after)):
+        kind = "reversed comparison"
     elif all(a[1] == b[1] and a[0] >> 26 == b[0] >> 26
              and (a[0] & (0x7ff if a[0] >> 26 == 0 else 0xffff))
              == (b[0] & (0x7ff if b[0] >> 26 == 0 else 0xffff))
@@ -54,7 +66,7 @@ def main():
     with open("retail_word_patches.us.csv", newline="") as stream:
         for row in csv.DictReader(stream):
             groups[row["filename"], row["function"]].append(row)
-    priority = ["permutation", "register fields", "relocation only", "mixed",
+    priority = ["permutation", "reversed comparison", "register fields", "relocation only", "mixed",
                 "length edits", "check-only"]
     ranked = []
     for key, rows in groups.items():
