@@ -143,7 +143,7 @@ class PairedEmitterTests(unittest.TestCase):
         self.raw = self.retail.copy()
         with (root / 'retail_word_patches.us.csv').open(newline='') as stream:
             rows = [r for r in csv.DictReader(stream) if r['function'] == SYMBOL]
-        self.assertEqual(len(rows), 252)
+        self.assertEqual(len(rows), 250)
         for row in rows:
             offset = int(row['offset'], 0)
             self.assertEqual(offset % 4, 0)
@@ -156,7 +156,7 @@ class PairedEmitterTests(unittest.TestCase):
             self.raw[offset // 4] = int(row['expected'], 0)
         # Independently recorded from the unpadded IDO object.
         self.assertEqual(hashlib.sha256(struct.pack('>682I', *self.raw)).hexdigest(),
-                         '901c2bbb82e453eea17f80700cf088f12d6bf92fe3d07c21a2db883f5751a2fe')
+                         '70a0e73dd1b3bbde0e7068d9606ef1f5165e7488325866f065a026349024450d')
 
         # IDO now delays the aim flag load until the final ray component.
         # The projection loads through t8 and stores at sp+408. Neither
@@ -168,5 +168,21 @@ class PairedEmitterTests(unittest.TestCase):
             0xE7AA0198,  # swc1 f10,408(sp)
         ])
         self.raw[249:253] = [self.raw[i] for i in (250, 252, 251, 249)]
+        # The mask at sp+224 and color bytes at sp+214..219 are disjoint
+        # from the link load at sp+452. Check the exact schedule before
+        # swapping the local t4 mask and t6 final color temporaries. The
+        # load redefines t6 and word 649 redefines t4 before its next use.
+        self.assertEqual(self.raw[628:643], [
+            0x241800FF, 0xA3AD00D6, 0xA3B800D7, 0x3C0C0020, 0x240E00FF,
+            0x241900FF, 0x240B00FF, 0x240F00FF, 0x358C0004, 0xA3AE00DB,
+            0x8FAE01C4, 0xA3B900D8, 0xA3AB00D9, 0xA3AF00DA, 0xAFAC00E0,
+        ])
+        self.assertEqual(self.raw[649], 0x240C0007)
+        for i in (631, 632, 636, 637, 642):
+            self.raw[i] ^= (12 ^ 14) << 16
+        self.raw[636] ^= (12 ^ 14) << 21
+        self.raw[628:643] = [self.raw[i] for i in (
+            631, 636, 629, 628, 633, 634, 635, 632, 642, 638, 630, 639, 640, 641, 637
+        )]
         self.assertEqual(sum(a != b for a, b in zip(self.raw, self.retail)), 250)
         self.check_paths()
