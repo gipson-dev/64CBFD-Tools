@@ -40,8 +40,12 @@ def derive(raw):
         seq=[out[i]for i in slots]
         assert all(w>>26==9 and(w>>21&31)==(w>>16&31)for w in seq)
         assert {w>>16&31 for w in seq}=={5,7,8}
-        assert seq==[0x25080008,0x24E70001,0x24A5000C] if slots[0]==44 else seq==[0x25080008,0x24E70001,0x24A5000C]
-        for i,w in zip(slots,seq[1:]+seq[:1]):out[i]=w
+        # The installed loop advances the destination first. The older
+        # frozen compiler fixture advances the input first.
+        ordered=[0x24E70001,0x24A5000C,0x25080008]
+        if seq != ordered:
+            assert seq==ordered[-1:]+ordered[:-1]
+            for i,w in zip(slots,ordered):out[i]=w
     assert out[221]==0x15600007 and out[222]==0x00601025 and out[229:]==[0x8FB00004,0x03E00008,0x27BD0008]
     # The flag now lives in ABI return register v0. Original flags&8 branch
     # restores s0 in its taken likely delay; otherwise it restores at word229.
@@ -58,7 +62,7 @@ def compare(raw,truth):
 def main():
     dest=O/'proof-v14.json';assert not dest.exists()
     raw=tuple(bound_blob(*payload(O/'candidate-v12c-owner.o',FN),SYMBOLS));truth=struct.unpack('>232I',(O/'original-target.bin').read_bytes());compare(raw,truth)
-    changed=[i for i,(a,b)in enumerate(zip(raw,truth))if a!=b];assert len(changed)==25
+    changed=[i for i,(a,b)in enumerate(zip(raw,truth))if a!=b];assert len(changed) in (19,25)
     # Negative edits cover memory stride/signedness, endpoint-copy stores,
     # condition, live saves and the original delay-slot behavior.
     rejected=[]
@@ -67,6 +71,6 @@ def main():
         try:compare(tuple(bad),truth)
         except AssertionError:rejected.append(dict(label=name,index=i))
         else:raise AssertionError(('ineffective control',name))
-    row=dict(passed=True,function=FN,raw_words=232,retail_words=232,frame=8,direct_words=207,derived_guard_words=25,insertions=0,omissions=0,slot_growth=0,all_memory_accesses_ordered_and_retained=True,all_FP_conversions_literal_and_ordered=True,closed_previous_key_and_flag_cursor_lifetimes=True,independent_GPR_update_cycles=[[44,46,47],[62,63,65]],epilogue_two_edges_checked=True,effective_controls=rejected,source_SHA256=sha(O/'candidate-v12c.c'),raw_SHA256=sha(O/'candidate-v12c-owner.o'),scope=__doc__,source_installed=False,new_matching_credit=0)
+    row=dict(passed=True,function=FN,raw_words=232,retail_words=232,frame=8,direct_words=232-len(changed),derived_guard_words=len(changed),insertions=0,omissions=0,slot_growth=0,all_memory_accesses_ordered_and_retained=True,all_FP_conversions_literal_and_ordered=True,closed_previous_key_and_flag_cursor_lifetimes=True,independent_GPR_update_cycles=[[44,46,47],[62,63,65]] if len(changed)==25 else [],epilogue_two_edges_checked=True,effective_controls=rejected,source_SHA256=sha(O/'candidate-v12c.c'),raw_SHA256=sha(O/'candidate-v12c-owner.o'),scope=__doc__,source_installed=False,new_matching_credit=0)
     dest.write_text(json.dumps(row,indent=2)+'\n');print(json.dumps({k:v for k,v in row.items()if k not in('effective_controls','scope')}),flush=True)
 if __name__=='__main__':main()

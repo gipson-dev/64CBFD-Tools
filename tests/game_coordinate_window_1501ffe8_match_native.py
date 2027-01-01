@@ -39,7 +39,7 @@ __attribute__((noinline,noclone)) s32 cbfd_coordinate_caller(f32(*matrix)[3],u8*
         'Z-axis':('((SequenceFrameKey49D30 *)keys)[current].z','((SequenceFrameKey49D30 *)keys)[current].y'),
         'first-endpoint':('matrix[0][0] = matrix[1][0];','matrix[0][0] = matrix[2][0];'),
         'last-endpoint':('matrix[3][2] = matrix[2][2];','matrix[3][2] = matrix[1][2];'),
-        'copy-step':('current++, destination++','current += 2, destination++'),
+        'copy-step':('current++','current += 2'),
         'return-flags':('return flags;','return flags + 1;'),
     }
     profiles={};controls=[]
