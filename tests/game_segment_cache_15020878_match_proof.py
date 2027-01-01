@@ -66,12 +66,23 @@ class Symbolic(Oracle):
         self.f[:20]=[0xA5000000+self.symbolic_calls*32+j for j in range(20)]
         self.hi,self.lo=0xA5000010,0xA5000011
     def merge_zero(self,pc,w):
-        assert w>>26==17 and(w>>21&31)==8 and(w>>16&31)==1
-        target=pc+4+4*(((w&65535)^32768)-32768);assert target==pc+16
+        assert w>>26==17 and(w>>21&31)==8 and(w>>16&31) in (1,3)
+        target=pc+4+4*(((w&65535)^32768)-32768)
+        if (w>>16&31)==3:
+            # BC1TL executes the delay load only for zero distance. The
+            # nonzero path repeats it after SQRT.S and ADD.S. Neither FP
+            # operation touches a GPR or memory, so model one common load.
+            assert target==pc+20
+            assert self.code[pc+4]==self.code[pc+16]==0x8D2D0000  # lw t5,0(t1)
+            assert self.code[pc+8]==0x46008004 and self.code[pc+12]==0x46009480
+            fp_end=pc+16
+        else:
+            assert target==pc+16
+            fp_end=target
         self.execute(self.code[pc+4]);old_f=self.f[:];old_stores=len(self.proof_stores);old_private=len(self.private_writes);cond=self.condition
-        instructions=[self.code[p]for p in range(pc+8,target,4)]
+        instructions=[self.code[p]for p in range(pc+8,fp_end,4)]
         assert len(instructions)==2 and instructions[0]>>26==17 and instructions[0]&63==4 and instructions[1]>>26==17 and instructions[1]&63==0
-        for p in range(pc+8,target,4):self.visits.add(p);self.execute(self.code[p])
+        for p in range(pc+8,fp_end,4):self.visits.add(p);self.execute(self.code[p])
         assert len(self.proof_stores)==old_stores and len(self.private_writes)==old_private
         self.f[:]=[self.dag.ite(cond,a,b)for a,b in zip(old_f,self.f)];self.zero_merges+=1;return target
     def run(self):
