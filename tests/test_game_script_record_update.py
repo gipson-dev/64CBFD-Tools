@@ -222,7 +222,7 @@ class ScriptRecordUpdateTests(unittest.TestCase):
         self.assertEqual(words(self.rom, EFFECT, 3)[2], 0x00809825)
         with (C/'retail_word_patches.us.csv').open() as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1509E900']
-        self.assertEqual([int(r['offset'], 16)//4 for r in rows], [84, 88, 89])
+        self.assertEqual(rows, [])
 
     def test_native(self):
         owner = (C/'src/game/script_record_update.c').read_text()
