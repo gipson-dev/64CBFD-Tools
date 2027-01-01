@@ -19,13 +19,7 @@ def schedule(raw):
     # the copy store in the branch delay slot on either outcome.
     order[236:241] = [238, 236, 240, 239, 237]
     assert sorted(order) == list(range(554))
-    out = []
-    for i, j in enumerate(order):
-        w = words[j]
-        if i == 224:
-            w ^= (((w >> 21) ^ (w >> 16)) & 31) * 0x210000
-        out.append(w)
-    return struct.pack('>554I', *out), order
+    return struct.pack('>554I', *(words[j] for j in order)), order
 
 
 FN = 'func_15061B4C'
@@ -261,15 +255,16 @@ class ActorVisualTest(unittest.TestCase):
 
     def test_schedule_and_callers(self):
         self.assertEqual(hashlib.sha256(self.raw).hexdigest(),
-                         '8c8858effb84dc33a1d882b90b535f1c70215c0c48b8b344be06a5c11d457aeb')
+                         'e989aec50d573bedb2db0924c643bd9162ca021874df213596e5d7444ae9c79e')
         self.assertEqual(self.raw[241*4:265*4], self.gold[241*4:265*4])
+        self.assertEqual(self.raw[0x380:0x384], bytes.fromhex('004fc021'))
         adjusted, order = schedule(self.raw)
         self.assertEqual(adjusted, self.gold)
         self.assertEqual(self.raw[:4], bytes.fromhex('27bdff48'))  # 184-byte frame
-        expected = {i for i, j in enumerate(order) if i != j} | {224}
+        expected = {i for i, j in enumerate(order) if i != j}
         with (C / 'retail_word_patches.us.csv').open() as stream:
             rows = [row for row in csv.DictReader(stream) if row['function'] == FN]
-        self.assertEqual(len(rows), 5)
+        self.assertEqual(len(rows), 4)
         self.assertEqual([int(row['offset'], 0) for row in rows], sorted(4*i for i in expected))
         start = elf_slot_offset(self.elf, ENTRY, 2216)
         self.assertEqual(self.elf[start:start+2216], self.gold)
@@ -286,6 +281,7 @@ class ActorVisualTest(unittest.TestCase):
         for opt in ('-O0', '-O2', '-O3'):
             result = native(self.source, opt)
             self.assertEqual(hashlib.sha256(result).digest(), hashlib.sha256(gold).digest())
-        for old, new in [('updated[6] = 1;', 'updated[6] = 0;'), ('FX.fade + 20', 'FX.fade + 19'),
+        for old, new in [('offset - (0 - FX.direction)', 'offset - FX.direction'),
+                         ('updated[6] = 1;', 'updated[6] = 0;'), ('FX.fade + 20', 'FX.fade + 19'),
                          ('D_800CC2D0 + 25', 'D_800CC2D0 + 26')]:
             self.assertNotEqual(native(self.source.replace(old, new), '-O2'), gold)
