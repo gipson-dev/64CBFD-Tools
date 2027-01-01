@@ -1,6 +1,8 @@
 """Rank US guard groups for investigation. Run from conker with
 python -B ../tools/rank_guards.py > build/guard-ranking.csv
 
+Use --families to group complete guard patterns that differ only by a
+constant offset. Each member still needs independent source and image checks.
 Use --shifts for fixed-size groups ranked by fewest unexplained edits,
 then longest run. Positive shifts move toward higher fitted offsets.
 A permutation preserves the multiset of guarded words with relocation metadata.
@@ -168,9 +170,51 @@ def report_shifts(groups, owners):
         writer.writerow([rank, *fields])
 
 
+def family_pattern(rows):
+    """Compare every row relative to the first site, including check-only rows."""
+    ordered = sorted(rows, key=lambda r: int(r["offset"], 0))
+    base = int(ordered[0]["offset"], 0)
+    pattern = []
+    for row in ordered:
+        inserted_refs = parse_relocation_spec(row.get("insert_after_relocations"))
+        pattern.append((int(row["offset"], 0) - base,
+                        signature(row, "expected"), signature(row, "replacement"),
+                        parse_optional_bool(row["omit"]),
+                        parse_optional_word(row["insert_after"]),
+                        None if inserted_refs is None else tuple(inserted_refs)))
+    return base, tuple(pattern)
+
+
+def report_families(groups, owners):
+    families = defaultdict(list)
+    for key, rows in groups.items():
+        base, pattern = family_pattern(rows)
+        families[pattern].append((key, base))
+    ranked = []
+    for members in families.values():
+        if len(members) < 2:
+            continue
+        members.sort()
+        rows = groups[members[0][0]]
+        kind, edits, span = classify(rows)
+        if edits:
+            ranked.append((-len(members), edits, span, members, kind, len(rows)))
+
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(["family", "members", "class", "edits_each", "span_words",
+                     "rows_each", "section", "filename", "function", "first_offset"])
+    for rank, (size, edits, span, members, kind, count) in enumerate(sorted(ranked), 1):
+        for key, base in members:
+            writer.writerow([rank, -size, kind, edits, span, count,
+                             owners[key]["section"], *key, hex(base)])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--shifts", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--families", action="store_true",
+                      help="group repeated complete guard patterns by relative offset")
+    mode.add_argument("--shifts", action="store_true",
                         help="rank contiguous moves of at least three words within eight words")
     args = parser.parse_args()
     with open("progress.csv", newline="") as stream:
@@ -180,6 +224,8 @@ def main():
     with open("retail_word_patches.us.csv", newline="") as stream:
         for row in csv.DictReader(stream):
             groups[row["filename"], row["function"]].append(row)
+    if args.families:
+        return report_families(groups, owners)
     if args.shifts:
         return report_shifts(groups, owners)
     priority = ["permutation", "reversed comparison", "FP operand swap", "stack spill pair",

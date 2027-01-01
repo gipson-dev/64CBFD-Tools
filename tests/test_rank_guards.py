@@ -1,10 +1,13 @@
 """Classification is a hint for source review, never matching credit."""
+import csv
+import io
 import sys
+from contextlib import redirect_stdout
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rank_guards import classify, shifted_run
+from rank_guards import classify, family_pattern, report_families, shifted_run
 
 
 def row(offset, before, after, refs="-"):
@@ -14,6 +17,32 @@ def row(offset, before, after, refs="-"):
 
 
 class GuardRankingTests(unittest.TestCase):
+    def test_family_preserves_layout_and_bindings(self):
+        a = row(4, 1, 2, "R_MIPS_HI16:base")
+        b = row(12, 3, 3)
+        _, pattern = family_pattern([a, b])
+        self.assertEqual(family_pattern([dict(b, offset="24"), dict(a, offset="16")]),
+                         (16, pattern))
+        for change in [dict(offset="16"), dict(expected="4"), dict(replacement="4"),
+                       dict(omit="true"), dict(insert_after="0"),
+                       dict(replacement_relocations="R_MIPS_LO16:other"),
+                       dict(expected_relocations="")]:
+            self.assertNotEqual(pattern, family_pattern([a, dict(b, **change)])[1])
+        inserted = dict(b, insert_after="7", insert_after_relocations="R_MIPS_26:call")
+        other = dict(inserted, insert_after_relocations="R_MIPS_26:other")
+        self.assertNotEqual(family_pattern([a, inserted]), family_pattern([a, other]))
+
+    def test_family_report(self):
+        groups = {("b", "second"): [row(8, 1, 2)], ("a", "first"): [row(4, 1, 2)],
+                  ("c", "single"): [row(0, 1, 3)], ("d", "check"): [row(4, 1, 1)],
+                  ("e", "also_check"): [row(8, 1, 1)]}
+        out = io.StringIO()
+        with redirect_stdout(out):
+            report_families(groups, {key: {"section": "game"} for key in groups})
+        self.assertEqual([(r["members"], r["function"], r["first_offset"])
+                          for r in csv.DictReader(io.StringIO(out.getvalue()))],
+                         [("2", "first", "0x4"), ("2", "second", "0x8")])
+
     def test_float_sources(self):
         for first, second in [(0x46006032, 0x460C0032), (0x46125180, 0x460A9180),
                               (0x46006002, 0x460C0002)]:
