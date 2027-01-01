@@ -96,38 +96,22 @@ def motion_schedule(raw, refs):
     for i in (666, 668):
         assert out[i] & 65535 == 72
         out[i] += 12
-    # Entry f12 is still zero on the water path. Use it for both arguments,
-    # allowing the roll load to occupy the land exit delay slot.
-    assert words[2] == words[725] == words[729] == words[734]
-    assert words[738] >> 26 == 49 and words[737] & 63 == 6
-    perm(
-        691,
-        738,
-        [
-            692,
-            691,
-            738,
-            *range(693, 705),
-            737,
-            *range(705, 725),
-            723,
-            726,
-            727,
-            728,
-            727,
-            *range(730, 734),
-            736,
-            735,
-        ],
-    )
+    # IDO keeps zero in f16 and assigns the displacement components
+    # to f2, f14 and f12. Retail uses f12, f2 and f14 for dx, dy and dz.
+    fp(0, 183, {16: 12})
+    perm(225, 233, [226, 227, 225, 229, 228, 230, 232, 231])
+    fp(221, 249, {2: 12, 14: 2, 12: 14})
+
+    # Reuse the existing zero for the water arguments. The roll load
+    # fits in the land exit delay slot, leaving both water branches direct.
+    assert words[704] == 0x44806000
+    assert words[738] >> 26 == 49 and words[707] & 63 == 6
+    perm(691, 708, [692, 691, 738, *range(693, 704), 705, 707, 706])
+    fp(728, 735, {16: 12})
     cycle(707, 708, 2)
     cycle(737, 738, 2)
-    for i in (20,):
-        assert out[i] >> 26 in (4, 5)
-        out[i] += 1
-    for i in (726, 730):
-        assert out[i] >> 16 == 0x4502 and i + 1 + (out[i] & 65535) == 737
-        out[i] -= (2 << 16) + 1
+    assert out[20] >> 26 in (4, 5)
+    out[20] += 1
     rows = []
     for i, (x, y) in enumerate(zip(words, out)):
         before = ":".join(refs[4 * i][0]) if 4 * i in refs else "-"
@@ -552,6 +536,6 @@ class ActorMovement(unittest.TestCase):
                     struct.unpack(">749I", code), struct.unpack(">749I", slot)
                 )
             ),
-            659,
+            664,
         )
         self.assertEqual((calls, len(coverage)), (10091, 745))
