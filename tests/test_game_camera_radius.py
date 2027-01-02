@@ -36,8 +36,7 @@ class CameraRadiusTests(unittest.TestCase):
         self.assertEqual(tuple(bound_blob(data, refs, self.symbols)), struct.unpack('>156I', expected))
 
     def test_camera_caller(self):
-        # The caller is still a placeholder. Check the original JAL and its
-        # argument in the delay slot, without claiming the caller matches.
+        # Check each retail call and its argument in the delay slot.
         self.assertEqual(self.retail(0x150114, 4), bytes.fromhex('00808025'))
         for pc in (0x15122FE4, 0x15123010):
             pair = self.retail(pc - 0x15000000 + 0x2D4B0, 8)
@@ -45,27 +44,18 @@ class CameraRadiusTests(unittest.TestCase):
             self.assertEqual(self.symbols['func_1512C20C'], 0x10000000 | ((int.from_bytes(pair[:4], 'big') & 0x3FFFFFF) << 2))
 
     def test_camera_guards(self):
-        # Reconstruct the scheduling changes from the guarded compiler words.
-        order = list(range(155))
-        order[6:18] = [17, *range(6, 17)]
-        order[19:21] = [20, 19]
-        order[23:25] = [24, 23]
-        order[31:37] = [33, 31, 32, 36, 34, 35]
-        order[38:41] = [40, 38, 39]
-        order[141:144] = [143, 142, 141]
-        order[148:150] = [149, 148]
+        # Only the two fallback paths swap their final independent stores.
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1512C20C']
-        indices = [i for i, source in enumerate(order) if i != source or i == 29]
-        self.assertEqual([int(r['offset'], 0) for r in rows], [i * 4 for i in indices])
-        original = {i: int(r['expected'], 0) for i, r in zip(indices, rows)}
-        self.assertEqual(original[29], 0x4502006C)
-        for i, row in zip(indices, rows):
-            word = original[order[i]] + int(i == 29)
-            self.assertEqual(int(row['replacement'], 0), word)
-            self.assertEqual(self.retail(0x1596BC + 4 * (i + int(i > 31)), 4), struct.pack('>I', word))
-            self.assertEqual(row['insert_after'], '0x00000000' if i == 31 else '')
+        self.assertEqual([int(row['offset'], 0) for row in rows], [568, 576, 596, 600])
+        words = struct.unpack('>156I', self.retail(0x1596BC, 624))
+        for row, other in zip(rows, (144, 142, 150, 149)):
+            index = int(row['offset'], 0) // 4
+            self.assertEqual(int(row['expected'], 0), words[other])
+            self.assertEqual(int(row['replacement'], 0), words[index])
             self.assertEqual(row['expected_relocations'], '-')
             self.assertEqual(row['replacement_relocations'], '-')
             self.assertEqual(row['omit'], 'false')
-        self.assertEqual(self.retail(0x1596BC + 32 * 4, 4), bytes(4))
+            self.assertEqual(row['insert_after'], '')
+            self.assertEqual(row['insert_after_relocations'], '')
+        self.assertEqual(words[32], 0)
