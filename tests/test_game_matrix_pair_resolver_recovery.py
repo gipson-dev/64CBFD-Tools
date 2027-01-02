@@ -208,8 +208,14 @@ class GameMatrixPairResolverRecoveryTests(unittest.TestCase):
             cases += 1
         missing = [sorted((address-screen.ENTRY)//4 for address in
             set(range(screen.ENTRY, screen.ENTRY+length*4, 4))-seen)
-            for length, seen in zip((84, 85), coverage)]
-        self.assertEqual(missing, [[17, 29, 63, 70], [17, 29, 64, 71]])
+            for length, seen in zip((len(self.words), 85), coverage)]
+        retail_missing = [17, 29, 64, 71]
+        if len(self.words) == 85:
+            self.assertEqual(self.words, self.retail)
+            self.assertEqual(missing, [retail_missing, retail_missing])
+        else:
+            self.assertEqual(len(self.words), 84)
+            self.assertEqual(missing, [[17, 29, 63, 70], retail_missing])
         self.receipt('guest', dict(cases=cases, missing_word_indices=missing,
             missing_only_unreachable_branch_likely_duplicates=True,
             saved_registers_SP_RA_checked=True, all_four_routes=True, bounded_acyclic_recursion=True))
