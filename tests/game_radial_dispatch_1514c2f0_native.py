@@ -7,6 +7,10 @@ from tools.tests.test_game_row_destination_fill import START
 def main():
  selected=(p.out/'selected-source.c').read_text(encoding='utf-8');body=p.body(selected,p.NAME)
  controls={'quarter':('angle - 64','angle - 63'),'count':('i < count','i <= count'),'radius':('radius * sample + z','radius * sample - z'),'x':('x + radius * quarter','x - radius * quarter'),'step':('angle += step','angle -= step'),'callback':('if (!callback(','if (callback('),'start':('angle, start, radius','angle, angle, radius'),'selector':('D_8008AA00[selector]','D_8008AA00[selector ^ 1]')}
+ if 'currentAngle = angle;' in body:
+  controls['x']=('centerX + radius * quarter','centerX - radius * quarter')
+  controls['start']=('currentAngle, start, radius','currentAngle, currentAngle, radius')
+ assert all(body.count(old)==1 for old,_ in controls.values())
  rows=[]
  for count,mode,fail,step,mutation in itertools.product((-1,0,1,2,4),(0,1),(0,1,100),(-128,-2,0,7,127),(0,1,2,8,11)):
   c=g.Case(count=count,mode=mode,fail=fail,step=step,mutation=mutation);initial=g.fixture(c);g.put(initial,g.STACK+20,c.step&0xFFFFFFFF);want,calls=g.reference(initial,c);rows.append((c,calls,g.read(want,g.TABLE+c.selector*4)))
