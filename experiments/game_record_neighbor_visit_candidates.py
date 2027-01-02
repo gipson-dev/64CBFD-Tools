@@ -110,6 +110,7 @@ def candidates():
     masked = replace(typed, 'if (!(query->visited[(u8)(id / 1) >> 3] & (1 << ((u8)(id / 1) & 3)))) {',
                      's32 neighbor = id & 0xFF;\n                if (!(query->visited[neighbor >> 3] & (1 << (neighbor & 3)))) {')
     forms.append(('typed-query-byte-mask', masked))
+    forms.append(('typed-query-unsigned-id', replace(masked, 'neighbor = id &', 'neighbor = (u32)id &')))
     opaque = replace(typed, 'NeighborVisitQueryB3020 *query)', 'void *context)')
     opaque = replace(opaque, '    u8 *node;', '    NeighborVisitQueryB3020 *query;\n    u8 *node;')
     opaque = replace(opaque, '    query->visited[id >> 3]', '    query = context;\n    query->visited[id >> 3]')
@@ -124,7 +125,7 @@ def candidates():
     return forms
 
 
-SELECTED = dict(candidates())['typed-query-byte-mask']
+SELECTED = dict(candidates())['typed-query-unsigned-id']
 
 
 def compile_candidate(root, output, name, body, no_unroll=True):

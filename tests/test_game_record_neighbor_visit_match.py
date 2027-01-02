@@ -19,8 +19,7 @@ from tools.tests.game_animation_timeline_oracle import bits, floating
 
 
 ENTRY, GLOBAL, NODES, QUERY = screen.ENTRY, 0x800D2350, 0x90000, 0x30000
-GUARDS = {0x30: (0x024F1021, 0x024F1821), 0x34: (0x90580036, 0x90780036),
-          0x48: (0xA04A0036, 0xA06A0036), 0xF8: (0x308200FF, 0x308300FF),
+GUARDS = {0xF8: (0x308200FF, 0x308300FF),
           0xFC: (0x000258C3, 0x000358C3), 0x108: (0x304E0003, 0x306E0003)}
 THRESHOLDS = (0, bits(25.0), 0x7F800000, 0x7FC00000)
 
@@ -175,30 +174,30 @@ class GameRecordNeighborVisitMatchTests(unittest.TestCase):
                          {a: v for a, v in expected_memory.items() if not STACK - 0x2000 <= a < STACK + 0x100})
         return model
 
-    def test_complete_frame_slot_and_two_closed_temporary_lifetimes(self):
+    def test_complete_frame_slot_and_direct_bitmap_and_guarded_neighbor(self):
         self.assertEqual((self.record['body_words'], self.record['frame'], self.record['saved'],
                           self.record['real_differences'], self.record['diagnostics']),
-                         (84, 0x30, [18, 20, 19, 17, 16], 6, ''))
+                         (84, 0x30, [18, 20, 19, 17, 16], 3, ''))
         self.assertEqual(self.guarded, self.retail)
         normalized = self.raw[:]
-        for first, end in ((0x30, 0x4C), (0xF8, 0x10C)):
-            for offset in range(first, end, 4):
-                word = normalized[offset // 4]
-                fields = (21, 16, 11) if word >> 26 == 0 else (21, 16)
-                for shift in fields:
-                    if word >> shift & 31 == 2:
-                        word = word & ~(31 << shift) | (3 << shift)
-                normalized[offset // 4] = word
+        for offset in range(0xF8, 0x10C, 4):
+            word = normalized[offset // 4]
+            fields = (21, 16, 11) if word >> 26 == 0 else (21, 16)
+            for shift in fields:
+                if word >> shift & 31 == 2:
+                    word = word & ~(31 << shift) | (3 << shift)
+            normalized[offset // 4] = word
         self.assertEqual(normalized, self.retail)
         self.assertEqual({i * 4 for i, (a, b) in enumerate(zip(self.raw, self.retail)) if a != b}, set(GUARDS))
 
     def test_control_inventory_and_fail_closed_source_anchors(self):
         forms = screen.candidates()
-        self.assertEqual((len(forms), len(dict(forms))), (25, 25))
-        self.assertEqual(dict(forms)['typed-query-byte-mask'], screen.SELECTED)
+        self.assertEqual((len(forms), len(dict(forms))), (26, 26))
+        self.assertEqual(dict(forms)['typed-query-unsigned-id'], screen.SELECTED)
         self.assertNotIn('/ 1', screen.SELECTED)
         _, previous = screen.compile_candidate(self.root, self.output, 'previous', dict(forms)['typed-query-late-index'])
-        self.assertEqual(previous, self.raw)
+        self.assertEqual([i * 4 for i, (a, b) in enumerate(zip(previous, self.raw)) if a != b],
+                         [0x30, 0x34, 0x48])
         with self.assertRaises(ValueError):
             screen.replace(screen.BASELINE, 'missing source anchor', 'replacement')
         for name, expected in (('raw-byte-walk', (82, 57)), ('walker', (83, 29)),
@@ -329,7 +328,7 @@ class GameRecordNeighborVisitMatchTests(unittest.TestCase):
         start = functions[name]['value']
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as stream:
             rows = [r for r in csv.DictReader(stream) if r['function'] == name]
-        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(rows), 3)
         for row in rows:
             offset = int(row['offset'], 0)
             self.assertEqual((int(row['expected'], 0), int(row['replacement'], 0)), GUARDS[offset])
@@ -423,7 +422,7 @@ for(c=0;c<2304;c++) {
         self.assertNotIn('__retail_overflow_func_1508B2A8', functions)
         record, words = screen.compile_candidate(self.root, self.output, 'default-profile', screen.SELECTED,
                                                  no_unroll=False)
-        self.assertEqual((record['body_words'], record['real_differences'], record['diagnostics']), (84, 6, ''))
+        self.assertEqual((record['body_words'], record['real_differences'], record['diagnostics']), (84, 3, ''))
         self.assertEqual(words, self.raw)
 
 
