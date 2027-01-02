@@ -169,7 +169,7 @@ def main():
     variants=[('selected-'+opt[1:],body,opt,True)for opt in('-O0','-O2','-O3')]
     for label,old,new in(
         ('wrong-cross-product','delta.unk4 * ray.unk8 - ray.unk4 * delta.unk8','ray.unk4 * delta.unk8 - delta.unk4 * ray.unk8'),
-        ('wrong-width','owner->width / length','(owner->width * 0.5f) / length'),
+        ('wrong-width','owner->width / ', '(owner->width * 0.5f) / '),
         ('missing-zero-case','magnitude == 0.0f','magnitude < 0.0f'),
         ('wrong-material-byte','(owner->material & 0xFF00) >> 8','(owner->material & 0xFF00) >> 7'),
         ('wrong-vertex-count','gSPVertex(output++, cursor, 3, 0)','gSPVertex(output++, cursor, 4, 0)'),
