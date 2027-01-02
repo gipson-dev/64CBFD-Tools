@@ -13,7 +13,9 @@ from tools.experiments.game_actor_state_tick_integration import same_functions,s
 from tools.tests.game_owner_pool import normalized_pools
 from tools.pad_generated_object import parse_object
 FN='func_1514C470';SOURCE='src/game/generated_176A00.c';sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-SYMBOLS={n:r[1]for _,n,r,_ in symbol_rows((B/'conker/build/conker.us.elf').read_bytes())if n}
+# Historical replays default to the frozen image. Direct matches use the current link.
+SYMBOL_ELF = Path(os.environ.get('CBFD_LINE_DISPATCH_1514C470_ELF', B/'conker/build/conker.us.elf'))
+SYMBOLS = {n: r[1] for _, n, r, _ in symbol_rows(SYMBOL_ELF.read_bytes()) if n}
 
 def commands(label):
     where=O/(label+'-make');target=where/(SOURCE+'.o');target.parent.mkdir(parents=True,exist_ok=True)
