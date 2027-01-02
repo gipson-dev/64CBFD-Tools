@@ -328,7 +328,7 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
         with (game / 'retail_word_patches.us.csv').open() as stream:
             self.assertFalse(any(row['function'] == 'func_151432BC' for row in csv.DictReader(stream)))
         for name, count, changes in [('func_151432BC', 254, []),
-                                     ('func_1514470C', 218, [176, 178, 181, 182])]:
+                                     ('func_1514470C', 218, [176, 181])]:
             raw, refs = payload(obj, name)
             fitted, bindings = payload(game / target, name)
             self.assertEqual(len(raw), count * 4)
@@ -356,12 +356,14 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
         with (self.root / 'conker/retail_word_patches.us.csv').open(newline='') as source:
             guards = [row for row in csv.DictReader(source)
                       if row['function'] == 'func_1514470C']
-        indices = [176, 178, 181, 182]
+        indices = [176, 181]
         self.assertEqual([int(row['offset'], 0) for row in guards], [4*i for i in indices])
         for i, row in zip(indices, guards):
             self.assertEqual(row['filename'], 'game_16EE20')
             self.assertEqual(row['omit'], 'false')
             self.assertEqual(row['insert_after'], '')
+            self.assertEqual(int(row['expected'], 0), words[i] + 8)
+            self.assertEqual(int(row['replacement'], 0), words[i])
             reloc = '-'
             self.assertEqual(row['expected_relocations'], reloc)
             self.assertEqual(row['replacement_relocations'], reloc)
@@ -415,12 +417,12 @@ for(mode=0;mode<4;mode++) for(failed=0;failed<3;failed++) {
         retail = struct.unpack('>218I', (self.root / 'conker/conker.us.bin').read_bytes()[0x171BBC:0x171F24])
         padded = words[:count] + (0,) * (218 - count)
         differences = sum(a != b for a, b in zip(padded, retail))
-        self.assertEqual(differences, 4)
+        self.assertEqual(differences, 2)
         # Only the two angle spills and reloads move down one word.
         scheduled = list(words[:count])
-        for index in (176, 178, 181, 182):
-            self.assertEqual(scheduled[index], retail[index] + 4)
-            scheduled[index] -= 4
+        for index in (176, 181):
+            self.assertEqual(scheduled[index], retail[index] + 8)
+            scheduled[index] -= 8
         self.assertEqual(tuple(scheduled), retail)
         production = self.root / 'conker/build/conker.us.elf'
         if production.is_file() and shutil.which('mips-linux-gnu-objdump'):
