@@ -32,8 +32,9 @@ def quad_schedule(raw, refs):
     w = struct.unpack(">754I", raw)
     order = list(range(754))
     # Use the count already in v0. Fall through the common count reload after emission.
-    assert w[87] == w[497] == w[544] and w[15] == 0
-    order[87] = order[497] = 15
+    assert w[87] == w[544] and w[15] == 0
+    assert w[496:498] == (0x13000029, 0)
+    order[87] = 15
     order[108:112] = [109, 108, 111, 110]
     # Rematerialize the zero pitch component, then spill the Y component before yaw scaling.
     assert w[561] & 65535 == w[558] & 65535 == 280
@@ -61,10 +62,8 @@ def quad_schedule(raw, refs):
         assert out[i] >> shift & 31 == src, (i, shift, src)
         out[i] += (dst - src) << shift
 
-    for i in (86, 496):
-        assert out[i] >> 26 == 20
-        out[i] -= 16 << 26
-    out[496] -= 7
+    assert out[86] >> 26 == 20
+    out[86] -= 16 << 26
     for i in range(108, 112):
         src = w[order[i]] >> 16 & 31
         assert src in (9, 10)
@@ -451,8 +450,9 @@ def compile_candidate(body, original=None):
     (args,) = [
         shlex.split(line)
         for line in make.splitlines()
-        if line.startswith("../ido/") and line.endswith(" " + SOURCE)
+        if line.startswith("../ido/") and line.endswith(".paired.compact " + SOURCE)
     ]
+    assert "-Wo,-norlodrstropt" in args
     assert args[-3] == "-o" and "-O2" in args and "-g3" in args
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "quad.c"
@@ -543,6 +543,6 @@ class QuadUpdate(unittest.TestCase):
                     struct.unpack(">754I", code), struct.unpack(">754I", slot)
                 )
             ),
-            666,
+            668,
         )
         self.assertEqual((calls, len(coverage)), (8804, 749))
