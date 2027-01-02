@@ -1,5 +1,4 @@
 """Full literal-stream agreement, cached-read correspondence and access cuts."""
-from tools.experiments import game_stage_threshold_factory_1516295c_match as p
 from tools.tests import game_stage_threshold_factory_1516295c_guest as g
 from tools.tests import game_stage_threshold_factory_1516295c_fp32 as fp
 from dataclasses import asdict,dataclass
@@ -18,6 +17,7 @@ def cases():
         yield Case(**dict(asdict(c),argument_override=tuple(a)))
 def state(m):return (m.memory,m.r,m.f,m.hi,m.lo,m.calls,m.observations,m.trace,m.env.flags,m.current_pc,m.delay_of,m.visits)
 def main():
+    from tools.experiments import game_stage_threshold_factory_1516295c_match as p
     saved=p.O;p.O=saved/'qualification-fp';p.O.mkdir(exist_ok=True)
     try:fp.prepare()
     finally:p.O=saved

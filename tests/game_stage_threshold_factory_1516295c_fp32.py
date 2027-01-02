@@ -1,13 +1,16 @@
 """Private masked SSE operations; no R4300 hardware exception claim."""
-from tools.experiments import game_stage_threshold_factory_1516295c_match as p
 import ctypes,json,struct,subprocess
 from functools import lru_cache
 bits=lambda value:struct.unpack('>I',struct.pack('>f',value))[0]
 floating=lambda value:struct.unpack('>f',struct.pack('>I',value))[0]
 _library=None
-def prepare():
+def prepare(context=None):
     global _library
     if _library is not None:return
+    if context is None:
+        from tools.experiments import game_stage_threshold_factory_1516295c_match as p
+    else:
+        p=context
     source=p.R/'tools/tests/fixtures/game_actor_texture_rotation_15062e24_fp32_sse.c'
     text=source.read_text();needle='    case 2: result = _mm_mul_ss(x, y); break;';assert text.count(needle)==1
     text=text.replace(needle,needle+'\n    case 3: result = _mm_div_ss(x, y); break;')
@@ -20,6 +23,7 @@ def prepare():
 def operation(a,b,fn,rm=0):
     prepare();result=_library.f32_operation(a&0xffffffff,b&0xffffffff,fn,rm);return result&0xffffffff,result>>32
 def main():
+    from tools.experiments import game_stage_threshold_factory_1516295c_match as p
     checks=0
     for a,b,fn,want in [(bits(3.),bits(2.),0,bits(5.)),(bits(3.),bits(2.),1,bits(1.)),(bits(1.),bits(2.),3,bits(.5)),(bits(-1.),bits(2.),3,bits(-.5)),(bits(1.),bits(2.),60,1),(bits(2.),bits(2.),60,0)]:
         for rm in range(4):assert operation(a,b,fn,rm)==(want,0);checks+=1

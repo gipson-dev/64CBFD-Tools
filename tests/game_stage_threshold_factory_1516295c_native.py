@@ -1,13 +1,16 @@
 """Native32 SDK semantics, endian-aware defined bytes and effective controls."""
-from tools.experiments import game_stage_threshold_factory_1516295c_match as p
 from tools.tests import game_stage_threshold_factory_1516295c_guest as g
 from tools.tests import game_stage_threshold_factory_1516295c_guest_qualification as gq
 from tools.tests import game_stage_threshold_factory_1516295c_fp32 as fp
 import json,struct,subprocess
 from tools.tests.test_game_projected_packet_draw import native_command
-def main():
+def main(context=None):
+    if context is None:
+        from tools.experiments import game_stage_threshold_factory_1516295c_match as p
+    else:
+        p=context
     saved=p.O;p.O=saved/'native-fp';p.O.mkdir(exist_ok=True)
-    try:fp.prepare()
+    try:fp.prepare(p)
     finally:p.O=saved
     source=(p.O/'selected-source.c').read_text();lo=source.index(p.SIGNATURE+' {');hi=source.index('\n}',lo)+2;body=source[lo:hi]
     rows=bytearray();cases=list(gq.cases());prior=g.args;g.args=gq.arguments
@@ -74,6 +77,14 @@ __attribute__((force_align_arg_pointer,noreturn))void _start(void){s32 code=main
         f=p.O/(label+'.c');exe=p.O/(label+'.exe');f.write_bytes((prefix+code+'\n'+suffix).encode());args=[opt if a=='-O2' else a for a in base]+[str(f),str(asm),'-o',str(exe)];q=subprocess.run(args,cwd=p.R,capture_output=True,text=True);(p.O/(label+'-compile.log')).write_bytes((q.stdout+q.stderr).encode());assert q.returncode==0,(label,q.stderr[-2500:]);q=subprocess.run([str(exe)],capture_output=True);assert q.returncode==wanted,(label,q.returncode,q.stdout,q.stderr);return dict(exit=q.returncode,source_sha256=p.sha(f),binary_sha256=p.sha(exe),command=args)
     profiles={opt:run('native-'+opt,body,'-'+opt,0) for opt in ('O0','O2','O3')};controls=[]
     changes=[('selector','selector >= 5','selector >= 4'),('table','D_800A6880[selector]','D_800A6894[selector]'),('subtraction','src.unk0 - src.unk4','src.unk0 + src.unk4'),('tag','src.unk25 = tag0','src.unk25 = tag1'),('threshold-equality','src.unkC < src.unk10','src.unkC <= src.unk10'),('reciprocal','1.0f / thresholdStep','2.0f / thresholdStep'),('header-flags','src.header.unk0 = flags','src.header.unk0 = kind'),('header-duration','src.header.unk2 = duration','src.header.unk2 = duration + 1'),('size','(u32)extraSize + 0x30u','(u32)extraSize + 0x31u'),('priority','extraSize + 0x30u), priority,','extraSize + 0x30u), kind,'),('copy-size','&src, 0x30','&src, 0x2F')]
+    if 'thresholdStep' not in body:
+        current = {
+            'table': ('src.unk0 = D_800A6880', 'src.unk0 = D_800A6894'),
+            'subtraction': ('[selector] - D_800A6894', '[selector] + D_800A6894'),
+            'threshold-equality': ('src.unkC < D_800A68BC', 'src.unkC <= D_800A68BC'),
+            'reciprocal': ('1.0f / D_800A68D0', '2.0f / D_800A68D0'),
+        }
+        changes = [(label, *current.get(label, (old, new))) for label, old, new in changes]
     for label,old,new in changes:assert body.count(old)==1,(label,old);controls.append(dict(label=label,**run('native-control-'+label,body.replace(old,new),'-O2',42)))
     report=dict(function=p.FN,cases_per_profile=len(cases),executions=len(cases)*3,profiles=profiles,effective_source_controls=controls,comparison_exit42_only=True,no_signal_or_UBSan_trap_counted=True,real_SDK_types=True,pointer_bytes=4,header_at_payload44=True,all45_defined_payload_bytes_exact=True,unspecified_payload_bytes=[41,42,43],unspecified_header_byte=5,copy_length_checked=48,header_mutation_endian_aware=True,provider_table_mutations=True,incoming_home_mutation_guest_only=True,all13_parameter_positions_varied=True,rounding_modes=4,strict_aliasing_trapping_UBSan=True,FP_backend='Masked SSE only; no R4300 exception claim',source_installed=False,matching_credit=0)
     (p.O/'native.json').write_bytes((json.dumps(report,indent=2)+'\n').encode());print(json.dumps({k:v for k,v in report.items() if k not in ('profiles','effective_source_controls')}),flush=True)

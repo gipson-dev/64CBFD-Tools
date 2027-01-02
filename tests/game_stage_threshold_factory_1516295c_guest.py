@@ -1,5 +1,4 @@
 """Independent first semantic screen; not an adoption or fault-prefix gate."""
-from tools.experiments import game_stage_threshold_factory_1516295c_match as p
 from tools.tests import game_stage_threshold_factory_1516295c_fp32 as fp
 from dataclasses import dataclass
 from functools import lru_cache
@@ -14,7 +13,9 @@ TABLES=('D_800A6880','D_800A6894','D_800A68A8','D_800A68BC','D_800A68D0','D_800A
 U=lambda n:n&0xffffffff
 data=lambda m,a,n:bytes(m[a+i] for i in range(n))
 @lru_cache(maxsize=1)
-def symbols():return {n:r[1] for _,n,r,_ in symbol_rows((p.B/'conker/build/conker.us.elf').read_bytes()) if n}
+def symbols():
+    from tools.experiments import game_stage_threshold_factory_1516295c_match as p
+    return {n:r[1] for _,n,r,_ in symbol_rows((p.B/'conker/build/conker.us.elf').read_bytes()) if n}
 @dataclass(frozen=True)
 class Case:
     selector:int=0;value:int=0;outcome:int=1;mutation:int=0;seed:int=0;phase:int=0;rm:int=0;span:int=0x40000000
@@ -86,6 +87,7 @@ def cases():
     for value,outcome,rm in itertools.product((0,0x80000000,fp.bits(9.),fp.bits(10.),fp.bits(11.),fp.bits(12.),fp.bits(13.),fp.bits(15.),fp.bits(17.),fp.bits(18.),0x7f800000,0xff800000,0x7fc12345,0x7f812345),(0,1),range(4)):
         for selector in range(5):yield Case(selector=selector,value=value,outcome=outcome,rm=rm,mutation=7,seed=selector,phase=8)
 def main():
+    from tools.experiments import game_stage_threshold_factory_1516295c_match as p
     fp.main();streams=[bound_blob(*p.payload(p.O/name,p.FN),symbols()) for name in ('original-target.o','candidate31.o')];assert [len(s) for s in streams]==[115,115]
     count=0;seen=[set(),set()]
     for c in cases():
