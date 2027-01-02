@@ -48,26 +48,11 @@ class SemicircleSprayTests(unittest.TestCase):
     def test_taken_delay_slot_and_exit_offsets(self):
         with (self.root / 'retail_word_patches.us.csv').open(newline='') as ledger:
             rows = [r for r in csv.DictReader(ledger) if r['function'] == 'func_1518CD20']
-        self.assertEqual(len(rows), 17)
+        self.assertEqual(rows, [])
         words = struct.unpack('>296I', self.raw)
-        changes = {}
-        for row in rows:
-            index = int(row['offset'], 0) // 4
-            self.assertEqual(words[index], int(row['replacement'], 0))
-            self.assertEqual(row['filename'], 'generated_1BA1D0')
-            self.assertEqual(row['omit'], 'false')
-            if row['insert_after']:
-                self.assertEqual(index, 276)
-                self.assertEqual(int(row['insert_after'], 0), words[175])
-            if row['expected_relocations'] == '-':
-                changes[index] = int(row['expected'], 0)
-            else:
-                self.assertEqual(row['expected_relocations'].split(':')[1], '.rodata')
-                self.assertEqual(row['replacement_relocations'].split(':')[1], 'D_800A7450')
-        self.assertEqual(sorted(changes), [33, 54, 56, 271, 272, 273, 274, 275, 276])
-        for index in (33, 54, 56):
-            self.assertEqual(words[index], changes[index] + 1)
-        self.assertEqual(words[271:276], tuple(changes[i] for i in (272, 271, 274, 273, 276)))
-        self.assertEqual(changes[275], 0x1E80FF9B)
+        self.assertEqual((words[33], words[54], words[56]),
+                         (0x1B2000F4, 0x124000DF, 0x504000DE))
+        self.assertEqual(words[271:276], (0x26310001, 0x00147C00, 0x0011CC00,
+                                          0x000FA403, 0x00198C03))
         self.assertEqual(words[276:278], (0x5E80FF9B, words[175]))
         self.assertEqual(words[175], 0x8FA30104)
