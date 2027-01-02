@@ -1,4 +1,4 @@
-"""Check view matrix camera modes and audit the unpatched IDO instruction schedule."""
+"""Check view matrix camera modes and require direct IDO output."""
 import subprocess
 import tempfile
 from pathlib import Path
@@ -97,7 +97,7 @@ def check(source,conker):
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp)
         (p/'probe.c').write_text(body+HARNESS)
-        for opt in ('-O0','-O2'):
+        for opt in ('-O0','-O2','-O3'):
             subprocess.run(['gcc','-m32','-msse2','-mfpmath=sse',opt,'-fno-strict-aliasing','-DF3DEX_GBI_2',
                 '-D_LANGUAGE_C','-D_FINALROM','-Iinclude','-Iinclude/2.0L','-Iinclude/2.0L/PR',
                 str(p/'probe.c'),'-nostdlib','-static','-ffreestanding','-fno-pie','-o',str(p/'probe')],cwd=conker,check=True)
@@ -143,20 +143,13 @@ def compile_raw(source, conker, dest):
                 bindings[off-pos]=kind
             struct.pack_into('>I', body, off-pos, value+delta)
         assert len(bindings)==16
-        assert sum(body[i:i+4]!=orig[i:i+4] for i in range(0,3040,4))==17
-        audit(p,orig,body)
+        assert body == orig
         dest.write_bytes(body)
-
-
-def audit(p,retail,raw):
-    """Only independent setup instructions for the look-at call change position."""
-    order=list(range(760))
-    for cycle in ((244,247),(269,270),(272,274,273),(278,280),(281,282),
-                  (284,287,285,286),(290,293)):
-        for j,k in zip(cycle,cycle[1:]+cycle[:1]):
-            order[j]=k
-    for j,k in enumerate(order):
-        assert raw[j*4:j*4+4]==retail[k*4:k*4+4],(j,k)
+        return text[pos:pos+3040], {
+            off-pos: [(kind, 'D_800A36A0' if name == '.rodata' else name)
+                      for kind, name in entries]
+            for off, entries in relocs.items() if pos <= off < pos+3040
+        }
 
 
 if __name__ == '__main__':
